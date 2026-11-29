@@ -241,6 +241,14 @@ carried, and the reader says how many it left behind (`OCDVocab.isPassenger`).
 Input sniffing everywhere in the pipeline: `%PDF` ⇒ import, `PK` ⇒ this
 container. `to=ocd` on a PDF is *open*; on an OCD-EPUB it is *re-export*.
 
+**A zip is a container only when it opens with `mimetype`** (A6b). The OCF rule puts it first, so a zip whose
+first member is anything else is a PAGE SET: pictures (PNG, JPEG, TIFF — each sniffed), one page each, a TIFF a
+page per frame, read as one scanned document (`imageimport.ImageImporter`, the OCR over each). An optional
+`pages.json` states their order and resolution — `{"pages": ["1.jpg", {"file": "2.jpg", "dpi": 300}]}`, each
+`dpi` in [10, 2400], else the request's `imageDpi` —; without it every member is a page, in the order of their
+names. Every member inflates through the bounded door (`ocd.io.OcdZip`), and a set holds 1000 pages at most. It
+is how a browser that framed photos itself (the sheet found, the perspective undone) sends them as one document.
+
 ## A7. Determinism & gates
 
 - One number formatter, sorted font aliases / gids / cmaps, document-stable ids:

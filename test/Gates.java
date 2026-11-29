@@ -975,6 +975,41 @@ public final class Gates {
         if (a.page(0).images().count() != 1) bad.add("invisible: the picture is not the page");
         if (a.page(0).texts().count() != 4 || a.page(0).texts().anyMatch(t -> !t.isInvisible())) bad.add("invisible: a word is not invisible text");
 
+        // a PAGE SET: pictures zipped, pages.json their order and resolution; a zip opening with mimetype stays a container
+        java.util.function.Function<java.util.Map<String, byte[]>, byte[]> zipOf = members -> {
+            try {
+                ByteArrayOutputStream z = new ByteArrayOutputStream();
+                try (var out = new java.util.zip.ZipOutputStream(z)) {
+                    for (var m : members.entrySet()) { out.putNextEntry(new java.util.zip.ZipEntry(m.getKey())); out.write(m.getValue()); out.closeEntry(); }
+                }
+                return z.toByteArray();
+            } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        };
+        BufferedImage small = new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream smallPng = new ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(small, "png", smallPng);
+        var pageSet = new java.util.LinkedHashMap<String, byte[]>();
+        pageSet.put("a.png", picture); pageSet.put("b.png", smallPng.toByteArray());
+        pageSet.put("pages.json", "{\"pages\": [{\"file\": \"b.png\", \"dpi\": 144}, \"a.png\"]}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] pagesZip = zipOf.apply(pageSet);
+        if (!sugarcube.jexter.imageimport.ImageImporter.isPages(pagesZip)) bad.add("page set: not known as one");
+        OCDDocument ps = sugarcube.jexter.imageimport.ImageImporter.convert(pagesZip, invisible, sure);
+        if (ps.pageCount() != 2) bad.add("page set: " + ps.pageCount() + " pages, not 2");
+        else if (Math.abs(ps.page(0).mediaBox().width() - 20) > 0.01 || Math.abs(ps.page(1).mediaBox().width() - 520 * 72.0 / 300) > 0.5)
+            bad.add("page set: not in pages.json's order and resolution (" + ps.page(0).mediaBox().width() + ", " + ps.page(1).mediaBox().width() + ")");
+        var epubish = new java.util.LinkedHashMap<String, byte[]>();
+        epubish.put("mimetype", "application/epub+zip".getBytes(java.nio.charset.StandardCharsets.US_ASCII)); epubish.put("a.png", picture);
+        if (sugarcube.jexter.imageimport.ImageImporter.isPages(zipOf.apply(epubish))) bad.add("page set: a zip opening with mimetype taken for one");
+        for (var hostile : List.of(java.util.Map.of("a.txt", new byte[]{1, 2, 3}),
+                java.util.Map.of("a.png", picture, "pages.json", "{\"pages\": [\"gone.png\"]}".getBytes(java.nio.charset.StandardCharsets.UTF_8)))) {
+            try { sugarcube.jexter.imageimport.ImageImporter.convert(zipOf.apply(hostile), invisible, null); bad.add("page set: " + hostile.keySet() + " accepted"); }
+            catch (java.io.IOException expected) { /* refused, with its reason */ }
+        }
+        var many = new java.util.TreeMap<String, byte[]>();
+        for (int i = 0; i <= sugarcube.jexter.imageimport.ImageImporter.MAX_PAGES; i++) many.put(String.format("%04d.png", i), smallPng.toByteArray());
+        try { sugarcube.jexter.imageimport.ImageImporter.convert(zipOf.apply(many), invisible, null); bad.add("page set: more than MAX_PAGES pages accepted"); }
+        catch (java.io.IOException expected) { /* the bound */ }
+
         // redrawn, every word sure: drawn as text, and the picture — nothing but those words — dropped
         OCDDocument b = sugarcube.jexter.imageimport.ImageImporter.convert(picture, redrawn, sure);
         if (b.page(0).images().count() != 0) bad.add("redrawn: a picture left with no ink was kept");

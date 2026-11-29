@@ -134,7 +134,7 @@ public final class Conversion {
         // and the array is referenced for the whole call anyway, so spooling it to disk and reading it
         // back bought nothing but a write and a read. The OCD-EPUB branch still needs a file — reading a
         // zip wants a seekable source — and a container is the smaller of the two.
-        if (ImageImporter.isImage(data)) return convert(nonEmpty(ImageImporter.convert(data, o), "image"), target, o);
+        if (ImageImporter.isImage(data) || ImageImporter.isPages(data)) return convert(nonEmpty(ImageImporter.convert(data, o), "image"), target, o);
         if (!isOcd(data)) {
             OCDDocument doc = PdfImporter.convert(data, o);
             if (doc.pages().isEmpty()) throw new IOException("Document has no pages");
@@ -163,11 +163,11 @@ public final class Conversion {
         return d.length >= 4 && d[0] == 0x50 && d[1] == 0x4B && d[2] == 0x03 && d[3] == 0x04;
     }
 
-    /** The first four bytes of a file — all {@link #isOcd} needs. Never throws: an unreadable or
+    /** The first 64 bytes of a file — what {@link #isOcd} and a page set's first member name need. Never throws: an unreadable or
      *  empty source falls through to the PDF importer, which reports it in its own words. */
     private static byte[] head(File f) {
         try (java.io.InputStream in = new java.io.FileInputStream(f)) {
-            return in.readNBytes(4);
+            return in.readNBytes(64);
         } catch (Exception e) { return new byte[0]; }
     }
 
@@ -285,15 +285,16 @@ public final class Conversion {
     }
 
     /** Load a source. The kind is read from the CONTENT, never from the name — `PK\u0003\u0004` is the
-     *  OCD-EPUB container, a PNG, JPEG or TIFF signature an image (OCR'd by the bound engine, if any),
+     *  OCD-EPUB container when its first member is {@code mimetype} (else a page set of pictures), a PNG, JPEG or
+     *  TIFF signature an image (OCR'd by the bound engine, if any),
      *  anything else is imported as a PDF (FORMAT.md §A6, and the same rule the
      *  {@code byte[]} entry point already applied). Sniffing the extension made the two paths disagree
      *  and gave a correct container named {@code .ocd} a PDF parse error for a diagnostic; the legacy
      *  {@code .ocd} JSON container is gone, so a zip here can only be this format. */
     public static OCDDocument load(File in, ConvertOptions opt) throws Exception {
         byte[] head = head(in);
-        OCDDocument doc = isOcd(head) ? OCDReader.read(in)
-                : ImageImporter.isImage(head) ? ImageImporter.convert(Files.readAllBytes(in.toPath()), opt)
+        OCDDocument doc = ImageImporter.isImage(head) || ImageImporter.isPages(head) ? ImageImporter.convert(Files.readAllBytes(in.toPath()), opt)
+                : isOcd(head) ? OCDReader.read(in)
                 : PdfImporter.convert(in, opt);
         // A pageless document (cyclic or broken page tree, decoy content) has no convertible
         // substance: refuse here — the one load authority — rather than let every writer emit a

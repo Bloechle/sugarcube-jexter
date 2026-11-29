@@ -11,7 +11,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * An OCD-EPUB as the reader opens it: the ONE door to its members, and that door is bounded.
+ * A zip as the engine opens it — an OCD-EPUB for the reader, a page set for {@code imageimport.ImageImporter}: the ONE
+ * door to its members, and that door is bounded.
  *
  * <p>A container is attacker-controlled input — a host converts whatever {@code PK} file it is sent — and a
  * zip states sizes it does not have to honour: 1.5 MB of deflate inflates to 1.5 GB of zeros. So every byte
@@ -22,7 +23,7 @@ import java.util.zip.ZipFile;
  * <p>Legitimate members are far below both: images are stored in their own codec (PNG, JPEG), so they
  * inflate barely at all, and the largest member of a real book is its font sheet.
  */
-final class OcdZip implements Closeable {
+public final class OcdZip implements Closeable {
 
     /** The most one member may inflate to. */
     static final long MEMBER_MAX = 256L << 20;
@@ -32,21 +33,22 @@ final class OcdZip implements Closeable {
     private final ZipFile zip;
     private long left = CONTAINER_MAX;
 
-    OcdZip(File file) throws IOException { this.zip = new ZipFile(file); }
+    /** Opens {@code file} as a zip. */
+    public OcdZip(File file) throws IOException { this.zip = new ZipFile(file); }
 
     /** The member at {@code name}, or null. */
-    ZipEntry entry(String name) { return zip.getEntry(name); }
+    public ZipEntry entry(String name) { return zip.getEntry(name); }
 
     /** Every member, in the zip's own order. */
-    List<? extends ZipEntry> entries() { return Collections.list(zip.entries()); }
+    public List<? extends ZipEntry> entries() { return Collections.list(zip.entries()); }
 
     /** The member's bytes, counted against both ceilings. */
-    byte[] bytes(ZipEntry e) throws IOException {
+    public byte[] bytes(ZipEntry e) throws IOException {
         try (InputStream in = open(e)) { return in.readAllBytes(); }
     }
 
     /** The member as a stream that refuses to inflate past either ceiling. */
-    InputStream open(ZipEntry e) throws IOException {
+    public InputStream open(ZipEntry e) throws IOException {
         return new FilterInputStream(zip.getInputStream(e)) {
             private long member;
 
