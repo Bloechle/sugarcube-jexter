@@ -2,10 +2,10 @@
  * PdfCorpusSurvey — a map of a folder of PDFs: one CSV line a file, figures only (no text, no title), and the
  * family each file belongs to, so a corpus can be sorted and sampled for the gates and the benches.
  *
- *   java -Xmx4g -cp "lib/*" .claude/skills/sugarcube-jexter/scripts/PdfCorpusSurvey.java <folder> <survey.csv> [--excerpt=400]
+ *   java -Xmx4g -cp "lib/*" .claude/skills/sugarcube-jexter/scripts/PdfCorpusSurvey.java <folder> <survey.csv> [--excerpt=800]
  *
- * --excerpt=N adds two columns: the title the file declares and the first N characters of its sampled text,
- * whitespace folded — what a person, or a model, needs to sort the files by what they ARE (a novel, a manual,
+ * --excerpt=N adds two columns: the title the file declares and N characters of its sampled text, whitespace
+ * folded — half from its start (the title page), half from its middle (the body: a cover says little) — what a person, or a model, needs to sort the files by what they ARE (a novel, a manual,
  * a score, a thesis). Without it the CSV holds figures only. With it the CSV carries the documents' words:
  * it stays with whoever owns them, never in a repository.
  *
@@ -75,7 +75,7 @@ public class PdfCorpusSurvey {
             if (a.startsWith("--excerpt=")) excerpt = Integer.parseInt(a.substring(10));
             else pos.add(a);
         }
-        if (pos.size() != 2) { System.err.println("usage: PdfCorpusSurvey <folder> <survey.csv> [--excerpt=400]"); System.exit(2); }
+        if (pos.size() != 2) { System.err.println("usage: PdfCorpusSurvey <folder> <survey.csv> [--excerpt=800]"); System.exit(2); }
         if (excerpt > 0) {
             List<String> c = new ArrayList<>(FIGURES);
             c.addAll(List.of("title", "excerpt"));
@@ -197,7 +197,8 @@ public class PdfCorpusSurvey {
             if (excerpt > 0) {
                 v.put("title", clean(info.getTitle()));
                 String t = sample.toString().replaceAll("\\s+", " ").strip();
-                v.put("excerpt", t.length() > excerpt ? t.substring(0, excerpt) : t);
+                int half = excerpt / 2, mid = Math.max(half, t.length() / 2 - half / 2);
+                v.put("excerpt", t.length() <= excerpt ? t : t.substring(0, half) + " [...] " + t.substring(mid, Math.min(t.length(), mid + half)));
             }
 
             String made = producer + " " + creator;
