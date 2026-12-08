@@ -65,6 +65,7 @@ final class Fixtures {
         FEATURES.put("text_clip_image", (Page) Fixtures::clipImage);
         FEATURES.put("text_tiny_leading", (Page) Fixtures::tinyLeading);
         FEATURES.put("text_ligature", (Page) Fixtures::ligature);
+        FEATURES.put("text_tex_names", (Page) Fixtures::texNames);
         FEATURES.put("text_press", (Page) Fixtures::press);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
@@ -348,6 +349,25 @@ final class Fixtures {
         font.getCOSObject().setItem(COSName.TO_UNICODE, toUnicode);
         text(cs, font, 24, 20 * MM, H - 50 * MM, "of");
         text(cs, font, 24, 20 * MM, H - 62 * MM, "o\uE000ice");      // reads "office"
+    }
+
+    /**
+     * Glyphs named as TeX's math fonts name them, with no ToUnicode: the codes of « A » and « B » re-encoded
+     * as /negationslash and /uniondisplay. They read « ≠ » (the slash painted before « = », as \\neq is) and
+     * « ⋃ » — unmapped, a pdfLaTeX textbook lost every one from its text.
+     */
+    private static void texNames(Doc d, PDPageContentStream cs) throws IOException {
+        PDFont f = PDTrueTypeFont.load(d.pdf, liberation(), WinAnsiEncoding.INSTANCE);
+        COSDictionary enc = new COSDictionary();
+        enc.setItem(COSName.BASE_ENCODING, COSName.WIN_ANSI_ENCODING);
+        COSArray diff = new COSArray();
+        diff.add(org.apache.pdfbox.cos.COSInteger.get(65));
+        diff.add(COSName.getPDFName("negationslash"));
+        diff.add(COSName.getPDFName("uniondisplay"));
+        enc.setItem(COSName.DIFFERENCES, diff);
+        f.getCOSObject().setItem(COSName.ENCODING, enc);
+        WORDS.put("text_tex_names", List.of("Union \u22C3 of the sets, and x \u2260 y."));
+        text(cs, f, 14, 20 * MM, H - 50 * MM, "Union B of the sets, and x A= y.");
     }
 
     private static void cjk(Doc d, PDPageContentStream cs) throws IOException {

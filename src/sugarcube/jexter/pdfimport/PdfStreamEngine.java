@@ -701,7 +701,8 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         // PDFBox's DEFAULT showGlyph is the type3 dispatcher (instanceof → showType3Glyph);
         // overriding it severs that route, so restore it explicitly before glyph capture.
         if (font instanceof org.apache.pdfbox.pdmodel.font.PDType3Font t3) { showType3Glyph(trm, t3, code, displacement); return; }
-        String fontId = fonts.capture(font, code, sugarcube.jexter.core.JxText.sanitize(font.toUnicode(code)));
+        String uni = sugarcube.jexter.core.JxText.sanitize(GlyphNames.unicode(font, code));
+        String fontId = fonts.capture(font, code, uni);
         if (fontId == null) return;
 
         int fill = fillArgb();
@@ -758,7 +759,6 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         }
         if (!cont) startRun(fontId, fill, mode, at, key, cid);
 
-        String uni = sugarcube.jexter.core.JxText.sanitize(font.toUnicode(code));
         double curX = localX * runSize;
 
         // Pure ink: the importer records only painted glyphs. Word spaces are NOT trusted from the source —

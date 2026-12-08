@@ -183,8 +183,12 @@ public final class OCDIndex {
      *  search index stay searchable. The model and the OCD-EPUB keep the source codepoints (fidelity);
      *  SVG/PDF paint by glyph id and are unaffected. This is the export-time successor to the old Canonicalizer. */
     private static String nfkc(String s) {
-        return s == null || s.isEmpty() ? "" : Normalizer.normalize(s, Normalizer.Form.NFKC);
+        return s == null || s.isEmpty() ? "" : Normalizer.normalize(OVERLAY.matcher(s).replaceAll("$1\u0338"), Normalizer.Form.NFKC);
     }
+
+    /** TeX paints its negation slash BEFORE the sign it crosses ({@code \neq}: slash, then =); Unicode's combining
+     *  overlay follows its base, so it is moved there and NFKC composes ≠, ∉, ≢ ({@code pdfimport.GlyphNames}). */
+    private static final java.util.regex.Pattern OVERLAY = java.util.regex.Pattern.compile("\u0338\\s?(\\S)");
 
     /** Canonical text of a structure node across all pages. */
     public String text(OCDStructNode s) { return text(s, -1); }

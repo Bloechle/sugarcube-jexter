@@ -271,6 +271,10 @@ Import (`pdfimport`)
 - Non-embedded fonts are width-stretched at capture like `PageDrawer.drawGlyph` (only when non-embedded,
   non-vertical, non-standard-14, `/Widths` declares the code, both widths non-zero). Symptom when missing:
   text spaced out, glyphs narrower than their advances.
+- A glyph with no ToUnicode and a name outside Adobe's list reads as NOTHING: TeX's math fonts name theirs their
+  own way. `GlyphNames` maps them by name (data, never a guess); `negationslash` is an overlay painted BEFORE its
+  base, moved after it at read-out (`OCDIndex`) so NFKC composes ≠. A brace's tip or a radical's extension stays
+  unmapped: a formula's layout is the model's pass, not the importer's.
 - JPEG 2000 hides in a SOFT MASK too, and the declared filter lies: `JpxImage` checks the BYTES.
 - **A baked group keeps its words.** A low-alpha group is baked into one image; its runs follow it as
   invisible text (`emitBaked`), as under a soft mask. Before, a column of copy set over a translucent
