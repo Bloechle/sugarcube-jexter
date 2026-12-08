@@ -107,42 +107,65 @@ public class PdfCorpusSurvey {
 
         boolean header = !Files.isRegularFile(csv) || Files.size(csv) == 0;
         int threads = Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() - 1));
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
-        ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
+        // A file gets two minutes from the moment its reading starts. Past them it is broken, its line is written
+        // and a fresh worker takes its place: an interrupt stops a read, not a parser looping on the CPU, so the
+        // stuck worker is abandoned (a daemon), never waited for — before, a few such files froze the whole run.
+        ExecutorService pool = Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; });
+        ScheduledExecutorService clock = Executors.newScheduledThreadPool(1, r -> { Thread t = new Thread(r); t.setDaemon(true); return t; });
+        Semaphore slots = new Semaphore(threads);
+        BlockingQueue<String> lines = new LinkedBlockingQueue<>();
+        Map<Path, Long> running = new ConcurrentHashMap<>();
         long t0 = System.nanoTime();
+        java.util.concurrent.atomic.AtomicInteger written = new java.util.concurrent.atomic.AtomicInteger();
+        ScheduledFuture<?> beat = clock.scheduleAtFixedRate(() -> {           // every 30 s: where the run stands
+            double s = (System.nanoTime() - t0) / 1e9;
+            int n = written.get();
+            var longest = running.entrySet().stream().min(Map.Entry.comparingByValue()).orElse(null);
+            System.out.printf("  %d / %d  (%.0f min, about %s left)%s%n", n, files.size(), s / 60,
+                    n == 0 ? "?" : String.format("%.0f min", s / n * (files.size() - n) / 60),
+                    longest == null ? "" : String.format("  - longest now: %s, %.0f s", rel(root, longest.getKey()), (System.nanoTime() - longest.getValue()) / 1e9));
+        }, 30, 30, TimeUnit.SECONDS);
+        Thread feeder = new Thread(() -> {
+            try {
+                for (Path p : files) {
+                    slots.acquire();
+                    java.util.concurrent.atomic.AtomicBoolean over = new java.util.concurrent.atomic.AtomicBoolean();
+                    pool.submit(() -> {
+                        running.put(p, System.nanoTime());
+                        Thread worker = Thread.currentThread();
+                        ScheduledFuture<?> limit = clock.schedule(() -> {
+                            if (over.compareAndSet(false, true)) {
+                                worker.interrupt();
+                                lines.add(row(rel(root, p), "broken", Map.of("error", "over 120 s")));
+                                running.remove(p);
+                                slots.release();
+                            }
+                        }, 120, TimeUnit.SECONDS);
+                        String l;
+                        try { l = line(root, p); }
+                        catch (Throwable e) { l = row(rel(root, p), "broken", Map.of("error", String.valueOf(e))); }
+                        limit.cancel(false);
+                        if (over.compareAndSet(false, true)) { lines.add(l); running.remove(p); slots.release(); }
+                    });
+                }
+            } catch (InterruptedException ignored) {}
+        });
+        feeder.setDaemon(true);
+        feeder.start();
         try (BufferedWriter out = Files.newBufferedWriter(csv, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
             if (header) { out.write(String.join(",", COLUMNS)); out.newLine(); }
-            CompletionService<String> cs = new ExecutorCompletionService<>(pool);
-            Map<Future<String>, Path> started = new ConcurrentHashMap<>();
-            for (Path p : files) {
-                // a file that will not end is broken: its two minutes run from when its reading STARTS
-                // (counted from the submission, every file still queued after two minutes was called broken)
-                Future<String> f = cs.submit(() -> {
-                    Thread worker = Thread.currentThread();
-                    ScheduledFuture<?> stop = clock.schedule(worker::interrupt, 120, TimeUnit.SECONDS);
-                    try { return line(root, p); }
-                    finally { stop.cancel(false); Thread.interrupted(); }
-                });
-                started.put(f, p);
-            }
             for (int i = 1; i <= files.size(); i++) {
-                Future<String> f = cs.take();
-                Path p = started.remove(f);
-                String l;
-                try { l = f.get(); }
-                catch (ExecutionException e) { l = row(rel(root, p), "broken", Map.of("error", String.valueOf(e.getCause()))); }
-                out.write(l);
+                out.write(lines.take());
                 out.newLine();
-                if (i % 50 == 0 || i == files.size()) {
-                    out.flush();
-                    double s = (System.nanoTime() - t0) / 1e9;
-                    System.out.printf("  %d / %d  (%.0f s, about %.0f min left)%n", i, files.size(), s, s / i * (files.size() - i) / 60);
-                }
+                written.set(i);
+                if (i % 20 == 0) out.flush();
             }
         } finally {
+            beat.cancel(false);
             pool.shutdownNow();
             clock.shutdownNow();
         }
+        System.out.printf("  %d / %d  (%.0f min)%n", files.size(), files.size(), (System.nanoTime() - t0) / 60e9);
         summary(csv);
     }
 
