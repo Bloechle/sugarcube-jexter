@@ -23,7 +23,8 @@
  * 500 pages or 200 MB). Everything is read on up to ten pages spread through the file, the first and the
  * last among them (three were too few: a figure and an index said nothing of the language). The language is guessed from the sample's common words (fr, de, en, it, es) and never stored.
  *
- * Resumable: a file already in the CSV is skipped, so a cut run is continued by running it again. A summary
+ * Resumable: a file already in the CSV is skipped, so a cut run is continued by running it again; a file found
+ * broken is surveyed again (its line is taken out first), so a run's bad verdicts never stick. A summary
  * by family is printed at the end, and written beside the CSV (<survey>.summary.txt).
  */
 import org.apache.pdfbox.Loader;
@@ -87,8 +88,16 @@ public class PdfCorpusSurvey {
         for (var h : log.getHandlers()) h.setLevel(java.util.logging.Level.OFF);
 
         Set<String> done = new HashSet<>();
-        if (Files.isRegularFile(csv))
-            try (Stream<String> s = Files.lines(csv, StandardCharsets.UTF_8)) { s.skip(1).forEach(l -> done.add(unquote(l))); }
+        if (Files.isRegularFile(csv)) {                                     // keep what was read, survey the broken again
+            List<String> kept = new ArrayList<>();
+            for (String l : Files.readAllLines(csv, StandardCharsets.UTF_8)) {
+                List<String> c = split(l);
+                if (!kept.isEmpty() && c.size() > 1 && c.get(1).equals("broken")) continue;
+                kept.add(l);
+                if (kept.size() > 1) done.add(c.get(0));
+            }
+            Files.write(csv, kept, StandardCharsets.UTF_8);
+        }
         List<Path> files;
         try (Stream<Path> s = Files.walk(root)) {
             files = s.filter(p -> Files.isRegularFile(p) && p.toString().toLowerCase(Locale.ROOT).endsWith(".pdf"))
@@ -106,16 +115,21 @@ public class PdfCorpusSurvey {
             CompletionService<String> cs = new ExecutorCompletionService<>(pool);
             Map<Future<String>, Path> started = new ConcurrentHashMap<>();
             for (Path p : files) {
-                Future<String> f = cs.submit(() -> line(root, p));
+                // a file that will not end is broken: its two minutes run from when its reading STARTS
+                // (counted from the submission, every file still queued after two minutes was called broken)
+                Future<String> f = cs.submit(() -> {
+                    Thread worker = Thread.currentThread();
+                    ScheduledFuture<?> stop = clock.schedule(worker::interrupt, 120, TimeUnit.SECONDS);
+                    try { return line(root, p); }
+                    finally { stop.cancel(false); Thread.interrupted(); }
+                });
                 started.put(f, p);
-                clock.schedule(() -> f.cancel(true), 120, TimeUnit.SECONDS);   // a file that will not end is broken
             }
             for (int i = 1; i <= files.size(); i++) {
                 Future<String> f = cs.take();
                 Path p = started.remove(f);
                 String l;
                 try { l = f.get(); }
-                catch (CancellationException e) { l = row(rel(root, p), "broken", Map.of("error", "over 120 s")); }
                 catch (ExecutionException e) { l = row(rel(root, p), "broken", Map.of("error", String.valueOf(e.getCause()))); }
                 out.write(l);
                 out.newLine();
@@ -213,7 +227,8 @@ public class PdfCorpusSurvey {
             family = "encrypted";
         } catch (Throwable e) {                                              // an OutOfMemoryError is a verdict on the file too
             family = "broken";
-            v.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+            v.put("error", Thread.currentThread().isInterrupted() || e instanceof java.nio.channels.ClosedByInterruptException
+                    ? "over 120 s" : e.getClass().getSimpleName() + ": " + e.getMessage());
         }
         v.put("seconds", String.format(Locale.ROOT, "%.1f", (System.nanoTime() - t0) / 1e9));
         return row(rel(root, p), family, v);
