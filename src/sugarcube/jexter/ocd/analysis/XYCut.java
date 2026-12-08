@@ -45,7 +45,7 @@ import java.util.function.Function;
  *   <li><b>No cross-modal matching</b> (paper pillar 3): the paper's edge-weighted margin distance
  *       matches visual regions to text via a model (+2.7 BLEU). We are pure geometry — deterministic,
  *       no model — so this pillar is intentionally absent. Cross-modal/semantic structure is deferred
- *       to the downstream LLM-refine layer, not done here.</li>
+ *       to a model's pass in the host (doc/ANALYSIS.md § 8), not done here.</li>
  *   <li><b>No semantic-label priors:</b> the paper masks elements whose detected <i>type</i> is
  *       title/figure/table (shallow semantic labels as structural priors). We mask by pure geometry —
  *       <i>type-agnostic</i> — because at this stage the elements are untyped.</li>

@@ -299,8 +299,11 @@ at the place of the first thing it holds in reading order. Pure geometry, no lex
 - **What is one drawing**: pieces grow together while their ink is within 12 pt *and* the box they
   would make holds no body text — the XY-Cut idea run bottom-up: a figure is a zone free of body copy.
   Loose paths bind pieces (an arrow, an axis); a short label touching two pieces binds them, touching
-  one it may be a caption and stays text; last, pieces whose joint zone holds no body text at all are
-  one drawing (a figure on a page of its own, a chart and its legend).
+  one it may be a caption and stays text; last, pieces whose joint zone holds no body text at all, and
+  no caption — short text lying on none of them — are one drawing (a figure on a page of its own, a
+  chart and its legend). Two figures one above the other, each with its caption, stay two: joined, a
+  textbook's figure took its own captions and the next one's into one picture, and their words left the
+  reflow.
 - **Body or label**: text of 100 characters or more is body copy — unless at least half of what its
   lines span lies on the drawing (code set on coloured chips is a label). A column of copy (four lines or
   more) stays body whatever lies under it — a magazine sets its articles over photographs — and text set
@@ -317,7 +320,7 @@ of their own) — tiles strewn round the columns, a pattern bleeding in from the
 as ONE figure, where the first is read: they made 44 figures in a row for one page of a report.
 
 The `FIGURES` gate holds it: every body picture is in a FIGURE, every `<figure>` of the reflow book
-holds its `<img>`.
+holds its `<img>`, two captioned drawings are two figures (`doc_two_figures`).
 
 ### 7. Reading order — `XYCut.order`
 

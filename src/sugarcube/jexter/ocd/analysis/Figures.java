@@ -38,8 +38,9 @@ import java.util.Map;
  * labels as text in between (33 pieces for one chart, measured). Pieces grow together while their ink is
  * close and the box they would make holds no BODY text; the lines and specks that bind a drawing (an
  * arrow, an axis, a small icon) join a figure but never make one; a label touching two pieces binds them
- * (touching one, it may be a caption: it stays text); last, pieces whose joint box holds no body text are
- * one drawing. Body text is long text set on paper — code set on coloured chips is a drawing's label —
+ * (touching one, it may be a caption: it stays text); last, pieces whose joint box holds no body text and
+ * no caption (short text lying on none of them) are one drawing — two figures one above the other, each
+ * with its caption, once became one picture that took both captions' words with it. Body text is long text set on paper — code set on coloured chips is a drawing's label —
  * or a column of copy, which stays text whatever lies under it (a magazine sets its articles over
  * photographs and decorations; read as labels, whole columns left the text). Text set larger than the
  * body is a title, never a label. A picture holding body copy, or a heading and nothing else, is that
@@ -258,10 +259,15 @@ public final class Figures {
                 }
             }
             for (boolean grew = true; grew; ) {                            // then the zones free of body copy: pieces
-                grew = false;                                               // with no body text between them are one drawing
+                grew = false;                                               // with no body text between them are one drawing —
+                List<JxRect> apart = new ArrayList<>(body);                 // nor a caption: short text on no piece, beside one
+                for (int i : labels) {
+                    JxRect r = tokens.get(i).node().ink();
+                    if (boxes.stream().noneMatch(x -> !x.intersection(r.inflate(-HUG, -HUG)).isEmpty())) apart.add(r);
+                }
                 for (int a = 0; a < groups.size() && !grew; a++)
                     for (int b = groups.size() - 1; b > a; b--)
-                        if (clear(boxes.get(a).union(boxes.get(b)), body)) { merge(groups, bound, boxes, a, b); grew = true; break; }
+                        if (clear(boxes.get(a).union(boxes.get(b)), apart)) { merge(groups, bound, boxes, a, b); grew = true; break; }
             }
             for (int k = 0; k < groups.size(); k++)                       // the short text over a region is its labels
                 for (int i : labels)

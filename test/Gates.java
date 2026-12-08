@@ -33,6 +33,7 @@
 //   FIGURES   every picture the body shows is a FIGURE of the structure the writers read (a tagged PDF's
 //             own tree aside; a panel holding copy is that copy's, no figure), and the reflow book draws each one: a <figure> always holds its <img> —
 //             once, 81 of 83 documents with pictures lost every one in the reflowable EPUB.
+//             Two drawings, each with its caption, are two figures, the captions text — once they were one picture.
 //             The Markdown marks each FIGURE as docling does, <!-- image -->, never a link to nothing (](#)).
 //   BOOK      the reflow book is cut in chapters that stand: none is only a heading, none too short to
 //             read unless it is the whole book, and its table of contents reaches every heading, nested
@@ -785,6 +786,7 @@ public final class Gates {
         if (drawn != open) bad.add((open - drawn) + " of " + open + " <figure> without a picture in the reflow book");
         if (current.equals("doc_wallpaper.pdf") && figs != 1) bad.add("a picture tiled six times on the page makes " + figs + " FIGUREs, not 1");
         if (current.equals("doc_confetti.pdf") && figs != 1) bad.add("six tiles strewn down a column make " + figs + " FIGUREs, not 1");
+        if (current.equals("doc_two_figures.pdf") && figs != 2) bad.add("two drawings, each with its caption, make " + figs + " FIGUREs, not 2");
         if (s != null && !"pdf".equals(s.id()) && open < figs) bad.add(figs + " FIGUREs, " + open + " drawn in the reflow book");
         // the Markdown has no picture to link to: a FIGURE is docling's placeholder, never a link that leads nowhere
         String md = sugarcube.jexter.write.MarkdownWriter.toMarkdown(model);

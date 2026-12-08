@@ -25,8 +25,8 @@ import java.util.Map;
  * order, the reading order {@link XYCut} gave it, then each text block is labelled HEADING or PARAGRAPH.
  *
  * <p><b>Scope: text + titles only.</b> This pass emits exactly two element types — HEADING and
- * PARAGRAPH. Figures, tables, captions, lists and code are deferred to the downstream LLM-refine layer;
- * images and vector graphics stay in the presentation layer and never enter the logical tree here.
+ * PARAGRAPH. Figures, tables, captions, lists and code are deferred to a model's pass in the host
+ * (doc/ANALYSIS.md § 8); images and vector graphics stay in the presentation layer and never enter the logical tree here.
  *
  * <p><b>Headings are typographic, not lexical.</b> A block is a heading when {@link FontProfile} — the
  * document-wide style alphabet — ranks its size/weight as a recurring title style (size above body, or
@@ -43,7 +43,7 @@ public final class StructureBuilder {
     private static final double SUPER_RATIO       = 0.8;    // a pure-digit run <= this x the line size is a footnote-ref superscript
 
     /** Build the heuristic HEADING/PARAGRAPH tree. Headings come from the {@link FontProfile} recurrence —
-     *  no size-ratio or table/list/figure parameters: those concerns are deferred to the LLM-refine layer. */
+     *  no size-ratio or table/list/figure parameters: those concerns are deferred to a model's pass in the host. */
     public static void build(OCDDocument doc) {
         List<Block> blocks = new ArrayList<>();
         for (List<Block> pageBlocks : orderedBlocksByPage(doc).values()) blocks.addAll(pageBlocks);

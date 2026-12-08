@@ -54,7 +54,7 @@ final class BlockSignals {
     /** Walk the level in reading order and emit one UNIT per content entity. A unit is a list because a
      *  single text block can reach the page as SEVERAL {@link OCDParagraph} fragments — {@code Paragrapher}
      *  must split a block whose runs interleave in paint order (FORMAT §B3), and that is a presentation
-     *  fact. The LLM must read the paragraph, not the pieces the renderer forced, so the fragments of one
+     *  fact. A model must read the paragraph, not the pieces the renderer forced, so the fragments of one
      *  {@link OCDParagraph#flow()} are gathered back into one unit here — the same rule
      *  {@code StructureBuilder} applies to the logical tree. */
     private static void collect(OCDDocument doc, List<OCDNode> nodes, int pi, OCDPage page, List<BlockFeatures> out) {

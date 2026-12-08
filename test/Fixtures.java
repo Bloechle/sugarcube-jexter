@@ -96,6 +96,7 @@ final class Fixtures {
         FEATURES.put("doc_wallpaper", (Whole) Fixtures::wallpaper);
         FEATURES.put("doc_confetti", (Whole) Fixtures::confetti);
         FEATURES.put("doc_break_labels", (Whole) Fixtures::breakLabels);
+        FEATURES.put("doc_two_figures", (Whole) Fixtures::twoFigures);
         FEATURES.put("doc_two_text_styles", (Whole) Fixtures::twoTextStyles);
         FEATURES.put("doc_display_titles", (Whole) Fixtures::displayTitles);
         FEATURES.put("doc_display_spread", (Whole) Fixtures::displaySpread);
@@ -1217,6 +1218,36 @@ final class Fixtures {
                 }
                 cs.setNonStrokingColor(Color.BLACK);
                 y -= 20;
+            }
+        }
+    }
+
+    /**
+     * Two drawings one above the other, each with its caption under it, the page's copy above them. Each
+     * caption is text: once the two drawings were joined across their captions (no body text between them)
+     * and the captions' words left every text target as labels of one picture.
+     */
+    private static void twoFigures(Doc d) throws IOException {
+        PDFont f = d.sans();
+        float x = 30 * MM;
+        WORDS.put("doc_two_figures", List.of("Figure 1: Two boxes joined by a line", "Figure 2: Three boxes in a row"));
+        try (var cs = d.page(A4)) {
+            String[] copy = { "The report closes with two drawings of the archive's plan, the first of the old reading room",
+                              "and the second of the new one, each with the caption that says what it shows." };
+            for (int i = 0; i < copy.length; i++) text(cs, f, 10, x, H - 30 * MM - i * 12, copy[i]);
+            for (int k = 0; k < 2; k++) {
+                float top = H - 50 * MM - k * 80 * MM;                          // a drawing 50 mm tall, its caption under it
+                cs.setStrokingColor(Color.DARK_GRAY);
+                cs.addRect(x, top - 50 * MM, 120 * MM, 50 * MM);
+                cs.stroke();
+                cs.setNonStrokingColor(k == 0 ? new Color(230, 120, 60) : new Color(60, 140, 210));
+                for (int b = 0; b < 2 + k; b++) { cs.addRect(x + 10 * MM + b * 38 * MM, top - 35 * MM, 25 * MM, 20 * MM); }
+                cs.fill();
+                cs.moveTo(x + 35 * MM, top - 25 * MM);
+                cs.lineTo(x + 48 * MM, top - 25 * MM);
+                cs.stroke();
+                cs.setNonStrokingColor(Color.BLACK);
+                text(cs, f, 9, x + 30 * MM, top - 50 * MM - 14, k == 0 ? "Figure 1: Two boxes joined by a line" : "Figure 2: Three boxes in a row");
             }
         }
     }

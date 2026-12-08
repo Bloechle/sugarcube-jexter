@@ -42,7 +42,7 @@ import java.util.Locale;
  *
  * <p><b>Every route goes through one guard</b> ({@link #guarded}). Binding 127.0.0.1 keeps other machines
  * out, not other web pages: any site the user visits can POST to a local port, and a DNS-rebinding page
- * can even read the answer. These apps convert whatever they are sent and bind an LLM key, so a request is
+ * can even read the answer. These apps convert whatever they are sent, so a request is
  * served only when its {@code Host} names this server, its {@code Origin} (when sent) is this server, and
  * the browser does not flag it cross-site — and its options go through {@code ConvertOptions.fromRequest},
  * which refuses the ones naming a file of this machine.

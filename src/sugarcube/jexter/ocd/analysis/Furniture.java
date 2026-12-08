@@ -45,7 +45,7 @@ import java.util.Locale;
  *
  * <p><b>Non-destructive:</b> it only sets {@link OCDNode#role} on the running text runs, never geometry or paint
  * order, so it is render-neutral. {@link #isRunning} stays the single authority consumed by font-profiling,
- * reading-order and the LLM structurer. Scope is text-only: text-less furniture (a rule, a logo) is graphics,
+ * reading order and the block signals. Scope is text-only: text-less furniture (a rule, a logo) is graphics,
  * handled separately.
  */
 public final class Furniture {
@@ -249,7 +249,7 @@ public final class Furniture {
     }
 
     /** True if {@code n} — or any leaf in its subtree — was tagged running furniture by {@link #detect}.
-     *  The single authority for the running-role test, shared by reading-order and the LLM structurer. */
+     *  The single authority for the running-role test, shared by reading order and the block signals. */
     public static boolean isRunning(OCDNode n) {
         return n != null && n.stream().map(OCDNode::role)
                 .anyMatch(r -> "page-header".equals(r) || "page-footer".equals(r));

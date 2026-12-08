@@ -122,7 +122,7 @@ public final class Paragrapher {
         }
         // A block that emitted MORE THAN ONE fragment stays one text flow: every fragment takes the same id
         // from the PAGE's mint, so the consumers that rejoin a flow — the logical layer (StructureBuilder)
-        // and the LLM signal harvest (BlockSignals) — see the paragraph, not the pieces paint order forced.
+        // and the block signals (BlockSignals) — see the paragraph, not the pieces paint order forced.
         // The projections read the structure tree, so Markdown / HTML / reflowable EPUB never see
         // the split. A whole block keeps flow = -1 and serializes exactly as before. The id is minted ONLY
         // on a real split, so it stays dense, and the walk is deterministic, so it stays byte-stable.
