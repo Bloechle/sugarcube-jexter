@@ -260,6 +260,7 @@ public final class Conversion {
             System.exit(2);
             return;
         }
+        sugarcube.jexter.bind.OcrEngines.bindFromEnv();   // a scan is read by the engine JEXTER_OCR names, as in every host
         File in = new File(a.positional(0));
         Path out = Path.of(a.positional(1));
         Map<String, String> opts = a.flags();

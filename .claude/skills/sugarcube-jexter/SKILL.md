@@ -41,6 +41,7 @@ Paths under `scripts/` and `references/` are relative to this skill's folder,
 | one container page in a real browser, overlaid on the reference | `scripts/ocd_page_bench.mjs` |
 | model / source probes: fonts, glyphs in a band, images, colours, placement | `FontProbe` · `OcdFontProbe` · `MapProbe` · `GlyphDump` · `DrawProbe` · `AreaProbe` · `ImgProbe` · `ColorProbe` · `PlaceProbe` |
 | PNG predictor rows of every image (Up/Average/Paeth → exit 1) | `scripts/predictor_rows.py` |
+| a folder of PDFs mapped before it is sampled: one CSV line a file (figures only), its family — scan, scan-ocr, form, latex, layout, office, broken… — and a summary; resumable | `scripts/PdfCorpusSurvey.java` (its header) |
 | the reflow against a model's, page by page: words lost or changed, order, headings, tables, formulas, tokens and seconds; a model's answer aligned on the text layer (the chain's step 3, prototyped) | `scripts/ReflowBench.java` (its header; answers recorded, replayed for free) |
 
 ## 1 · Setup (the sandbox ships a JRE only)
