@@ -2,7 +2,12 @@
  * PdfCorpusSurvey — a map of a folder of PDFs: one CSV line a file, figures only (no text, no title), and the
  * family each file belongs to, so a corpus can be sorted and sampled for the gates and the benches.
  *
- *   java -Xmx4g -cp "lib/*" .claude/skills/sugarcube-jexter/scripts/PdfCorpusSurvey.java <folder> <survey.csv>
+ *   java -Xmx4g -cp "lib/*" .claude/skills/sugarcube-jexter/scripts/PdfCorpusSurvey.java <folder> <survey.csv> [--excerpt=400]
+ *
+ * --excerpt=N adds two columns: the title the file declares and the first N characters of its sampled text,
+ * whitespace folded — what a person, or a model, needs to sort the files by what they ARE (a novel, a manual,
+ * a score, a thesis). Without it the CSV holds figures only. With it the CSV carries the documents' words:
+ * it stays with whoever owns them, never in a repository.
  *
  * The families, first match wins:
  *   broken     PDFBox cannot open it (the error is in the line), or it took more than two minutes
@@ -48,8 +53,10 @@ import java.util.stream.Stream;
 
 public class PdfCorpusSurvey {
 
-    static final String[] COLUMNS = {"file", "family", "bytes", "pages", "version", "producer", "creator", "tagged", "outline",
-            "fields", "huge", "visibleChars", "invisibleChars", "pictures", "pagePictures", "fonts", "texFonts", "lang", "seconds", "error"};
+    static final List<String> FIGURES = List.of("file", "family", "bytes", "pages", "version", "producer", "creator", "tagged", "outline",
+            "fields", "huge", "visibleChars", "invisibleChars", "pictures", "pagePictures", "fonts", "texFonts", "lang", "seconds", "error");
+    static String[] COLUMNS = FIGURES.toArray(String[]::new);
+    static int excerpt;   // characters of text kept a file; 0 = figures only
 
     static final Pattern TEX = Pattern.compile("(?i).*(pdftex|luatex|xetex|dvipdf|latex|tex live|miktex).*");
     static final Pattern TEX_FONT = Pattern.compile("(?i)(.*\\+)?(cm[a-z]{1,5}\\d+|lm[a-z]+\\d*|sfrm\\d+|msbm\\d+|msam\\d+|eufm\\d+|latinmodern.*)");
@@ -63,8 +70,18 @@ public class PdfCorpusSurvey {
             "es", Set.of("el", "los", "las", "que", "y", "en", "por", "una", "con", "para", "del", "es"));
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) { System.err.println("usage: PdfCorpusSurvey <folder> <survey.csv>"); System.exit(2); }
-        Path root = Path.of(args[0]).toAbsolutePath(), csv = Path.of(args[1]).toAbsolutePath();
+        List<String> pos = new ArrayList<>();
+        for (String a : args) {
+            if (a.startsWith("--excerpt=")) excerpt = Integer.parseInt(a.substring(10));
+            else pos.add(a);
+        }
+        if (pos.size() != 2) { System.err.println("usage: PdfCorpusSurvey <folder> <survey.csv> [--excerpt=400]"); System.exit(2); }
+        if (excerpt > 0) {
+            List<String> c = new ArrayList<>(FIGURES);
+            c.addAll(List.of("title", "excerpt"));
+            COLUMNS = c.toArray(String[]::new);
+        }
+        Path root = Path.of(pos.get(0)).toAbsolutePath(), csv = Path.of(pos.get(1)).toAbsolutePath();
         var log = java.util.logging.Logger.getLogger("");                  // PDFBox's complaints about a file are its business
         log.setLevel(java.util.logging.Level.OFF);
         for (var h : log.getHandlers()) h.setLevel(java.util.logging.Level.OFF);
@@ -177,6 +194,11 @@ public class PdfCorpusSurvey {
             v.put("visibleChars", String.valueOf(counter.visible));
             v.put("invisibleChars", String.valueOf(counter.invisible));
             v.put("lang", lang(sample.toString()));
+            if (excerpt > 0) {
+                v.put("title", clean(info.getTitle()));
+                String t = sample.toString().replaceAll("\\s+", " ").strip();
+                v.put("excerpt", t.length() > excerpt ? t.substring(0, excerpt) : t);
+            }
 
             String made = producer + " " + creator;
             boolean scanned = looked > 0 && pagePictures * 2 >= looked;
