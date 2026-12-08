@@ -1,6 +1,5 @@
 package sugarcube.jexter.ui.prism;
 
-import sugarcube.jexter.bind.LlmEngines;
 import sugarcube.jexter.bind.OcrEngines;
 import sugarcube.jexter.Conversion;
 import sugarcube.jexter.ocd.io.SvgOcdWriter;
@@ -39,9 +38,7 @@ import java.util.stream.Collectors;
  *   GET  /api/log · /api/progress   Server-Sent Events: JxLog (F2) and the conversion's progress (desktop only)
  * </pre>
  *
- * Structure refinement is not a route of its own: it rides {@code /api/convert?to=ocd&refineStructure=true}
- * (the bound LLM runs in the engine), as on any convert host. All conversion semantics live in
- * {@link Conversion}; adding a target happens once, there.
+ * All conversion semantics live in {@link Conversion}; adding a target happens once, there.
  */
 public final class Prism extends WebApp {
 
@@ -55,7 +52,6 @@ public final class Prism extends WebApp {
     }
     @Override protected void routes(Routes routes) {
         installLogBridge();                                   // mirror JxLog → /api/log (in-page console)
-        LlmEngines.bindFromEnv();                             // bind a language model iff the environment names one
         OcrEngines.bindFromEnv();                             // bind an OCR engine iff the environment names one
         routes.add("/api/convert",  this::convert); // the one engine route: bytes (+ to/opts) → artifact bytes
         routes.add("/api/options",  this::options); // the ConvertOptions registry (+ bound-model status)

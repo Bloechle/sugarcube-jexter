@@ -18,7 +18,7 @@ import sugarcube.jexter.core.JxTransform;
  * <p>Stops are parallel arrays: {@code offsets[i]} in {@code [0,1]} (non-decreasing) carry the
  * sRGB+alpha {@code colors[i]}. {@code extend0}/{@code extend1} mirror the PDF {@code Extend}
  * flags (whether the ramp pads past each end of the axis). {@link #flatArgb()} gives a
- * representative solid colour for consumers that cannot draw a ramp (Markdown / DocTags, or a PDF
+ * representative solid colour for consumers that cannot draw a ramp (Markdown, or a PDF
  * writer without shading support).
  *
  * <p>Immutable value object; the arrays are not copied, so callers must not mutate them after

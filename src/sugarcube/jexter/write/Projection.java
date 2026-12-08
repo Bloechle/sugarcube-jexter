@@ -8,7 +8,7 @@ import java.io.OutputStream;
 
 /**
  * The one contract every projection shares: turn an {@link OCDDocument} into a stream of bytes,
- * configured by a single {@link ConvertOptions}. Text projections (SVG, HTML, Markdown, DocTags)
+ * configured by a single {@link ConvertOptions}. Text projections (SVG, HTML, Markdown)
  * encode UTF-8; binary projections (PDF, EPUB) write their container bytes directly. Whole-document
  * writers ignore {@link ConvertOptions#PAGE}; the per-page SVG projection honors it.
  *

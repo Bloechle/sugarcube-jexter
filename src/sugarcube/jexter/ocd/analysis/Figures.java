@@ -23,10 +23,10 @@ import java.util.Map;
 /**
  * The pictures of the page body, placed in the logical tree: every image and every vector graphic
  * ({@link OCDGraphic}) a reader sees in the text becomes a {@link OCDStructNode.Type#FIGURE}, at its
- * place in the reading order — so a reflowable book, HTML, Markdown and DocTags show what the page shows.
+ * place in the reading order — so a reflowable book, HTML and Markdown show what the page shows.
  *
  * <p><b>Detect the obvious.</b> A picture on the page is a fact, not a guess: this pass decides nothing
- * about captions, tables or what a figure means (still {@link Refiner}'s). It only keeps out what a reader
+ * about captions, tables or what a figure means (a language model's, in the host: doc/ANALYSIS.md). It only keeps out what a reader
  * of a book must not see: a picture under the text (a scan behind its OCR words, a full-bleed background),
  * one repeated on most pages (a logo, a running decoration), page furniture, a layer switched off, and
  * specks too small to be a picture. A picture painted {@value #REPEATS} times or more on ONE page — the same

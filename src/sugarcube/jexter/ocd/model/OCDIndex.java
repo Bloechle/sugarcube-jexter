@@ -13,7 +13,7 @@ import java.util.Map;
  * A flat lookup from a content reference {@code (page, node id)} to its {@link OCDNode},
  * built once by walking every page's node tree (groups recursed). The logical
  * {@link sugarcube.jexter.ocd.model.OCDStructNode} tree references content this way, so every
- * structure-driven projection (HTML, Markdown, DocTags, EPUB navigation) resolves refs the
+ * structure-driven projection (HTML, Markdown, EPUB navigation) resolves refs the
  * same way — this centralizes the index and the page-scoped key scheme they all repeated.
  *
  * <p>Node ids are page-scoped, so the key folds in the page ({@code page '\0' id}).
@@ -91,7 +91,7 @@ public final class OCDIndex {
         //
         // The comparison carries a TOLERANCE, and it is not decoration: a stored page rounds coordinates to
         // export precision, so a strict test flips across a round-trip and the same document reads two ways
-        // (measured: pdf→doctags stopped matching pdf→ocd→doctags). The margin is far below any real advance
+        // (measured: pdf→md stopped matching pdf→ocd→md). The margin is far below any real advance
         // and far above the rounding.
         if (prev != null && b.length() > 0 && x != null && !x.isEmpty()
                 && !Character.isWhitespace(b.charAt(b.length() - 1)) && !Character.isWhitespace(x.charAt(0))
@@ -179,7 +179,7 @@ public final class OCDIndex {
     }
 
     /** NFKC at export: fold ligatures (U+FB01 &#xFB01; &rarr; "fi"), full-width and other compatibility forms
-     *  to their canonical characters, so reflow projections (Markdown / DocTags / HTML / EPUB-reflow) and the
+     *  to their canonical characters, so reflow projections (Markdown / HTML / EPUB-reflow) and the
      *  search index stay searchable. The model and the OCD-EPUB keep the source codepoints (fidelity);
      *  SVG/PDF paint by glyph id and are unaffected. This is the export-time successor to the old Canonicalizer. */
     private static String nfkc(String s) {

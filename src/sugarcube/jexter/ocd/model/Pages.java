@@ -132,7 +132,7 @@ public final class Pages {
     }
 
     /** After a reorder the logical tree still holds the OLD order, and the projections that read it —
-     *  Markdown, DocTags, HTML, the reflowable EPUB — would export a document in an order the pages no
+     *  Markdown, HTML, the reflowable EPUB — would export a document in an order the pages no
      *  longer have. So every level is re-sorted by the page its subtree starts on, STABLY: same page,
      *  same relative order as before, which is what keeps a page's own blocks in reading order. A page
      *  that is now in the document twice keeps ONE logical subtree — a structure node points at a node

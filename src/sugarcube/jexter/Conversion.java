@@ -15,7 +15,6 @@ import sugarcube.jexter.ocd.io.OCDReader;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.redact.RedactionAudit;
 import sugarcube.jexter.redact.Redactor;
-import sugarcube.jexter.write.DocTagsWriter;
 import sugarcube.jexter.write.EpubWriter;
 import sugarcube.jexter.write.HtmlWriter;
 import sugarcube.jexter.write.MarkdownWriter;
@@ -44,8 +43,7 @@ import java.util.Locale;
  * through here instead of re-deriving per-writer semantics.
  *
  * <p>All settings — both import (any {@link ConvertOptions} key) and export ({@link ConvertOptions#PAGE},
- * {@link ConvertOptions#SELECTABLE}, {@link ConvertOptions#RENDER_ANNOTATIONS},
- * {@link ConvertOptions#DOCTAGS_GRID}) — travel in one {@link ConvertOptions} (or its {@code String}
+ * {@link ConvertOptions#SELECTABLE}, {@link ConvertOptions#RENDER_ANNOTATIONS}) — travel in one {@link ConvertOptions} (or its {@code String}
  * map at the {@code /api} boundary). There is no writer-only side channel anymore.
  */
 public final class Conversion {
@@ -69,7 +67,7 @@ public final class Conversion {
         String sid = o.get(ConvertOptions.DEFAULT_STRUCTURE);                 // honour the selected structure
         if (sid != null && !sid.isEmpty() && doc.structureById(sid) != null) doc.defaultStructureId(sid);
         // Redaction runs BEFORE any projection, on the one model every writer reads — so a redacted PDF, EPUB,
-        // Markdown, DocTags all agree — and it refuses to proceed unless its own audit of the result is clean.
+        // Markdown all agree — and it refuses to proceed unless its own audit of the result is clean.
         String zones = o.get(ConvertOptions.REDACT);
         if (zones != null && !zones.isBlank()) {
             String fill = o.get(ConvertOptions.REDACT_FILL);
@@ -184,7 +182,6 @@ public final class Conversion {
         EPUB_REFLOW("epub-reflow", "application/epub+zip",         false, ReflowEpubWriter::write),
         HTML       ("html",        "text/html; charset=utf-8",     true,  HtmlWriter::write),
         MD         ("md",          "text/markdown; charset=utf-8", true,  MarkdownWriter::write),
-        DOCTAGS    ("doctags",     "text/plain; charset=utf-8",    true,  DocTagsWriter::write),
         OCD        ("ocd",         "application/epub+zip",         false, OcdEpubWriter::write),   // the OCD-EPUB working format (SVG-OCD pages + ocd/ members)
         STAGES     ("stages",      "application/json; charset=utf-8", true, AnalysisStages::write),
         AUDIT      ("audit",       "application/json; charset=utf-8", true, RedactionAudit::write),  // what is still under the boxes
@@ -207,7 +204,6 @@ public final class Conversion {
             n = switch (n) {
                 case "markdown"                              -> "md";
                 case "reflow", "reflow-epub", "epub_reflow"  -> "epub-reflow";
-                case "doctags.txt", "txt"                    -> "doctags";
                 default -> n;
             };
             for (Target t : values()) if (t.id.equals(n)) return t;
@@ -217,7 +213,6 @@ public final class Conversion {
         /** The target whose natural output extension matches {@code file}, or {@code null}. */
         public static Target ofFilename(String file) {
             String f = file.toLowerCase(Locale.ROOT);
-            if (f.endsWith(".doctags.txt") || f.endsWith(".doctags")) return DOCTAGS;
             if (f.endsWith(".ocd.epub")) return OCD;
             int dot = f.lastIndexOf('.');
             String ext = dot < 0 ? "" : f.substring(dot + 1);
@@ -227,7 +222,6 @@ public final class Conversion {
                 case "epub" -> EPUB;          // reflow shares .epub → ask explicitly with --to
                 case "html", "htm" -> HTML;
                 case "md", "markdown" -> MD;
-                case "txt"  -> DOCTAGS;
                 case "ocd"  -> OCD;
                 default     -> null;
             };
@@ -242,7 +236,6 @@ public final class Conversion {
                 case EPUB_REFLOW -> "document-reflow.epub";
                 case HTML        -> "document.html";
                 case MD          -> "document.md";
-                case DOCTAGS     -> "document.doctags.txt";
                 case OCD         -> "document.ocd.epub";
                 case STAGES      -> "analysis.json";
                 case AUDIT       -> "audit.json";

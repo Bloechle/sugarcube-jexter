@@ -1,7 +1,8 @@
 // Gates — the engine's functional gate: every check, over every PDF given, in one JVM. CI runs it on push.
 //
 //   REPRO     same input converted twice is byte-identical, for every target (pin SOURCE_DATE_EPOCH).
-//   DOCTAGS   pdf -> doctags == pdf -> ocd -> doctags: a projection must not depend on the route.
+//   ROUTE     pdf -> md == pdf -> ocd -> md: the logical projection must not depend on the route (html is not
+//             gated: a baked picture is encoded again after a re-read — same page, other bytes).
 //   STABLE    write(read(x)) == x, byte for byte. A drift is a diagnosis away: run ContainerDiff.
 //   MODEL     read(write(m)) == m field by field, and paint order kept. Bytes agree when a field is
 //             written wrong and read back wrong the same way; this is the gate that sees it.
@@ -26,9 +27,9 @@
 //             writers emit maps, in the font's own cmap, to that glyph (a ligature drew an « f » and a gap).
 //   EDITED    a path a viewer moved (Prism's editor composes the move in front of the page flip)
 //             reads back moved — once, it was read back where it started.
-//   LAYERS    a layer switched off is painted and read out by no projection (pdf, epub, md, doctags,
-//             html), a layer left on by every one — once the clean PDF of a privacy check SHOWED a
-//             hidden draft layer, in blue, and every text target read it out.
+//   LAYERS    a layer switched off is painted and read out by no projection (pdf, epub, md, html), a layer
+//             left on by every one — once the clean PDF of a privacy check SHOWED a hidden draft layer, in
+//             blue, and every text target read it out.
 //   FIGURES   every picture the body shows is a FIGURE of the structure the writers read (a tagged PDF's
 //             own tree aside; a panel holding copy is that copy's, no figure), and the reflow book draws each one: a <figure> always holds its <img> —
 //             once, 81 of 83 documents with pictures lost every one in the reflowable EPUB.
@@ -98,7 +99,7 @@ import java.util.zip.*;
 
 public final class Gates {
 
-    private static final String[] TARGETS = { "ocd", "epub", "epub-reflow", "pdf", "html", "md", "doctags", "svg" };
+    private static final String[] TARGETS = { "ocd", "epub", "epub-reflow", "pdf", "html", "md", "svg" };
     private static final double TOLERANCE = 1e-3;        // export precision is 4 decimals
     private static final String PAGE = "page-001.xhtml", FONTS = "pages/fonts.svg";
 
@@ -126,7 +127,8 @@ public final class Gates {
             Files.write(container, ocd);
 
             gate("REPRO",    () -> repro(src));
-            gate("DOCTAGS",  () -> Arrays.equals(to(src, "doctags"), to(ocd, "doctags")) ? ok() : List.of("routes differ"));
+            gate("ROUTE",    () -> Arrays.equals(to(src, "md"), to(ocd, "md"))
+                    ? ok() : List.of("routes differ"));
             gate("STABLE",   () -> Arrays.equals(ocd, to(ocd, "ocd")) ? ok() : List.of("drift - ContainerDiff " + container));
             OCDDocument model = PdfImporter.convert(pdf);
             gate("MODEL",    () -> model(model, tmp.resolve(pdf.getName() + ".model.ocd.epub")));
@@ -726,7 +728,7 @@ public final class Gates {
             });
         if (off.isEmpty() && on.isEmpty()) return ok();
         List<String> bad = new ArrayList<>();
-        for (String target : List.of("pdf", "epub", "epub-reflow", "md", "doctags", "html")) {
+        for (String target : List.of("pdf", "epub", "epub-reflow", "md", "html")) {
             byte[] out = Conversion.convert(src, target, Map.of("selectable", "true")).bytes();
             String text = squeeze(switch (target) {
                 case "pdf" -> { try (PDDocument d = Loader.loadPDF(out)) { yield new org.apache.pdfbox.text.PDFTextStripper().getText(d); } }

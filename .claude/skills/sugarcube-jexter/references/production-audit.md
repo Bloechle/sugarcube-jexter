@@ -17,13 +17,13 @@ the bookmark structure path), plus the real `welcome.pdf` from the repo
 
 ## The passes
 
-- **A · Matrix** — 7 docs × 7 targets (`md doctags html svg epub ocd.epub pdf`),
+- **A · Matrix** — 7 docs × 6 targets (`md html svg epub ocd.epub pdf`),
   rc=0 and non-trivial output. Caution: a size floor misfires on near-empty
   docs — `graphics.md` is legitimately 52 bytes (its whole text). Judge content,
   not bytes.
 - **B · Round-trip** — `x = rt2 = rt3` (double round-trip), all members
   byte-identical via `diff -rq` on the unzipped trees.
-- **C · Idempotence** — `pdf→X ≡ pdf→ocd→X` for md/doctags/html byte-exact;
+- **C · Idempotence** — `pdf→X ≡ pdf→ocd→X` for md/html byte-exact;
   svg is the known-benign FP-residue exception (SKILL.md §5, "Known-benign").
 - **D · Validity** — re-exported PDFs reopen under PDFBox (pages + text; the
   DEFAULT export is the outline facsimile ⇒ extracted text is EMPTY by design —

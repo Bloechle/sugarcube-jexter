@@ -21,9 +21,8 @@ import java.util.List;
  * FIGURE→docling's {@code <!-- image -->} (its alt text, when the author gave one, as an italic line).
  *
  * <p>No bounding boxes or ids are emitted: this is the readable view a model consumes
- * directly. When grounding is needed (cite a region, highlight on the page), use the
- * {@link DocTagsWriter} projection instead — it carries exact OCD geometry as
- * {@code <loc_>} boxes.
+ * directly. Grounding (cite a region, highlight on the page) is the OCD-EPUB's: every node
+ * keeps its id and its geometry there.
  */
 public final class MarkdownWriter {
 

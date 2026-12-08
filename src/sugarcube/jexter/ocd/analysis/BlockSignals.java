@@ -21,14 +21,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Geometric / typographic signal harvest for the LLM structure pass: walks the OCD flow (reading order)
+/** Geometric / typographic signal harvest for a language model's structure pass, which runs in the HOST (doc/ANALYSIS.md,
+ *  « A model's pass »), never in the engine: walks the OCD flow (reading order)
  *  and emits one {@link BlockFeatures} per content unit — grid box, dominant typography, density, alignment, colour,
  *  background and per-column spatial position. Pure read-only analysis: no model, no mutation. */
 final class BlockSignals {
 
     private BlockSignals() {}
 
-    private static final int    GRID         = 1000;  // normalised coordinate grid (top-down), à la DocTags loc / LMDX coords
+    private static final int    GRID         = 1000;  // normalised coordinate grid (top-down), à la LMDX coords
     private static final int    MIN_GUTTER   = 28;    // grid: a vertical empty band this wide separates columns
     private static final double SPAN_FRAC    = 0.62;  // a block wider than this fraction of the page spans columns (excluded from gutter search)
     private static final int    ROT_MIN_DEG  = 5;     // emit `rot` only beyond this angle

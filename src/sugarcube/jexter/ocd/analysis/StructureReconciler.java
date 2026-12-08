@@ -13,7 +13,8 @@ import java.util.TreeSet;
 /**
  * <h2>Deterministic reconciliation of a page-windowed logical tree.</h2>
  *
- * When {@link Refiner} runs page-by-page (the scale-invariant path), each page is structured
+ * When a language model structures a document page by page (the scale-invariant path, run by the host:
+ * doc/ANALYSIS.md, « A model's pass »), each page is structured
  * in isolation, so the model can only guess heading depth <i>locally</i> — it never sees the whole
  * document, and a level&nbsp;1 on page&nbsp;3 need not mean the same thing as a level&nbsp;1 on
  * page&nbsp;47. This pass owns the one decision a per-page model cannot make: it re-derives a

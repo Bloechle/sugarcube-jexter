@@ -95,12 +95,12 @@
     <text x="14" y="20" font-size="12.5" font-weight="600" fill="#27425c">Build headings &amp; structure</text>
     <text x="14" y="37" font-size="10.3" fill="#4a627d">by document-wide typographic recurrence</text>
     <text x="322" y="16" text-anchor="end" font-size="8" font-family="DejaVu Sans Mono" fill="#9fb2c5">StructureBuilder</text></g>
-  <!-- 8 LLM optional -->
+  <!-- 8 a model's pass, in the host -->
   <circle cx="60" cy="481" r="6" fill="#ffffff" stroke="#b8801f" stroke-width="2"/>
   <g transform="translate(86,462)"><rect width="334" height="38" rx="10" fill="#f6ecd7" stroke="#e6d3a8" stroke-width="1.4" stroke-dasharray="4 3"/>
-    <text x="14" y="17" font-size="12" font-weight="600" fill="#8a5e12">Refine with an LLM</text>
-    <text x="14" y="31" font-size="10" fill="#9a7321">figures · tables · captions · lists — off by default</text>
-    <text x="322" y="15" text-anchor="end" font-size="8" font-family="DejaVu Sans Mono" fill="#d8c594">Refiner</text></g>
+    <text x="14" y="17" font-size="12" font-weight="600" fill="#8a5e12">A model's pass — in the host</text>
+    <text x="14" y="31" font-size="10" fill="#9a7321">tables · captions · lists — the page given as data</text>
+    <text x="322" y="15" text-anchor="end" font-size="8" font-family="DejaVu Sans Mono" fill="#d8c594">BlockSignals</text></g>
 
   <!-- ===== right rail ===== -->
   <g transform="translate(452,46)">
@@ -179,7 +179,7 @@
   </g>
 
   <!-- bottom strips -->
-  <text x="390" y="166" text-anchor="middle" font-size="9.5" fill="#6a6f69"><tspan font-weight="600" fill="#2b567f">to = </tspan><tspan font-family="DejaVu Sans Mono" fill="#34403a">ocd · svg · pdf · epub · epub-reflow · html · md · doctags</tspan></text>
+  <text x="390" y="166" text-anchor="middle" font-size="9.5" fill="#6a6f69"><tspan font-weight="600" fill="#2b567f">to = </tspan><tspan font-family="DejaVu Sans Mono" fill="#34403a">ocd · svg · pdf · epub · epub-reflow · html · md</tspan></text>
   <text x="390" y="184" text-anchor="middle" font-size="8.5" fill="#9aa09a"><tspan font-family="DejaVu Sans Mono">GET /api/targets · /api/options · /api/health</tspan> — what the engine serves</text>
 </svg>
 ```.text
@@ -544,7 +544,7 @@
   <defs>
     <marker id="ll" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L6.5,3 L0,6 Z" fill="#b8801f"/></marker>
   </defs>
-  <text x="28" y="22" font-size="13.5" font-weight="600" fill="#1c1e1b">Optional <tspan fill="#8a5e12">LLM refinement</tspan> — windowed, grounded, off by default</text>
+  <text x="28" y="22" font-size="13.5" font-weight="600" fill="#1c1e1b">A <tspan fill="#8a5e12">model's pass</tspan>, run by the host — windowed, grounded</text>
 
   <!-- page strip with sliding window -->
   <g transform="translate(40,44)">
@@ -601,7 +601,7 @@
   <g transform="translate(372,200)">
     <rect width="120" height="48" rx="10" fill="#1c1e1b"/>
     <text x="60" y="22" text-anchor="middle" font-size="12" font-weight="600" fill="#e6c98a">LLM</text>
-    <text x="60" y="38" text-anchor="middle" font-size="8.5" fill="#a9a18a">any wired provider</text>
+    <text x="60" y="38" text-anchor="middle" font-size="8.5" fill="#a9a18a">the host's, never the engine's</text>
   </g>
   <g transform="translate(500,224)">
     <line x1="0" y1="0" x2="40" y2="0" stroke="#b8801f" stroke-width="2" marker-end="url(#ll)"/>
@@ -726,7 +726,7 @@
       <g transform="translate(566,62)"><rect width="196" height="36" rx="9" fill="#ffffff" stroke="#dfe1db" stroke-width="1.5"/><text x="16" y="24">HTML</text><text x="180" y="24" text-anchor="end" font-weight="400" font-size="11.5" fill="#9aa09a">reflowable, semantic</text></g>
       <g transform="translate(566,109)"><rect width="196" height="36" rx="9" fill="#ffffff" stroke="#dfe1db" stroke-width="1.5"/><text x="16" y="24">SVG</text><text x="180" y="24" text-anchor="end" font-weight="400" font-size="11.5" fill="#9aa09a">vector, text stays text</text></g>
       <g transform="translate(566,156)"><rect width="196" height="36" rx="9" fill="#e7eff8" stroke="#8ec63f" stroke-width="1.5"/><text x="16" y="24" fill="#2b567f">Markdown</text><text x="180" y="24" text-anchor="end" font-weight="400" font-size="11.5" fill="#6a8a4a">structured text</text></g>
-      <g transform="translate(566,203)"><rect width="196" height="36" rx="9" fill="#ffffff" stroke="#dfe1db" stroke-width="1.5"/><text x="16" y="24">DocTags</text><text x="180" y="24" text-anchor="end" font-weight="400" font-size="11.5" fill="#9aa09a">LLM / RAG</text></g>
+      <g transform="translate(566,203)"><rect width="196" height="36" rx="9" fill="#ffffff" stroke="#dfe1db" stroke-width="1.5"/><text x="16" y="24">EPUB reflow</text><text x="180" y="24" text-anchor="end" font-weight="400" font-size="11.5" fill="#9aa09a">any screen</text></g>
       <g transform="translate(566,250)"><rect width="196" height="36" rx="9" fill="#ffffff" stroke="#dfe1db" stroke-width="1.5"/><text x="16" y="24">PDF</text><text x="180" y="24" text-anchor="end" font-weight="400" font-size="11.5" fill="#9aa09a">normalized, outlined</text></g>
       <g transform="translate(566,296)"><rect width="196" height="36" rx="9" fill="#ffffff" stroke="#dfe1db" stroke-width="1.5"/><text x="16" y="24">OCD-EPUB</text><text x="180" y="24" text-anchor="end" font-weight="400" font-size="11.5" fill="#9aa09a">round-trippable</text></g>
     </g>
@@ -988,7 +988,7 @@
 #v(1.1cm)
 #align(center)[
   #set text(font: "Poppins", size: 9.5pt, fill: faint)
-  PDF ↔ OCD ↔ EPUB · HTML · SVG · Markdown · DocTags · PDF #h(10pt)|#h(10pt) Apache PDFBox 3.x · JDK 21+
+  PDF ↔ OCD ↔ EPUB · HTML · SVG · Markdown · PDF #h(10pt)|#h(10pt) Apache PDFBox 3.x · JDK 21+
   #v(0.3cm)
   A technical overview — with a tour of the analysis pass
 ]
@@ -1004,8 +1004,8 @@
 
 Built on Apache PDFBox, *jexter* opens a PDF and lifts it into a single in-memory
 model called the *Open Canonical Document* (OCD), then writes that
-model back out to PDF, fixed-layout EPUB3, reflowable HTML, vector SVG, Markdown, or
-LLM-oriented DocTags. The same engine can also serialize the model itself to a self-contained
+model back out to PDF, fixed-layout or reflowable EPUB3, reflowable HTML, vector SVG or
+Markdown. The same engine can also serialize the model itself to a self-contained
 *OCD-EPUB* (`.ocd.epub`) — a valid fixed-layout EPUB that is also the lossless
 model container — and re-open it later, unchanged.
 
@@ -1019,7 +1019,7 @@ what you see on the page is what reaches the EPUB or the HTML.
 Beyond faithful presentation, jexter recovers a *logical structure layer*. Reading
 order and headings come from pure geometry; the fuller role set — lists, figures and
 captions, tables, code — comes from a tagged (PDF/UA) ground truth when one is present,
-or from the optional LLM-refine layer. Crucially, PDFBox is both the
+or from a language model's pass that the host runs and the engine grounds. Crucially, PDFBox is both the
 parser *and* the reference rasterizer, so the raster fallback and the fidelity check
 agree by definition rather than by luck.
 
@@ -1111,7 +1111,7 @@ The other consequence is doctrinal: the pass *detects the obvious and defers the
 It commits only structure that pure geometry establishes with high confidence — a type style
 that recurs, a column the whitespace cleanly cuts, furniture stable across the recto/verso
 stack. Anything genuinely ambiguous (a bare section number, an unusual layout) or lexical
-(figures, tables, captions, lists, code) is left to the optional LLM-refine layer or to a human
+(tables, captions, lists, code) is left to a model's pass run by the host or to a human
 in the interactive editor, rather than guessed at. A wrong structure is worse than no structure.
 A document therefore ends up carrying *two* structures side by side: the `heuristic` tree this
 layer recovers, and the `pdf` tree — the document's own PDF/UA tag tree, when it has one.
@@ -1159,7 +1159,7 @@ single outline (`gid`) *and* its source codepoint, so the page — and the OCD-E
 The folding happens only at *read-out*. `OCDIndex` applies NFKC as it assembles the text, so a
 compatibility ligature (the single `U+FB03` glyph) reads as `ffi`; _“office”_ stored with one
 `ffi` glyph extracts as searchable `office`, for the reflowable, searchable projections
-(Markdown · DocTags · HTML · EPUB-reflow · search). SVG and PDF paint by glyph id and are
+(Markdown · HTML · EPUB-reflow · search). SVG and PDF paint by glyph id and are
 untouched, and the model keeps the source codepoint — so fidelity is never affected.
 
 #fig(SVG_CANON)[A ligature is one glyph in the font. Its outline (`gid`) and source
@@ -1261,7 +1261,7 @@ of type on the first page tried.
 A drawing exists at two levels, and the heuristic pass stops at the lower one. `OCDGraphic`
 is the *presentation* entity — the visual drawing on the page — and it is always produced here.
 Promoting a graphic to a logical `FIGURE` is reserved for captioned or obviously significant
-content and is *deferred to the `Refiner`*, so the geometric pass never over-promotes a header
+content and is *deferred to a model's pass in the host*, so the geometric pass never over-promotes a header
 logo or a callout banner into a figure.
 
 == Running heads & feet — recto/verso stack stability
@@ -1285,19 +1285,19 @@ followed, not lost. Text re-enters only at the end, to *name* what the stack fou
 shape, a header, a footer. `Furniture.isRunning` is then the single authority every later stage
 consults to keep furniture out of the document body.
 
-== Deferred enrichment & language — `Refiner`
+== Deferred enrichment & language — a model's pass, in the host
 
 The geometric pass commits only what pure geometry establishes — lines, spaces, segmentation and
-reading order, running furniture, headings. Everything that needs a texture opinion or a lexical
-pattern — figures, tables, captions, lists, code — is *deferred*. An *optional* LLM pass (`Refiner`,
-off by default) recovers it downstream: it is fed pre-computed perceptual signals — spacing,
-indentation, emphasis, colour — rather than page images, runs page-windowed to dodge
-lost-in-the-middle degradation, and is grounded so that a failure is a no-op rather than a
-corruption. Storing manual corrections and re-injecting them as few-shot exemplars is a planned extension. Separately,
+reading order, running furniture, headings, and the body's figures. Everything that needs a texture
+opinion or a lexical pattern — tables, captions, lists, code — is *deferred* to a language model's
+pass that the *host* runs: the engine holds no model, no key and no network call. It gives the host
+pre-computed perceptual signals — spacing, indentation, emphasis, colour (`BlockSignals`) — rather
+than page images, the pass runs page-windowed to dodge lost-in-the-middle degradation, and what comes
+back is grounded by id, so a failure is a no-op rather than a corruption. Separately,
 `LanguageDetector` runs at export time — not as a pipeline stage — voting with stopword frequencies
 over a sample and tagging the language only when a clear winner clears a margin over the runner-up.
 
-#fig(SVG_LLM)[The optional LLM pass works one page at a time, in a sliding window:
+#fig(SVG_LLM)[A model's pass works one page at a time, in a sliding window:
 a static document profile, the neighbouring pages condensed, and the current page in
 full detail placed last — so it never gets lost in a long context.]
 
@@ -1322,7 +1322,7 @@ consistent:
     [HTML (reflowable)], [Semantic HTML5 — headings, lists, tables, figures, media — for the web and accessibility.],
     [SVG], [Resolution-independent vector pages; text stays selectable text.],
     [Markdown], [Lightweight structured text for notes, wikis and pipelines.],
-    [DocTags], [A compact tagged form aimed at LLM / RAG ingestion.],
+    [EPUB (reflowable)], [The text reflowing to any screen, chapter by chapter, its pictures as figures.],
     [PDF (normalized)], [A clean PDF with repaired fonts and a generated outline from detected headings.],
     [OCD-EPUB (`.ocd.epub`)], [The model itself as a valid fixed-layout EPUB — self-contained SVG-OCD pages (text, reading order, lines, links as data), fonts shared in `pages/fonts.svg`; re-openable, round-trippable, and Prism's native format.],
   )
@@ -1349,7 +1349,7 @@ a filename.]
 or an `.ocd.epub` — and the engine reads its first bytes to know which: never a name, never
 a declared type. Every other query parameter is a `ConvertOptions` key. Three read-only
 routes let a client check what it asks for before it asks: `GET /api/targets` (the target
-ids: `svg`, `pdf`, `epub`, `epub-reflow`, `html`, `md`, `doctags`, `ocd`, and the analysis
+ids: `svg`, `pdf`, `epub`, `epub-reflow`, `html`, `md`, `ocd`, and the analysis
 and redaction ones), `GET /api/options` (the option registry, with label, help, type,
 group and default) and `GET /api/health`. The response carries jexter's own media type and
 `Content-Disposition` filename.

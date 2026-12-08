@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * Host-bindable façade for an OCR engine — the single seam through which <i>any</i> recognizer (a local
- * Tesseract, a cloud service, …) is plugged into the engine, mirroring {@link LlmClient}.
+ * Tesseract, a cloud service, …) is plugged into the engine.
  *
  * <p>The engine stays dependency-free: the image importer only ever sees this interface, and a concrete
  * engine is installed by the host via {@link #bind}. When nothing is bound, an image is still imported —

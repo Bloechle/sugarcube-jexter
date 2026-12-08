@@ -1,6 +1,6 @@
 ---
 name: "sugarcube-jexter"
-description: "Dev + fidelity + release skill for the Sugarcube jexter document engine — one model, OCD, the Open Canonical Document (PDF ↔ OCD-EPUB / EPUB / HTML / SVG / Markdown / DocTags, PDFBox 3.x, JDK 21 floor, repo Bloechle/sugarcube-jexter). DEV — bootstrap a JDK in the JRE-only sandbox, reproduce the CI gate, run the CLI, the apps and the functional gates. UI — Prism's tool architecture and the Chromium bench (references/ui-seam.md). CONTAINER — the OCD-EPUB grammar and its traps (references/ocd-container.md). FIDELITY — the probe points, the surfaces no gate covers, pixel and text comparison against PDFBox, poppler and MuPDF, the engine traps already paid for. RELEASE — the recipe and the commands for Jean-Luc's machine. Use when working on jexter, the OCD model, the analysis pipeline, write.* projections, Jx*/OCD* classes, the client, or any fidelity / round-trip / release question. Lives in the repo, updated by commit."
+description: "Dev + fidelity + release skill for the Sugarcube jexter document engine — one model, OCD, the Open Canonical Document (PDF ↔ OCD-EPUB / EPUB / HTML / SVG / Markdown, PDFBox 3.x, JDK 21 floor, repo Bloechle/sugarcube-jexter). DEV — bootstrap a JDK in the JRE-only sandbox, reproduce the CI gate, run the CLI, the apps and the functional gates. UI — Prism's tool architecture and the Chromium bench (references/ui-seam.md). CONTAINER — the OCD-EPUB grammar and its traps (references/ocd-container.md). FIDELITY — the probe points, the surfaces no gate covers, pixel and text comparison against PDFBox, poppler and MuPDF, the engine traps already paid for. RELEASE — the recipe and the commands for Jean-Luc's machine. Use when working on jexter, the OCD model, the analysis pipeline, write.* projections, Jx*/OCD* classes, the client, or any fidelity / round-trip / release question. Lives in the repo, updated by commit."
 ---
 
 # jexter — development + fidelity workflow
@@ -41,7 +41,6 @@ Paths under `scripts/` and `references/` are relative to this skill's folder,
 | one container page in a real browser, overlaid on the reference | `scripts/ocd_page_bench.mjs` |
 | model / source probes: fonts, glyphs in a band, images, colours, placement | `FontProbe` · `OcdFontProbe` · `MapProbe` · `GlyphDump` · `DrawProbe` · `AreaProbe` · `ImgProbe` · `ColorProbe` · `PlaceProbe` |
 | PNG predictor rows of every image (Up/Average/Paeth → exit 1) | `scripts/predictor_rows.py` |
-| text/structure comparison against docling, DocTags, OCD-AI | the `docling` skill (`.claude/skills/docling/`) |
 
 ## 1 · Setup (the sandbox ships a JRE only)
 
@@ -104,7 +103,7 @@ plus the workflow's client steps (every `src/**/*.js` parses as a module, no tem
   resource. Before a release, look at what `src/` holds that the compiler never saw.
 
 The gates (`test/Gates.java`, one JVM, `SOURCE_DATE_EPOCH` pinned by the deck — Gates refuses to run
-without it): REPRO · DOCTAGS · STABLE · MODEL · TIERS · NAV · TAGS · PIXELS · FURNITURE · WORDS · AGAIN ·
+without it): REPRO · ROUTE · STABLE · MODEL · TIERS · NAV · TAGS · PIXELS · FURNITURE · WORDS · AGAIN ·
 STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · FIGURES · BOOK · HOSTILE per document, then BOUNDS and READ once,
 each described in the file's header. **A change is done
 when they are green; a new defect class gets its check there.** Every check reports through the exit
@@ -180,7 +179,7 @@ writer) already shows the defect, the writer is innocent.
 - **The tracks** — links, fields, annotations, layers, outline ride outside the content tree, so a whole
   track can vanish with every paint and text gate green. `Rich.java` on `target/corpus/rich.pdf`. What
   each target keeps: ocd and pdf keep all (pdf drops the LAYERS), fixed epub drops external links,
-  reflow/html/md/doctags keep link text only; none of them shows a
+  reflow/html/md keep link text only; none of them shows a
   layer switched off (LAYERS). Re-measure before promising a target.
 - **A form field is live data**: no appearance stream is imported, the renderer draws a preview — a
   pixel diff confined to widget rects is expected.
@@ -221,7 +220,7 @@ LOOK at the image; `references/diagnosis.md` maps symptom → cause. Rules that 
 - **Customer page numbers lie** ("page 3" was PDF page 37): grep the text for what the report names.
 - When a report and the rasterisers disagree, instrument the MODEL (`OcdFontProbe`, `AreaProbe`) and the
   SOURCE stream (`DrawProbe`, `ImgProbe`), not the picture.
-- **Prove a cosmetic change is cosmetic**: convert a few documents to `ocd · epub · pdf · md · doctags`
+- **Prove a cosmetic change is cosmetic**: convert a few documents to `ocd · epub · pdf · md · html`
   with `SOURCE_DATE_EPOCH` pinned, before and after — byte-identical, or it was not cosmetic.
 
 ### Performance, measured
@@ -383,7 +382,7 @@ Analysis (`ocd.analysis`)
   unstable. `Furniture.counts` reads a line that COUNTS the pages (same shape, one number larger by the page
   offset) as fully stable — self-reference, no lexicon. Folios sat in every reflowable book before.
 - A section that opens every page (« 1. Section 1: terms », « 2. Section 2: terms ») is as stable at the top
-  edge as a running head: it was tagged one and dropped from the reflow book, Markdown, HTML and DocTags — the
+  edge as a running head: it was tagged one and dropped from the reflow book, Markdown and HTML — the
   reader's contents fell back to « Page 1, Page 2 ». A running head is not elevated: a line taller than 1.25×
   the document's median line ends the run from its edge (`Furniture.ELEVATED`). Fixture `doc_sections`.
 - A paragraph the press cut is joined back by geometry alone (`StructureBuilder.Paragraphs`, both builders):
@@ -408,7 +407,8 @@ Analysis (`ocd.analysis`)
   paragraph's own shortest wrapped line (ragged text), and a one-line block never runs on (a label, a
   number, a contents entry: two side by side were each "full"). Fixtures `doc_magazine`,
   `doc_columns_page_break`, gate FURNITURE.
-- Tables, captions, lists, code are deferred to `Refiner` — do not re-add a heuristic. Figures are not:
+- Tables, captions, lists, code are deferred to a host's model pass (doc/ANALYSIS.md § 8; the engine holds no
+  model) — do not re-add a heuristic. Figures are not:
   `Figures` places the body's pictures by geometry (doc/ANALYSIS.md 6b), gate FIGURES. Measure a change
   to it on a corpus AND look at the pictures: the counts hid a chart split in 30 pieces, a figure spread
   into the next column by a white canvas rectangle, captions baked into the image, a heading banner
@@ -416,7 +416,7 @@ Analysis (`ocd.analysis`)
   reaches half its pen (a straight rule has no area by its bounds and binds nothing).
 - A FIGURE's refs must survive the container: `SvgOcdWriter` dissolves a neutral `OCDGraphic` (identity,
   no clip, no blend, opaque) into its children, so `OcdMembers` writes the refs to such a graphic as its
-  leaves (`SvgOcdWriter.dissolves`, one predicate) — a ref to it dangled and STABLE/DOCTAGS went red.
+  leaves (`SvgOcdWriter.dissolves`, one predicate) — a ref to it dangled and STABLE/ROUTE went red.
 - Word spaces are judged against PDFBox's extractor in BOTH directions: glued (our long words the reference
   never has) and lost (its long words we never produce). A gate change that improves one and is not
   measured on the other has not been measured. The `text_press` fixture and the WORDS gate hold the press
@@ -621,7 +621,7 @@ references/  jdk-sandbox · features (the fixture catalog) · corpora (real-PDF 
              ocd-container (READ FIRST for format work) · pdf-forensics (the other engines, Acrobat)
              production-audit (the release bench) · redaction
 scripts/     setup.sh · build.sh · RenderPdf/RenderOcd · compare.py · render_html.py · batch_score.py
-             TextFid · Rich · SigDump (LLM signal harvest: a refactor diffs to zero) · Bench (warm first)
+             TextFid · Rich · SigDump (the signals a model's pass reads: a refactor diffs to zero) · Bench (warm first)
              OcdFacts + verify_pipeline.py (structural facts per stage) · StructDump + score_outline.py
              the probes (§ Already built) · predictor_rows.py · glyph_probe.py
              fetch_corpus.py · fetch_wild_corpus.sh (178 real PDFs from reader test suites: RUN IT — it found

@@ -16,9 +16,9 @@ buyers pay and the product decision stay PRIVATE (account skill `repo-skills`,
   PDF/UA needs the real-text mode with the recompiled OTF (`GlyfOtf`/`CffOtf`) and a
   **complete ToUnicode for every glyph** — ligatures kept as source codepoints in the
   model must map explicitly; inkless glyphs still need an entry.
-- **Deferred in ANALYSIS.md = the human/LLM third**: tables, figures, captions, lists,
+- **Deferred in ANALYSIS.md = the human/model third**: tables, figures, captions, lists,
   code, alt-text. Do not claim full conformance from the heuristic pass alone: tables and
-  figures are reviewed in Prism (or proposed by `Refiner`), and veraPDF/PAC validate.
+  figures are reviewed in Prism (or proposed by a host's model pass), and veraPDF/PAC validate.
 - **Validation gate**: veraPDF (PDF/UA-1 profile) is scriptable and free — make it a
   CI gate like epubcheck; PAC 2024 is Windows-only, keep it as the manual final check.
 - **Comparison**: align `OCDParagraph` text across the two documents (LCS on
@@ -58,7 +58,7 @@ XMP/bookmarks/fields, rewrite via `PdfWriter`; and the Prism surface for the che
 
 `Redactor.apply(doc, Zones, fill) → Report` — removes, then **proves**: it re-runs the audit and
 throws `IllegalStateException` when the result is not clean, so nothing is ever written half-done.
-Wired as the `redact` option in `Conversion.convert` — BEFORE any projection, so PDF/EPUB/MD/DocTags
+Wired as the `redact` option in `Conversion.convert` — BEFORE any projection, so PDF/EPUB/MD/HTML
 of a redacted document all agree. `Redact apply in out [--redact=audit|page:x,y,w,h;…|<audit JSON>]
 [--redactFill=#rrggbb]`; `apply` defaults to `--redact=audit` + `--selectable`.
 

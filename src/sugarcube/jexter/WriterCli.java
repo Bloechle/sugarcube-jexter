@@ -197,7 +197,7 @@ final class WriterCli {
             String base = (dot > 0) ? name.substring(0, dot) : name;
             // targetFilename is "document.ext" / "document-reflow.epub" / "page-N.svg"
             String suffix = targetFilename.startsWith("document")
-                    ? targetFilename.substring("document".length())   // ".epub", "-reflow.epub", ".doctags.txt"
+                    ? targetFilename.substring("document".length())   // ".epub", "-reflow.epub"
                     : "-" + targetFilename;                            // "page-N.svg" → base-page-N.svg
             return new File(in.getAbsoluteFile().getParentFile(), base + suffix).toPath();
         }

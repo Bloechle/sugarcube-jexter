@@ -18,7 +18,7 @@ public final class Bench { public static void main(String[] a) throws Exception 
   long t1 = System.nanoTime();
   System.out.printf("  import + analyse : %6.0f ms   (%d pages, %d noeuds)%n",
       (t1-t0)/1e6, doc.pageCount(), doc.pages().stream().mapToLong(p -> p.nodes().count()).sum());
-  for (String t : new String[]{"ocd","pdf","html","md","doctags","epub"}) {
+  for (String t : new String[]{"ocd","pdf","html","md","epub"}) {
     long s = System.nanoTime();
     byte[] o = Conversion.convert(src, t, new HashMap<String,String>()).bytes();
     System.out.printf("  pdf -> %-8s : %6.0f ms   %,9d o%n", t, (System.nanoTime()-s)/1e6, o.length);

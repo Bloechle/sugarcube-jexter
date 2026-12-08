@@ -9,7 +9,7 @@ fail=0
 
 echo "=== A · matrix ==="
 for pdf in $CORPUS/*.pdf; do n=$(basename $pdf .pdf)
-  for t in md doctags html svg epub ocd.epub pdf; do
+  for t in md html svg epub ocd.epub pdf; do
     conv "$pdf" $OUT/$n.$t >/dev/null 2>$OUT/$n.$t.err || { echo "  ✗ $n→$t"; fail=1; }
   done
 done; [ $fail = 0 ] && echo "  all rc=0 ✓"
@@ -23,9 +23,9 @@ for pdf in $CORPUS/*.pdf; do n=$(basename $pdf .pdf)
   diff -rq /tmp/_a /tmp/_b >/dev/null && diff -rq /tmp/_b /tmp/_c >/dev/null && echo "  $n ✓" || { echo "  ✗ $n"; fail=1; }
 done
 
-echo "=== C · idempotence (md/doctags/html byte-exact; svg = known FP-residue) ==="
+echo "=== C · idempotence (md/html byte-exact; svg = known FP-residue) ==="
 for pdf in $CORPUS/*.pdf; do n=$(basename $pdf .pdf); bad=""
-  for t in md doctags html; do
+  for t in md html; do
     conv $OUT/$n.ocd.epub $OUT/$n.via.$t >/dev/null 2>&1
     cmp -s $OUT/$n.$t $OUT/$n.via.$t || bad="$bad $t"
   done
@@ -56,7 +56,7 @@ fi
 
 echo "=== F · pinned reproducibility ==="
 for pdf in $CORPUS/*.pdf; do n=$(basename $pdf .pdf); bad=""
-  for t in md doctags html svg epub ocd.epub pdf; do
+  for t in md html svg epub ocd.epub pdf; do
     SOURCE_DATE_EPOCH=1700000000 conv "$pdf" $OUT/_r1.$t >/dev/null 2>&1
     SOURCE_DATE_EPOCH=1700000000 conv "$pdf" $OUT/_r2.$t >/dev/null 2>&1
     cmp -s $OUT/_r1.$t $OUT/_r2.$t || bad="$bad $t"

@@ -32,8 +32,7 @@ export let engine = false;
 /* -- Conversion options (Settings drawer) ------------------------------
    Defaults come from the engine's registry (/api/options); only the DIFFS from
    default are persisted and sent, so the convert URL stays minimal and the
-   engine's own defaults remain the single source of truth. The AI switch is the
-   same mechanism, gated by the bound model (none on the engine -> stays disabled). */
+   engine's own defaults remain the single source of truth. */
 
 const kept = $.store('prism:');                               // never throws (a blocked storage keeps nothing)
 const conv = { defs: {}, diffs: kept.get('conv', {}) };
@@ -42,6 +41,9 @@ const convOpts = () => Object.fromEntries(Object.entries(conv.diffs).map(([k, v]
 async function loadOptions() {
     let d; try { d = await backend.options(); } catch { return; }
     for (const o of d.options || []) conv.defs[o.key] = o.def;
+    // a setting kept for an option the engine no longer has is forgotten, never sent (it would be refused)
+    for (const k of Object.keys(conv.diffs)) if (!(k in conv.defs)) delete conv.diffs[k];
+    kept.set('conv', conv.diffs);
     // A switch normally drives a BOOLEAN option. One with `data-value` drives a STRING option instead: on
     // sends that value, off sends nothing (the engine's default) — the OCR preparation is one. A value kept
     // from before the switch's value changed (zigzag-gray → zigzag-gray-despeckle) still means "on".
@@ -56,14 +58,6 @@ async function loadOptions() {
             kept.set('conv', conv.diffs);
         });
     });
-    const st = $.opt('#ai-status'), sw = $.opt('#ai-refine');
-    if (d.model) {
-        if (st) st.textContent = `Model: ${d.model}`;
-        if (sw) sw.removeAttribute('disabled');
-    } else {
-        if (st) st.textContent = 'No LLM key configured on the engine \u2014 AI refine is unavailable.';
-        if (sw) { sw.setAttribute('disabled', ''); delete conv.diffs.refineStructure; }
-    }
 }
 
 const engineReady = (async () => {
@@ -464,7 +458,7 @@ function jumpToStruct(n) {
 /* -- Export as… : the container bytes through the engine -------------- */
 
 
-const EXPORT_EXT = { pdf: '.pdf', ocd: '.ocd.epub', epub: '.epub', html: '.html', md: '.md', doctags: '.doctags' };
+const EXPORT_EXT = { pdf: '.pdf', ocd: '.ocd.epub', epub: '.epub', html: '.html', md: '.md' };
 
 async function exportAs(to, opts = {}) {
     if (!engine) return;

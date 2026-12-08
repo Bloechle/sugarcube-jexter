@@ -37,7 +37,7 @@ const bytes = await bookBytes(page);
 fs.writeFileSync(FIX + '/authored.ocd.epub', bytes);
 
 // THE LOOP: read the container with the engine and write it back out. `to=ocd` is the probe, not
-// `to=md` — md and doctags project the LOGICAL tree, and nothing references an authored run, so they
+// `to=md` — md projects the LOGICAL tree, and nothing references an authored run, so they
 // report an empty line whatever the reader did. What a truncating reader loses shows up in the run
 // the engine RE-WRITES: its data-text comes back short and its blanks are gone.
 execFileSync(JAVA, ['-cp', CP, 'sugarcube.jexter.Conversion',

@@ -1,7 +1,6 @@
 package sugarcube.jexter.ocd.analysis;
 
 import sugarcube.jexter.core.ConvertOptions;
-import sugarcube.jexter.core.LlmClient;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDStructure;
 import sugarcube.jexter.ocd.model.IdStamper;
@@ -17,7 +16,7 @@ import sugarcube.jexter.ocd.model.OCDParagraph;
  * Every pass operates on the OCD model (geometry, text, paint order), gated by {@link ConvertOptions}.
  *
  * <p>{@link #run} performs the detection passes: ids, running furniture, segmentation, graphics,
- * heuristic structure (text + titles), reading-order, and an optional LLM refine. It deliberately does
+ * heuristic structure (text + titles) and reading-order. It deliberately does
  * <b>not</b> build the PDF/UA tagged structure — that needs the PDF tag tree: the PDF importer
  * builds it BEFORE calling {@code run}, which then treats it as the document's own structure.
  *
@@ -57,8 +56,6 @@ public final class Analysis {
             HeadingRoles.project(doc);                                             // best structure → page-level heading roles (all three worlds)
             doc.headingsDetected(true);
         }
-        if (opts.get(ConvertOptions.REFINE_STRUCTURE) && LlmClient.isBound())      // optional LLM logical-structure pass
-            Refiner.refine(doc, opts, LlmClient.bound());                     // grounded; no-op on failure
         LanguageDetector.detect(doc);                                                // the text's language when none is declared — once, here, not by each writer
     }
 

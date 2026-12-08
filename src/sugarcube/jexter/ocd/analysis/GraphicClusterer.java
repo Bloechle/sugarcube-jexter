@@ -37,7 +37,7 @@ import java.util.Set;
  * </ul>
  *
  * <p>Scope: vector-only. Elaborate figures mixing path + text + image (a chart with its labels) are
- * a logical-figure concern, deferred to the LLM-refine layer ({@link Refiner}); the heuristic
+ * a logical-figure concern, deferred to a language model's pass (in the host: doc/ANALYSIS.md); the heuristic
  * structure pass ({@link StructureBuilder}) emits HEADING + PARAGRAPH only and leaves graphics in the
  * presentation layer.
  */

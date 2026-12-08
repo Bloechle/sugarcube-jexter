@@ -71,7 +71,7 @@ public final class StructureBuilder {
         // Fragments of one text flow rejoin here: Paragrapher must split a block whose runs are interleaved in
         // paint order (a paragraph wraps a CONTIGUOUS paint span, or the stored page inverts), but that is a
         // presentation fact and the logical layer refuses to inherit it — one flow is one Block, hence one
-        // PARAGRAPH, so Markdown / DocTags / HTML / reflowable EPUB never see the split.
+        // PARAGRAPH, so Markdown / HTML / reflowable EPUB never see the split.
         List<List<OCDParagraph>> flows = new ArrayList<>();
         gather(nodes, flows, new HashMap<>());
         for (List<OCDParagraph> frags : flows) out.add(Segmenter.fromParagraphs(doc, frags, page));
@@ -118,7 +118,7 @@ public final class StructureBuilder {
      * THE wrapping authority, shared with {@link BookmarkStructureBuilder} so both trees reference blocks
      * identically: each text block becomes a PARAGRAPH — except a block that carries on, over a page or a column
      * break, the paragraph before it, which joins it. Those breaks are the press's, not the author's: a paragraph
-     * they cut came out of every reflowable book, Markdown and DocTags as two, the second starting mid-sentence.
+     * they cut came out of every reflowable book and Markdown as two, the second starting mid-sentence.
      *
      * <p>Geometry decides: the paragraph wrapped and its last line is full by its own measure (a paragraph's
      * own end leaves its last line short), and the block's first line is not indented; the block is the first
@@ -254,7 +254,7 @@ public final class StructureBuilder {
     private static boolean isRunning(Block b) { return b.source != null && Furniture.isRunning(b.source); }
 
     /** A block made of running furniture and nothing else: it stays on the page, never in the logical tree —
-     *  a running head or a folio read into Markdown, DocTags, HTML or a reflowable EPUB repeats on every page.
+     *  a running head or a folio read into Markdown, HTML or a reflowable EPUB repeats on every page.
      *  ALL its runs, not any: a block that also carries body text keeps it. */
     static boolean isFurniture(Block b) {
         boolean any = false;

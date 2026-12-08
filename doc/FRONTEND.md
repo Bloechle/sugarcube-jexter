@@ -20,8 +20,8 @@ that consumer's business, outside this repository.
 | Method | Route | Body / query | Returns |
 |--------|-------|--------------|---------|
 | `POST` | `/api/convert?to=<target>[&<opt>=<val>…]` | a **PDF** (`%PDF`) → import+export · or an **OCD-EPUB** (`PK` zip) → re-export | the artifact bytes (media type + `Content-Disposition` from jexter) |
-| `GET`  | `/api/options` | — | `{ model, options:[ {key,label,help,type,group,local,def} … ] }` — `model` names the bound language model, `""` when none; `local` marks an option naming a file of the engine's machine (`ConvertOptions.LOCAL`), which a request may not set (`fromRequest`: a 400) |
-| `GET`  | `/api/targets` | — | `{ targets:[ "svg","pdf","epub","epub-reflow","html","md","doctags","ocd","stages","audit","zones","patch" ] }` — `Conversion.Target`, the only list |
+| `GET`  | `/api/options` | — | `{ options:[ {key,label,help,type,group,local,def} … ] }` — `local` marks an option naming a file of the engine's machine (`ConvertOptions.LOCAL`), which a request may not set (`fromRequest`: a 400) |
+| `GET`  | `/api/targets` | — | `{ targets:[ "svg","pdf","epub","epub-reflow","html","md","ocd","stages","audit","zones","patch" ] }` — `Conversion.Target`, the only list |
 | `GET`  | `/api/health`  | — | `"ok"` (liveness) |
 
 - **`to`** is the only consumed query key; every other key is forwarded verbatim
@@ -36,9 +36,8 @@ that consumer's business, outside this repository.
 - **Stateless.** Neither engine retains the document; the front-end holds the
   source bytes and the `.ocd.epub` and posts what each call needs. `defaultStructureId`
   is likewise a client-side property carried in the `.ocd.epub` the front holds.
-- **Refine is not its own route** — logical-structure refinement rides the shared
-  call, `POST /api/convert?to=ocd&refineStructure=true[&llmModel=…]`, and the
-  bound LLM runs inside the engine.
+- **No language model in the engine.** A structure from a model is the host's to ask
+  for (doc/ANALYSIS.md, § 8); the engine reads and writes it as a structure like any other.
 - A service may add asynchronous jobs for documents whose conversion outlives a request;
   that is the service's business, outside this repository.
 
@@ -60,9 +59,8 @@ page can read the answer. A request is served only when its `Host` is `127.0.0.1
 over 512 MB is refused with 413, a bad request answers 400 with `{"error": …}`, a failure 500. The guard
 also counts the requests in flight, so the window watchdog never exits in the middle of a conversion.
 
-**The body is the document**, on every host: no URL to fetch, no path to read. The model and the
-OCR engine are bound from the host's environment (`LlmEngines` / `OcrEngines.bindFromEnv()`), never
-from a request.
+**The body is the document**, on every host: no URL to fetch, no path to read. The OCR engine is
+bound from the host's environment (`OcrEngines.bindFromEnv()`), never from a request.
 
 ## The seam — `backend.js`
 
@@ -289,7 +287,7 @@ iframe's initial `about:blank` consuming a `{once:true}` load listener, a native
 drag hijacking a pointer gesture, a stretched grid column, a cache key that did not say
 what it cached. Run the real chassis in a real browser against a local Prism: open a PDF
 (`to=ocd`), reconvert with options (the `/api/options` round-trip), export (pdf / epub /
-epub-reflow / html / md / doctags), the Contents panel + manual structure, Analysis + reading,
-Redact (verdict, repair), refine with a bound model, and the F2 server log. The OCD
+epub-reflow / html / md), the Contents panel + manual structure, Analysis + reading,
+Redact (verdict, repair), and the F2 server log. The OCD
 round-trip fidelity bar (≤ 4e-6 mean channel diff) is unaffected — the chrome
 never touches geometry.

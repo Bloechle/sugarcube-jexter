@@ -164,22 +164,6 @@ public final class ConvertOptions {
           + "this; the generated outline is added alongside the existing one (it is never replaced).",
             Type.BOOL, Boolean.FALSE, Group.STRUCTURE);
 
-    public static final Opt<Boolean> REFINE_STRUCTURE = new Opt<>(
-            "refineStructure",
-            "Refine structure with an LLM",
-            "After heuristic structuring, ask a bound language model to re-derive the logical structure "
-          + "(headings, lists, tables) by reference to the existing content blocks. Adds a separate MODEL "
-          + "structure alongside the heuristic one; it can only regroup/relabel existing blocks, never alter "
-          + "geometry or fidelity. Requires a bound LlmClient; a no-op when none is bound.",
-            Type.BOOL, Boolean.FALSE, Group.STRUCTURE);
-
-    public static final Opt<String> LLM_MODEL = new Opt<>(
-            "llmModel",
-            "LLM model (provenance)",
-            "Model identifier recorded as the refined structure's provenance. The bound LlmClient decides the "
-          + "actual endpoint/model; leave blank to use the client's own model id.",
-            Type.STRING, "", Group.STRUCTURE);
-
     // ── EXPORT — per-target projection settings consumed by the write.* writers ──
     public static final Opt<Boolean> NAV_PER_PAGE = new Opt<>(
             "navPerPage",
@@ -195,7 +179,7 @@ public final class ConvertOptions {
             "page",
             "Page (SVG)",
             "0-based page index for the single-page SVG projection. Ignored by whole-document "
-                    + "targets (PDF, EPUB, HTML, Markdown, DocTags), which always cover every page.",
+                    + "targets (PDF, EPUB, HTML, Markdown), which always cover every page.",
             Type.INT, 0, Group.EXPORT);
 
     public static final Opt<Boolean> SELECTABLE = new Opt<>(
@@ -205,19 +189,12 @@ public final class ConvertOptions {
                     + "outline facsimile (text not selectable). Only affects the PDF target.",
             Type.BOOL, Boolean.FALSE, Group.EXPORT);
 
-    public static final Opt<Integer> DOCTAGS_GRID = new Opt<>(
-            "grid",
-            "Location grid (DocTags)",
-            "Integer grid the DocTags projection quantizes <loc_> boxes onto (e.g. 500 → coordinates "
-                    + "0..500). Higher = finer grounding. Only affects the DocTags target.",
-            Type.INT, 500, Group.EXPORT);
-
     public static final Opt<String> DEFAULT_STRUCTURE = new Opt<>(
             "defaultStructure",
             "Default structure (export)",
             "Id of the structure every exporter treats as the document default (e.g. \"heuristic\", \"pdf\", "
                     + "\"model\", \"manual\"). When set and present in the document it becomes the default before "
-                    + "writing — so HTML/EPUB/Markdown/DocTags and the PDF outline project from it, and a re-saved "
+                    + "writing — so HTML/EPUB/Markdown and the PDF outline project from it, and a re-saved "
                     + "the OCD-EPUB records it. Blank keeps the document's own default.",
             Type.STRING, "", Group.EXPORT);
 
@@ -289,8 +266,8 @@ public final class ConvertOptions {
     public static final List<Opt<?>> ALL = List.<Opt<?>>of(
             MERGE_GLYPH_CLIPS, RASTERIZE_GROUPS, GROUP_RASTER_DPI, IMAGE_DPI, OCR_PREP, OCR_TEXT, OCR_LANG, RENDER_ANNOTATIONS,
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
-            GRAPHICS, GENERATE_OUTLINE, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY, REFINE_STRUCTURE, LLM_MODEL,
-            NAV_PER_PAGE, PAGE, PAGES, SELECTABLE, DOCTAGS_GRID, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
+            GRAPHICS, GENERATE_OUTLINE, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
+            NAV_PER_PAGE, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
 
     /** The options that name a FILE of the machine running the engine. The command line may set them;
      *  a request may not ({@link #fromRequest}) — over HTTP that path is the server's disk, never the
@@ -334,14 +311,10 @@ public final class ConvertOptions {
 
     /**
      * The full {@code /api/options} response body, as one JSON string — the single serialization
-     * every convert host answers with: {@code { model, options:[ {key,label,help,type,group,def} … ] } }.
-     * {@code model} names the bound language model ({@link LlmClient#label}), {@code ""} when none is
-     * bound — then {@link #REFINE_STRUCTURE} does nothing.
+     * every convert host answers with: {@code { options:[ {key,label,help,type,group,def} … ] } }.
      */
     public static String optionsJson() {
-        StringBuilder b = new StringBuilder("{\"model\":")
-                .append(JxStringer.quoted(LlmClient.isBound() ? LlmClient.bound().label() : ""))
-                .append(",\"options\":[");
+        StringBuilder b = new StringBuilder("{\"options\":[");
         for (int i = 0; i < ALL.size(); i++) {
             Opt<?> o = ALL.get(i);
             JxStringer js = new JxStringer().obj()

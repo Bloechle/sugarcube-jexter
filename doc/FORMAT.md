@@ -14,7 +14,7 @@ Extension: **`.ocd.epub`** · media type `application/epub+zip` · current versi
 
 Status: **v4 — implemented and gated** (`SvgOcdWriter` · `OcdMembers` ·
 `OcdEpubWriter` · `OCDReader`). The standing gates are `test/Gates.java` (`node nimbus-jexter.cjs
---run=test`, run by CI): `write(read(v4)) = v4` byte-identical, `pdf→doctags ≡ (pdf→ocd)→doctags`,
+--run=test`, run by CI): `write(read(v4)) = v4` byte-identical, `pdf→md ≡ (pdf→ocd)→md` (and HTML),
 the model read back field by field (paint, pen, gradients, geometry), the three read tiers, edits made
 outside the engine, and hostile containers — including every version but this one — refused.
 
@@ -202,7 +202,7 @@ writes two members and two spine entries — the fixed-layout targets, PDF and E
 the position it names is the first occurrence. That is the intended reading, not a limitation to work
 around: the tree is the document's CONTENT, and repeating a page repeats its presentation without
 adding anything to say. Reordering pages does move the tree, because reordering changes the sequence
-in which the content is read. So Markdown, DocTags and reflowable HTML show a duplicated page once and
+in which the content is read. So Markdown and reflowable HTML show a duplicated page once and
 a reordered document in its new order.
 
 **Page order is the SPINE.** The OPF states the order of a publication, so that is what the reader
@@ -254,7 +254,7 @@ is how a browser that framed photos itself (the sheet found, the perspective und
 - One number formatter, sorted font aliases / gids / cmaps, document-stable ids:
   the same model serializes to identical bytes, so containers diff cleanly.
 - Standing gates, run by CI on every push over the fixture corpus (`test/Gates.java`):
-  reproducibility of every target, doctags idempotence (`pdf→doctags ≡ pdf→ocd→doctags`),
+  reproducibility of every target, route independence (`pdf→md ≡ pdf→ocd→md`, and HTML),
   `write(read(x)) == x` in bytes and `read(write(m)) == m` in the model, the read tiers
   agreeing with the full read, every clip reference resolving, and the broken-container
   contract below on hostile variants. Plus `javac` 0 errors / 0 warnings and doclint.
@@ -468,7 +468,7 @@ wrong on a rotation, which is exactly how it once escaped notice.
   vanishing under its own tile). So a block whose runs interleave in paint order
   is stored as several fragments carrying the same `data-flow`. The split is a
   presentation fact: `StructureBuilder` rejoins one flow into one `PARAGRAPH`, so
-  the projections that read the structure tree (Markdown, DocTags, HTML,
+  the projections that read the structure tree (Markdown, HTML,
   reflowable EPUB) never see it, and a page-only consumer (selection, TTS,
   search) has what it needs to rejoin. A whole paragraph carries no attribute, so
   an unfragmented document serializes byte-identically.

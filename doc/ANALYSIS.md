@@ -39,8 +39,8 @@ At read-out, **`OCDIndex`** is a plain concatenation of run text (every space al
 the only transform is the **soft-hyphen rejoin** (the line-break hyphen stays painted, so it can only be
 resolved at read time).
 
-**Figures, tables, captions, lists and code are deferred to the optional `Refiner` layer** — the
-geometric pass no longer guesses them. Enumerator-bold heading motifs (bold lead, long regular title)
+**Tables, captions, lists and code are deferred to a language model's pass, which runs in the HOST** (§ 8)
+— the geometric pass no longer guesses them; figures are placed by geometry (`Figures`, 6b). Enumerator-bold heading motifs (bold lead, long regular title)
 are likewise deferred to a future custom-rules re-pass; the whole-line-bold guard stays. Ambiguous numbering and unusual layouts are left to the human in
 the interactive structure editor.
 
@@ -88,8 +88,8 @@ from.
 
 Every change is held to the functional gates (`node nimbus-jexter.cjs --run=test`, `test/Gates.java`):
 the ones that speak for this layer are **PIXELS** (the analysis never repaints: the model still renders
-what PDFBox renders), **AGAIN** (a second `Analysis.run` writes the same container), **DOCTAGS**
-(`pdf→doctags == pdf→ocd→doctags`), **NAV**, **TAGS**, **FURNITURE** and **STRADDLE**. Beyond them,
+what PDFBox renders), **AGAIN** (a second `Analysis.run` writes the same container), **ROUTE**
+(`pdf→md == pdf→ocd→md`, and HTML), **NAV**, **TAGS**, **FURNITURE** and **STRADDLE**. Beyond them,
 compare structure counts (`HEADING / PARAGRAPH`) against a baseline build on a real corpus. Measure
 before committing; revert on the evidence.
 
@@ -100,7 +100,7 @@ This document describes the `sugarcube.jexter.ocd.analysis` layer: the pass that
 primitive nodes read out of a PDF (text runs, glyphs, vector paths, images) and recovers the
 document's text structure (headings and paragraphs) and its reading order — by pure geometry, with no
 machine learning and no hard-coded vocabulary. Richer logical structure (figures, tables, captions,
-lists, code) is deferred to an optional downstream LLM-refine layer.
+lists, code) is deferred to a language model's pass, run by the host over the model (§ 8).
 
 
 ## Two ideas hold the whole thing together
@@ -115,7 +115,7 @@ This is what lets the conversion be lossless and the structure be a free, detach
 by high-confidence geometry — a heading whose type style *recurs* across the document, a column the
 whitespace cleanly *cuts*, running furniture that is *stable* across the recto/verso stack. Anything
 genuinely ambiguous (a bare section number, an unusual layout) or lexical (figures, tables, captions,
-lists) is left to the LLM-refine layer or to a human in the interactive structure editor, rather than
+lists) is left to a model's pass in the host (§ 8) or to a human in the interactive structure editor, rather than
 guessed at. Fewer, correct facts beat many fragile ones. A wrong structure is worse than no structure.
 
 A consequence worth stating up front: the document ends up carrying **two structures**. The
@@ -139,7 +139,6 @@ Cleaner.clean                          normalize to the shared ink base; mints l
   → buildOutline()          [STRUCTURE] BookmarkStructureBuilder | StructureBuilder (see below)
   → Figures.place           [STRUCTURE] the body's pictures → FIGUREs, in reading order
   → HeadingRoles.project    [STRUCTURE] best structure → page-level heading roles
-  → Refiner.refine               [LLM]  optional, grounded, no-op on failure
 ```
 
 **`ocd/analysis/Analysis.java` is the authority on this order** — it carries the sequence
@@ -160,7 +159,6 @@ It groups into four phases:
 | Normalize | Cleaner | clean to a shared ink base; Cleaner mints deterministic leaf ids |
 | Physical layer | Paragrapher (Segmenter + Liner + Spacer), Furniture, GraphicClusterer | reconstruct + freeze lines, segment paragraphs, running furniture, graphics |
 | Logical structure | OutlineAligner, IdStamper(fill), structure builders, Figures, HeadingRoles | align on the nav, mint wrapper ids, label text + titles, project heading roles |
-| Enrich | Refiner | optional LLM refinement |
 
 
 ### 1. Cleaner — normalize to the shared base
@@ -259,7 +257,7 @@ each into an `OCDStructNode` tree.
 
 **Scope: text + titles only.** This pass emits exactly two element types — **HEADING** and
 **PARAGRAPH** — under a `DOCUMENT` root. Figures are placed next, by geometry (`Figures`, 6b); tables,
-captions, lists and code are *deferred to the downstream LLM-refine layer*; the heuristic pass commits
+captions, lists and code are *deferred to a model's pass in the host* (§ 8); the heuristic pass commits
 only what pure typography and geometry can establish.
 
 - **Headings are typographic, not lexical.** A block is a heading only when `FontProfile` — the
@@ -332,17 +330,36 @@ is excluded via `Furniture.isRunning`: a block made of it alone never enters a l
 `FURNITURE` gate). Paint order is carried separately by each node's `z`. The read-out (`OCDIndex`)
 follows the content's order too — never the ids, which a restructure leaves behind.
 
-### 8. Refiner — optional logical refinement
+### 8. A model's pass — in the host, never in the engine
 
-An optional, grounded LLM pass (page-windowed, with a document profile and ordered-triplet context,
-cancellable). It refines the logical structure — and is where the deferred figures / tables / captions
-/ lists / code will be recovered. It is a no-op when no model is bound and never touches painted
-content. `BlockSignals` harvests the signals it reads (see below).
+The engine holds no language model: no key, no network call, no bill. A host (a service built on the
+engine) asks a model, and the engine gives it what it needs and takes back what it says, as data. What
+stays here is what makes such a pass safe and useful, whoever runs it — the doctrine of the in-engine
+pass this replaced, measured while it lived:
 
-Page-windowing has one cost, and one pass pays it: structured in isolation, a page can only guess
-heading depth **locally** — a level 1 on page 3 need not mean what a level 1 on page 47 means.
-`StructureReconciler` owns that one decision a per-page model cannot make, re-deriving a coherent
-global hierarchy deterministically. It is a normalization, not a second opinion.
+- **The page given back as data, not as a picture.** `BlockSignals` serialises what the eye reads in one
+  glance — size relative to the body, bold and italic from the font's own weight, caps, sentence ending,
+  numeric density, monospace, a display face, text and background colour, line count, indent and width
+  against the column, the gap above, alignment, column, rotation, the running-furniture tag — so a plain
+  text model reasons about layout without the cost of an image. The set descends from the self-related
+  features of *Dolores* (Bloechle 2010, § 7.3.3); a model sees the whole sequence, so the cross-related
+  ones are not needed.
+- **Grounded by id.** Each block carries its stable id and a 0..1000 top-down box (LMDX: coordinates beat
+  a bare index); the answer is a tree shaped like `OCDStructNode` whose leaves name blocks by id. An id the
+  document does not have is dropped as it is parsed: the pass can regroup and relabel, never invent or
+  move a pixel.
+- **A coverage floor.** An answer that grounds fewer than half of the blocks is refused whole; the
+  heuristic structure stays. A failure is a no-op, never a worse document.
+- **Pages in windows.** Past a few pages, each page is asked alone: a profile of the document, the pages
+  before and after as read-only context, the page itself last. The task no longer grows with the document
+  (no lost-in-the-middle, no answer cut short). Its one cost is depth: a level 1 on page 3 need not mean a
+  level 1 on page 47 — `StructureReconciler` re-derives one hierarchy from the headings' sizes, a
+  normalisation, not a second opinion.
+- **Beside, never instead.** The answer is a structure of its own (`OCDStructure.Source.MODEL`, with its
+  provenance) beside the heuristic one; the reader picks.
+
+What the host's chain will be — the hard pages sorted, a model writing HTML from a page's picture and its
+exact text, aligned word by word on the model and validated — is planned outside this repository.
 
 ### Last — LanguageDetector
 
@@ -487,7 +504,7 @@ space is exactly where the geometry's word breaks are least reliable.
 
 A rotated line is a known limit of the *readback*, not of the model: the model reads a 90° table header
 correctly, while re-extracting it from any PDF text layer — the source's as much as ours — yields isolated
-letters. Content set at an angle should be read from the model (Markdown / DocTags / OCD), never
+letters. Content set at an angle should be read from the model (Markdown / OCD), never
 re-extracted from the projection.
 
 `OCDBreak` is a **layout flag only** — it marks visual line boundaries for reflow and is **never**
@@ -542,14 +559,14 @@ banner promoted to a figure):
 - **`FIGURE`** — the logical struct: reserved for captioned or obviously significant content only.
 
 The heuristic pass stops at `OCDGraphic`; promoting a graphic to `FIGURE` (by caption-anchoring and a
-texture opinion) is **deferred to the LLM-refine layer**, so the geometric pass never over-promotes a
+texture opinion) is **deferred to a model's pass in the host** (§ 8), so the geometric pass never over-promotes a
 logo or banner.
 
 
 ## What is detected vs deferred
 
 The doctrine, made concrete. The heuristic pass commits only what pure geometry establishes with high
-confidence; everything else is deferred to the LLM-refine layer or the human.
+confidence; everything else is deferred to a model's pass in the host (§ 8) or the human.
 
 **Detected — high-confidence geometry**
 
@@ -560,9 +577,9 @@ confidence; everything else is deferred to the LLM-refine layer or the human.
 - headings — typographic recurrence (`FontProfile`); everything else is a paragraph
 - figures — pictures the body shows, grown into zones free of body copy (`Figures`)
 
-**Deferred to the LLM-refine layer** — tables, captions, lists and code. The heuristic pass no
-longer guesses these: they need either a texture/grid opinion or a lexical pattern that geometry alone
-cannot commit safely, so `Refiner` recovers them downstream (grounded, optional).
+**Deferred to a model's pass in the host** (§ 8) — tables, captions, lists and code. The heuristic pass
+no longer guesses these: they need either a texture/grid opinion or a lexical pattern that geometry alone
+cannot commit safely.
 
 **Deferred to the human** — ambiguous numbering (a bare "§ 4", a lone "1"), unusual layouts, anything
 not obvious. Left as plain content for the interactive structure editor.
@@ -575,7 +592,7 @@ the classic misreading of this layer:
 
 - **`BlockSignals`** walks the flow in reading order and emits one `BlockFeatures` per content unit — grid box,
   dominant typography, density, alignment, colour, background, per-column position. It is the signal
-  harvest the LLM pass consumes; pure read-only analysis.
+  harvest a model's pass reads (§ 8); pure read-only analysis.
 - **`AnalysisStages`** is the `stages` projection: it exposes the geometry of every stage
   (`runs · lines · leaves · blocks · labeled`) so Prism's analysis layer can scrub the pipeline on the
   rendered page. Lines and leaves are transient inside `Segmenter.segment` and never reach the OCD, so

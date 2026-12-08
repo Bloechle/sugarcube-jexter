@@ -107,7 +107,7 @@ OcdEpubWriter.write(back, out2, opts);             // write(read(x))
 Pin `SOURCE_DATE_EPOCH` or nothing is comparable. Then:
 
 - **PDF byte-parity against the previous engine.** A container change must leave every projection
-  untouched: `cmp` the PDF/HTML/MD/DocTags/SVG/EPUB outputs, old engine vs new. 30 corpus documents,
+  untouched: `cmp` the PDF/HTML/MD/SVG/EPUB outputs, old engine vs new. 30 corpus documents,
   29 identical, 1 refused by both — that is what "nothing else moved" looks like.
 - **Spec vs container**: every `data-*` emitted in a page and in `fonts.svg` must appear in
   `doc/FORMAT.md`. Ten lines of Python, and it caught six stale spots the rename script could not

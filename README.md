@@ -19,7 +19,7 @@ consumer *draws in DOM order and reads in `data-order`* (see `doc/FORMAT.md` §B
 Beyond faithful presentation it
 recovers a **logical structure layer** — reading order, headings and paragraphs by
 geometry (richer roles — lists, figures, tables, captions — from tagged-PDF
-ingestion or the optional LLM refinement), accessibility text — and embeds
+ingestion, or a language model's pass run by the host), accessibility text — and embeds
 **audio/video** as first-class resources. PDFBox is both the parser
 **and** the reference rasterizer, so the raster fallback and the fidelity check
 agree by construction. The on-disk format — a valid fixed-layout EPUB that is
@@ -28,7 +28,7 @@ also the lossless model container — is specified in
 grammar.
 
 ```
-PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTML · SVG · MD · DocTags
+PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTML · SVG · MD
                             (the model)        ├─[ocd.io]→ OCD-EPUB ─[ocd.io.OCDReader]→ OCDDocument
                                                └─[ocd.render.OCDRenderer]→ raster
 ```
@@ -48,8 +48,8 @@ PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTM
   PDF/EPUB is written.)
 - **Structured & accessible** — a logical structure tree (reading order via
   recursive XY-cut, **headings + paragraphs** by geometry; lists, figures, tables
-  and captions from **tagged PDF (PDF/UA)** ground truth or the optional LLM
-  refinement), carrying alt text and language; projected to EPUB navigation +
+  and captions from **tagged PDF (PDF/UA)** ground truth, or from a structure a
+  host's language model gives back), carrying alt text and language; projected to EPUB navigation +
   EPUB Accessibility 1.1 metadata.
 - **Reflowable HTML** — semantic HTML5 (headings, paragraphs, lists, tables,
   figures, `<video>`/`<audio>`) generated from the structure tree, beyond the
@@ -76,9 +76,8 @@ PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTM
     and an **Analysis** mode — **Display bounds** / **Display flow** overlays (roles
     in the gutter, reading-order arrows) with a bidirectional page DOM tree. A
     **Settings** drawer carries the conversion toggles (applied at import and at
-    export) and the key-gated **AI** panel (LLM structure refinement). **Export**
-    to PDF · EPUB PRISM (the OCD model) · EPUB FL · HTML · Markdown · DocTags
-    (LLM/RAG), each through the browser save dialog under the document's name.
+    export). **Export** to PDF · EPUB PRISM (the OCD model) · EPUB FL · HTML ·
+    Markdown, each through the browser save dialog under the document's name.
     **F2** opens the log console (client + server `JxLog` over SSE, level filter).
   - `PDFInspector` — see exactly what PDFBox produces: the **COS** object tree,
     the reference raster (with **PDFBox · Direct · OCD · OCD-reread** rasterizers
@@ -154,9 +153,9 @@ CP="lib/*:target/classes"
 java -cp "$CP" sugarcube.jexter.pdfimport.PdfImporter in.pdf 0 out.png 144
 
 # Convert to any projection — the one CLI for every target. The target is inferred
-# from the output extension (or --to=pdf|epub|epub-reflow|html|md|doctags|ocd|svg), and
+# from the output extension (or --to=pdf|epub|epub-reflow|html|md|ocd|svg), and
 # any ConvertOptions / export key passes through as --key=value (e.g. --page=2,
-# --selectable, --grid=1000, --renderAnnotations=false). No args → a drop-a-file window.
+# --selectable, --renderAnnotations=false). No args → a drop-a-file window.
 java -cp "$CP" sugarcube.jexter.Conversion in.pdf out.epub
 java -cp "$CP" sugarcube.jexter.Conversion in.pdf page.svg --page=0
 
@@ -197,14 +196,14 @@ it with `node nimbus-jexter.cjs`. Everything else is the engine, all under
 | `ocd.model` | The model (28 classes, `OCDIndex` the read-out among them). *Presentation:* `OCDNode` (sealed → `OCDText`/`OCDPath`/`OCDImage`/`OCDGroup`/`OCDMedia`/`OCDBreak`), container subtypes of `OCDGroup` (`OCDParagraph` — text block with `OCDBreak` line breaks, `OCDLayerContent` — bound to an `OCDLayer`, `OCDGraphic` — clustered vector drawing), `OCDMedia` (sealed → `OCDVideo`/`OCDAudio`), `OCDGradient` (linear/radial fill on `OCDPath`), `OCDFont`/`OCDGlyph`, `OCDClip`, `OCDLayer`, `OCDPage`, `OCDDocument`. *Annotations:* `OCDLink`, `OCDAnnotation` (review markup), `OCDFormField` (AcroForm widgets). *Logical:* `OCDMeta`, `OCDOutline`, `OCDStructNode` (a structure-tree node) + `OCDStructure` (a named, provenance-carrying tree; a document holds several). |
 | `ocd.io` | The OCD-EPUB codec, read and write side by side: `OCDReader` (the container — three tiers: skeleton, one page, full model) + `SvgOcdReader` (a page, the font sheet `pages/fonts.svg`), the inverse of `OcdEpubWriter` + `SvgOcdWriter` + `OcdMembers`; `SvgPaint` (the SVG paint of a node, shared with `write.SvgWriter`), `EpubPackage` (the EPUB3 package the three EPUBs share), `OCDVocab` (the serialization vocabulary). |
 | `ocd.render` | `OCDRenderer` (model → Java2D raster) + `BlendComposite`. |
-| `ocd.analysis` | `Cleaner` (flatten to the ink base — drop blank glyphs/runs and `OCDBreak`s, splice render-neutral wrappers, mint leaf ids) → `Liner` / `Segmenter` (line clustering + recursive XY-cut block segmentation on the shared `XYCut` engine, which also owns reading order via `XYCut.order`) + `Spacer` (the single word-space authority) + `Paragrapher` (one `OCDParagraph` per block, `OCDBreak` line breaks); `StructureBuilder` / `BookmarkStructureBuilder` (heuristic & PDF-bookmark structure trees), `Furniture` (running header/footer — single authority), `GraphicClusterer` (vector clustering → `OCDGraphic`), `FontProfile` (heading typography), `LanguageDetector`, `Refiner` + `StructureReconciler` (optional LLM structure), `AnalysisStages` (pipeline-stage projection for Prism). |
+| `ocd.analysis` | `Cleaner` (flatten to the ink base — drop blank glyphs/runs and `OCDBreak`s, splice render-neutral wrappers, mint leaf ids) → `Liner` / `Segmenter` (line clustering + recursive XY-cut block segmentation on the shared `XYCut` engine, which also owns reading order via `XYCut.order`) + `Spacer` (the single word-space authority) + `Paragrapher` (one `OCDParagraph` per block, `OCDBreak` line breaks); `StructureBuilder` / `BookmarkStructureBuilder` (heuristic & PDF-bookmark structure trees), `Furniture` (running header/footer — single authority), `GraphicClusterer` (vector clustering → `OCDGraphic`), `FontProfile` (heading typography), `LanguageDetector`, `BlockSignals` + `StructureReconciler` (what a host's model pass reads, and the one hierarchy it needs: doc/ANALYSIS.md § 8), `AnalysisStages` (pipeline-stage projection for Prism). |
 | `pdfimport` | `PdfImporter` + `PdfStreamEngine` (paths, glyph runs, MCID tracking), `FontExtractor`, `TaggedStructureBuilder` (PDF/UA), `PdfRenderer`. The only PDFBox-coupled **import** layer (`write.PdfWriter` uses PDFBox for PDF export). |
 | `font` | `GlyfOtf`, `CffOtf`, `JxFont` (facade + reverse cmap), `Foundry` (build an embeddable font from traced glyph outlines). |
 | `trace` | From-scratch **Potrace** raster→vector tracer (`Potrace`, `MedianCut`, `Bitmap`, `TracedShape`, `TraceOptions`, `Tracer`): a raster image → `OCDGraphic`, no PDFBox. See [doc/TRACER.md](doc/TRACER.md). |
-| *(root)* | `Conversion` — the one entry point + target registry (PDF · EPUB · EPUB-reflow · HTML · Markdown · SVG · DocTags · OCD-EPUB) and CLI; `WriterCli`, its drop-a-file window. |
-| `write` | The projections, one contract (`write(doc, OutputStream, ConvertOptions)`): `PdfWriter`, `EpubWriter` (fixed-layout) + `ReflowEpubWriter` (reflowable) over the shared `ocd.io.EpubPackage`, `HtmlWriter` (reflowable), `SvgWriter`, `MarkdownWriter` + `DocTagsWriter` (LLM/RAG). |
+| *(root)* | `Conversion` — the one entry point + target registry (PDF · EPUB · EPUB-reflow · HTML · Markdown · SVG · OCD-EPUB) and CLI; `WriterCli`, its drop-a-file window. |
+| `write` | The projections, one contract (`write(doc, OutputStream, ConvertOptions)`): `PdfWriter`, `EpubWriter` (fixed-layout) + `ReflowEpubWriter` (reflowable) over the shared `ocd.io.EpubPackage`, `HtmlWriter` (reflowable), `SvgWriter`, `MarkdownWriter` (the readable view a model consumes). |
 | `redact` | `RedactionAudit` — what is still under the boxes (the `audit` target); `Redactor` — remove it, then prove it with the audit (the `redact` option, applied before any projection). |
-| `bind` | The host bindings: `HttpLlmClient` — the LLM client for AI structure refinement (OpenAI / Anthropic wires, thinking minimized so the structure JSON isn't truncated); `AzureOcrClient`, `TesseractOcrClient`; `OcrEngines` / `LlmEngines` bind them from the environment. |
+| `bind` | The host bindings: `AzureOcrClient`, `TesseractOcrClient`; `OcrEngines` binds them from the environment. No language model: that is the host's (doc/ANALYSIS.md § 8). |
 | `cli` | `Redact` — the audit/apply CLI with exit codes. |
 | `ui` | `WebApp` — shared zero-dep HTTP-server base (single-instance, sidecar MIME, the `/shared/` root); `ui.shared/web` — what the three apps share, served at `/shared/`: the Sugarcube mark, `sugarcube.css` (the one look: qry knobs, Poppins, dialog signature), `js/icons.js` (the apps' line icons: Lucide drawings registered with qry's `icons.add`), the client OCD grammar and document authority (`js/ocd.js`, `js/book.js`, `js/shot.js`), and `vendor/` (qry 3, fflate, Poppins). Pages render natively — there is no client renderer. |
 | `ui.prism` | `Prism` — the document workbench: fixed-layout reader (Service-Worker-served pages), editor (media augmentations), Pages (light table: order, insert, duplicate, delete; crop as the page window, rotation as page metadata), Redact, Analysis mode (bounds/flow overlays, page DOM tree, Inspect), search, TTS, exports. |

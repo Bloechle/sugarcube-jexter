@@ -1,6 +1,6 @@
-// SigDump — the full LLM signal harvest, one line per block, diffable between two builds.
+// SigDump — the full signal harvest for a language model's pass, one line per block, diffable between two builds.
 //
-// BlockSignals feeds the Refiner. Change anything upstream — the paragraph split, the line
+// BlockSignals feeds a host's model pass (doc/ANALYSIS.md). Change anything upstream — the paragraph split, the line
 // authority, the flow rejoin — and the signals move without any pixel or byte gate noticing.
 // Dump before, dump after, diff: a refactor must produce ZERO differing lines, and a fix must
 // produce differences ONLY where it was meant to.
@@ -13,7 +13,7 @@
 package sugarcube.jexter.ocd.analysis;
 import sugarcube.jexter.pdfimport.PdfImporter; import sugarcube.jexter.ocd.model.*;
 import java.io.File;
-/** Le dump complet des signaux vus par le pass LLM — diffable entre deux builds. */
+/** The full dump of the signals a model's pass sees — diffable between two builds. */
 public final class SigDump { public static void main(String[] a) throws Exception {
   OCDDocument d = PdfImporter.convert(new File(a[0]));
   for (BlockFeatures b : BlockSignals.harvest(d))

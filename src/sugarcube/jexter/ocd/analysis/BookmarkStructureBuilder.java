@@ -29,7 +29,7 @@ import java.util.Map;
  * match — then nearest-{@code y} — for the entries the aligner left untouched.
  *
  * <p>The bookmarks give the <b>skeleton</b> only — the tree would carry headings and nothing else, and every
- * structure-projecting writer (Markdown, DocTags, reflowable HTML/EPUB) walks this tree as its sole content
+ * structure-projecting writer (Markdown, reflowable HTML/EPUB) walks this tree as its sole content
  * source. So after the skeleton is built, the remaining text blocks are attached in reading order as
  * {@link OCDStructNode.Type#PARAGRAPH} under the heading that precedes them (the document root before the first
  * one) — same wrapping authority as the heuristic pass ({@link StructureBuilder.Paragraphs}).

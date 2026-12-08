@@ -66,7 +66,6 @@ public abstract class WebApp {
             Map.entry("ico",  "image/x-icon"),
             Map.entry("json", "application/json"),
             Map.entry("map",  "application/json"),
-            Map.entry("doctags", "text/plain; charset=utf-8"),
             Map.entry("md",   "text/markdown; charset=utf-8"),
             Map.entry("pdf",  "application/pdf"),
             Map.entry("woff2","font/woff2"),
