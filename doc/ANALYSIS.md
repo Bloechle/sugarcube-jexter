@@ -39,8 +39,10 @@ At read-out, **`OCDIndex`** is a plain concatenation of run text (every space al
 the only transform is the **soft-hyphen rejoin** (the line-break hyphen stays painted, so it can only be
 resolved at read time).
 
-**Tables, captions, lists and code are deferred to a language model's pass, which runs in the HOST** (§ 8)
-— the geometric pass no longer guesses them; figures are placed by geometry (`Figures`, 6b). Enumerator-bold heading motifs (bold lead, long regular title)
+**Tables, code and formulas are deferred to a language model's pass, which runs in the HOST** (§ 8)
+— the geometric pass does not guess them. Figures are placed by geometry (`Figures`, 6b), with the caption
+set against each one; list items are read from geometry too (`Lists`: a marker set off its text, a hang
+or an indent). Enumerator-bold heading motifs (bold lead, long regular title)
 are likewise deferred to a future custom-rules re-pass; the whole-line-bold guard stays. Ambiguous numbering and unusual layouts are left to the human in
 the interactive structure editor.
 
@@ -74,10 +76,14 @@ document — so it does not break the no-lexicon rule.
 `BookmarkStructureBuilder` supplies what a bookmark lacks: the link to the *content*. A bookmark has a
 title, a depth and a destination, but not which runs on the page **are** that heading; the pass anchors
 each bookmark to the page block that best matches it, which is what makes the tree projectable to
-HTML/EPUB. The bookmarks give the skeleton only, and the writers project the structure tree as their
+HTML/EPUB. The anchor is the block whose words ARE the title (white space ignored: a word the spacer cut
+in two is the title still), else a fuzzy match on the page, else the exact title on the NEXT page (hyperref
+sets a destination before the page break that opens the chapter), and only then the block nearest the
+destination. The bookmarks give the skeleton only, and the writers project the structure tree as their
 sole content source — so the pass then attaches every remaining text block in reading order as a
 PARAGRAPH under the heading that precedes it, through the same wrapping authority as the heuristic
-pass (`StructureBuilder.addParagraph`).
+pass (`StructureBuilder.Paragraphs`). A heading's own text comes in front of the headings nested in it,
+and what comes before the first bookmark (a title page, a preface) opens the document.
 
 **`HeadingRoles` is the single projector.** Whatever the source, every paragraph referenced by a
 `HEADING` struct gets `data-role="heading-N"` on the page. One vocabulary in all three worlds, so a
@@ -98,9 +104,9 @@ How a flat PDF page becomes a structured, projectable document — stage by stag
 
 This document describes the `sugarcube.jexter.ocd.analysis` layer: the pass that takes the
 primitive nodes read out of a PDF (text runs, glyphs, vector paths, images) and recovers the
-document's text structure (headings and paragraphs) and its reading order — by pure geometry, with no
-machine learning and no hard-coded vocabulary. Richer logical structure (figures, tables, captions,
-lists, code) is deferred to a language model's pass, run by the host over the model (§ 8).
+document's text structure (headings, paragraphs, lists, figures and their captions) and its reading
+order — by pure geometry, with no machine learning and no hard-coded vocabulary. Richer logical structure
+(tables, code, formulas) is deferred to a language model's pass, run by the host over the model (§ 8).
 
 
 ## Two ideas hold the whole thing together
@@ -114,8 +120,8 @@ This is what lets the conversion be lossless and the structure be a free, detach
 **2. Detect the obvious; defer the ambiguous.** The analysis only asserts structure it can establish
 by high-confidence geometry — a heading whose type style *recurs* across the document, a column the
 whitespace cleanly *cuts*, running furniture that is *stable* across the recto/verso stack. Anything
-genuinely ambiguous (a bare section number, an unusual layout) or lexical (figures, tables, captions,
-lists) is left to a model's pass in the host (§ 8) or to a human in the interactive structure editor, rather than
+genuinely ambiguous (a bare section number, an unusual layout) or needing a grid opinion (tables, formulas)
+is left to a model's pass in the host (§ 8) or to a human in the interactive structure editor, rather than
 guessed at. Fewer, correct facts beat many fragile ones. A wrong structure is worse than no structure.
 
 A consequence worth stating up front: the document ends up carrying **two structures**. The
@@ -255,10 +261,20 @@ Reads the paragraphs back (via `Segmenter.fromParagraph`, so it trusts the segme
 re-segmenting), takes the blocks in the content's order (the reading order `Paragrapher` set), and labels
 each into an `OCDStructNode` tree.
 
-**Scope: text + titles only.** This pass emits exactly two element types — **HEADING** and
-**PARAGRAPH** — under a `DOCUMENT` root. Figures are placed next, by geometry (`Figures`, 6b); tables,
-captions, lists and code are *deferred to a model's pass in the host* (§ 8); the heuristic pass commits
-only what pure typography and geometry can establish.
+**Scope: text, titles and lists.** This pass emits **HEADING**, **PARAGRAPH**, and **LIST** of
+**ITEM**s under a `DOCUMENT` root. Figures and their captions are placed next, by geometry (`Figures`,
+6b); tables and code are *deferred to a model's pass in the host* (§ 8); the heuristic pass commits only
+what pure typography and geometry can establish.
+
+- **List items are geometric, not lexical** (`Lists`, the one authority). A block is an item when its
+  first line opens on a marker — a bullet glyph or a short enumerator, by character class
+  (`core.ListMarker`), in the line's own size — AND the page sets it as an item: the marker stands off
+  its text by a gap wider than the line's word spaces, the wrapped lines hang past it, or the block is
+  indented from the text it follows (or set where the item before it was). A paragraph that only opens
+  on « 1. », flush with its text, or whose wrapped lines go back to the margin (a line of dialogue), stays
+  a paragraph; a bare number needs the gap. `Segmenter` cuts a block where an item opens; the shared
+  `Paragraphs` groups consecutive items into one list, ordered when the marker holds a letter or digit.
+  The item keeps the page's marker.
 
 - **Headings are typographic, not lexical.** A block is a heading only when `FontProfile` — the
   document-wide style alphabet — ranks its signature (half-point size + whole-block bold) as an
@@ -309,7 +325,13 @@ at the place of the first thing it holds in reading order. Pure geometry, no lex
   more) stays body whatever lies under it — a magazine sets its articles over photographs — and text set
   larger than the document's body is a title, never a label.
 - Labels within the drawing (its ink, or overlapping it) join the FIGURE; a paragraph wholly inside is
-  replaced by it. The writers draw a FIGURE of several nodes as the page paints that region
+  replaced by it.
+- **The caption**: the paragraph next in reading order (or the one before), set right against the picture
+  — under it or over it, the nearer side, within two text sizes — and set FOR it: centred on it, within its
+  width or flush with its left edge, a few lines at most, moves into the FIGURE as its CAPTION. The words
+  drawn in the picture and the one-line labels on its edge are passed over; a caption cut into several
+  paragraphs (a formula set apart) is joined into one, at a line's leading. The words are never read:
+  no « Figure », no « Abbildung ». The writers draw a FIGURE of several nodes as the page paints that region
   (`OCDRenderer.renderRegion`: the shapes and pictures there, its own labels, no other text).
 
 A picture painted three times or more on ONE page — the same bytes, a wallpaper tiled over a spread
@@ -559,11 +581,11 @@ banner promoted to a figure):
 
 - **`OCDGraphic`** — the presentation entity: a visual drawing on the page, produced by
   `GraphicClusterer`. Always present.
-- **`FIGURE`** — the logical struct: reserved for captioned or obviously significant content only.
+- **`FIGURE`** — the logical struct: what the body shows, placed by `Figures` (6b) — never a logo or a
+  banner repeated over the pages.
 
-The heuristic pass stops at `OCDGraphic`; promoting a graphic to `FIGURE` (by caption-anchoring and a
-texture opinion) is **deferred to a model's pass in the host** (§ 8), so the geometric pass never over-promotes a
-logo or banner.
+A run made only of rules — thin on their short side, across and down — is a ruled table, never an
+`OCDGraphic`: taken as a drawing, it engulfed its cells' words and the book showed the table as a picture.
 
 
 ## What is detected vs deferred
@@ -578,11 +600,12 @@ confidence; everything else is deferred to a model's pass in the host (§ 8) or 
 - segmentation + reading order — `XY-Cut++`
 - running furniture — recto/verso stack stability (`Furniture`)
 - headings — typographic recurrence (`FontProfile`); everything else is a paragraph
-- figures — pictures the body shows, grown into zones free of body copy (`Figures`)
+- figures — pictures the body shows, grown into zones free of body copy (`Figures`), and the caption set
+  right under or over each one
+- lists — items set off by a marker, a hang or an indent (`Lists`)
 
-**Deferred to a model's pass in the host** (§ 8) — tables, captions, lists and code. The heuristic pass
-no longer guesses these: they need either a texture/grid opinion or a lexical pattern that geometry alone
-cannot commit safely.
+**Deferred to a model's pass in the host** (§ 8) — tables, code and formulas. The heuristic pass does not
+guess these: they need a grid or a notation opinion that geometry alone cannot commit safely.
 
 **Deferred to the human** — ambiguous numbering (a bare "§ 4", a lone "1"), unusual layouts, anything
 not obvious. Left as plain content for the interactive structure editor.

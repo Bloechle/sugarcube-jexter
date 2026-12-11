@@ -44,8 +44,15 @@ and Unicode mapping, not glyph drawing.
 | `doc_metadata` | Info dictionary: title, author, subject, keywords |
 | `doc_addresses` | an e-mail and web addresses written in the text, one already linked by the source (CALLER: `detectLinks`, the metadata options) |
 | `doc_running_heads` | five pages under one running head and a folio: furniture stays out of every logical tree |
+| `text_tex_bold` | fonts named as TeX names them (`CMR10`, `CMBX10`, `SFBX1095`, `SFSX1440`, `CMMI10`), no `/FontWeight`: run-in bold labels, a math italic |
+| `text_inline_marks` | an oblique and a bold word in a line, an index and an exponent by text rise, a URI link over a few words; a paragraph wholly italic |
+| `doc_lists` | bullets indented with a gap, a numbered list with a hanging second line, a picture after the last bullet, a paragraph that opens on a number flush |
+| `doc_captions` | a caption under a picture on two lines, the text further down, a caption over a second picture |
+| `doc_front_matter` | a title page and preface under no bookmark; a title the spacer cuts (« sec ond »); a bookmark at the foot of the page before its title (hyperref) |
+| `doc_ruled_table` | a table ruled across and down, each rule a thin filled box as pdfTeX paints it |
 | `rich` | the tracks beside the ink: a text field with a value, a checkbox on, a highlight, a note, two OCG layers (one off), two links, a two-level outline |
 | `tagged` | StructTreeRoot, ParentTree, MarkInfo; a title typed `Titre` and made H1 by the RoleMap · P · H2 · ONE P holding TWO MCIDs · L > LI > (Lbl, LBody) · a P in a form XObject with its own `/StructParents`, reached by an MCR with `/Stm` (its MCID 0 is not the page's) |
+| `tagged_toc` | a tagged TOC whose TOCIs hold their own MCIDs (no child element), then its two chapters |
 
 Checked independently of PDFBox on 2026-10-19 (poppler `pdftotext`, `pdffonts`, `pdfimages`, qpdf): the
 CJK and Arabic codepoints extract, the fonts embed as listed, the CMYK JPEG reads `cmyk 4 8 jpeg`,

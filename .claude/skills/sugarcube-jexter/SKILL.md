@@ -42,7 +42,8 @@ Paths under `scripts/` and `references/` are relative to this skill's folder,
 | model / source probes: fonts, glyphs in a band, images, colours, placement | `FontProbe` · `OcdFontProbe` · `MapProbe` · `GlyphDump` · `DrawProbe` · `AreaProbe` · `ImgProbe` · `ColorProbe` · `PlaceProbe` |
 | PNG predictor rows of every image (Up/Average/Paeth → exit 1) | `scripts/predictor_rows.py` |
 | a folder of PDFs mapped before it is sampled: one CSV line a file (figures only), its family — scan, scan-ocr, form, latex, layout, office, broken… — and a summary; resumable | `scripts/PdfCorpusSurvey.java` (its header) |
-| the reflow against a model's, page by page: words lost or changed, order, headings, tables, formulas, tokens and seconds; a model's answer aligned on the text layer (the chain's step 3, prototyped) | `scripts/ReflowBench.java` (its header; answers recorded, replayed for free) |
+| the reflow against a model's, page by page: words lost or changed, order, headings, tables, formulas, tokens and seconds; a model's answer aligned on the text layer (the chain's step 3, prototyped) | `scripts/ReflowBench.java` (its header; answers recorded, replayed for free; its `align()` is gated by ALIGN, compiled in the gate's JVM) |
+| one gate on a few fixtures, fast (~15 s, not the 1.5 min of the whole run): a scratch `One.java` in the default package that calls `Fixtures.write` then `Gates.main` on the names asked, compiled into `target/test-classes` | not committed — write it when needed (a `java Foo.java` cannot reach the package-private `Fixtures`) |
 
 ## 1 · Setup (the sandbox ships a JRE only)
 
@@ -72,7 +73,7 @@ absolute paths; `bash`, not `sh`.
 
 ```bash
 git clone --depth 1 https://github.com/Bloechle/sugarcube-jexter     # public; the clone IS the hand-off
-node nimbus-jexter.cjs --run=test                                    # compile + corpus + every gate, ~40 s
+node nimbus-jexter.cjs --run=test                                    # compile + corpus + every gate, ~1.5 min
 ```
 
 The two vendored jars are in `lib/` (`pdfbox-app-3.0.7.jar`, shaded; `jbig2-imageio` — without it a
@@ -106,7 +107,7 @@ plus the workflow's client steps (every `src/**/*.js` parses as a module, no tem
 
 The gates (`test/Gates.java`, one JVM, `SOURCE_DATE_EPOCH` pinned by the deck — Gates refuses to run
 without it): REPRO · ROUTE · STABLE · MODEL · TIERS · NAV · TAGS · PIXELS · FURNITURE · WORDS · AGAIN ·
-STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · FIGURES · BOOK · HOSTILE per document, then BOUNDS and READ once,
+STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · FIGURES · BOOK · REFLOW · HOSTILE per document, then BOUNDS, ALIGN, READ and CALLER once,
 each described in the file's header. **A change is done
 when they are green; a new defect class gets its check there.** Every check reports through the exit
 code — a gate that prints a report someone greps can be wired never to go red, and two once were.
@@ -375,6 +376,15 @@ Writers (`write`)
 - Invisible text is text: render mode 3 is written by every text projection (`Tr 3` in PDF, zero
   opacity in SVG); dropping it de-OCRs a scan and only `pdftotext` sees it.
 - Standalone targets (`.svg`) embed every font and image as `data:` URIs.
+- **Inline marks read the read-out's own words** (`OCDIndex.pieces`: each run's share, the space before it
+  included, a hyphen the next run took back excluded) — joined they ARE `text(node)`; where NFKC composes
+  across two runs the block is written plain. A mark is contrast with the block's own style; a link is cut
+  glyph by glyph (one run can hold the words before and after it). The space between two marks stays outside
+  them.
+- **The reflow book marks every source page** (an empty `doc-pagebreak` span inside the element that holds
+  its first text — valid in a `<li>`, a `<td>`, a caption) and its nav carries a page-list in PDF numbers.
+- **A tagged TOCI is an ITEM**: mapped to TOC, its own words were dropped and the book showed empty nested
+  `<nav>`s. A TOC is one `<nav class="toc">` with an `<ol>` of its entries.
 - epubcheck 0/0/0 on all THREE flavours (`ocd`, `epub`, `epub-reflow`) —
   `https://github.com/w3c/epubcheck/releases/download/v5.1.0/epubcheck-5.1.0.zip`. NCX navPoints sharing a
   page share their `playOrder` (`EpubPackage`).
@@ -414,9 +424,30 @@ Analysis (`ocd.analysis`)
   paragraph's own shortest wrapped line (ragged text), and a one-line block never runs on (a label, a
   number, a contents entry: two side by side were each "full"). Fixtures `doc_magazine`,
   `doc_columns_page_break`, gate FURNITURE.
-- Tables, captions, lists, code are deferred to a host's model pass (doc/ANALYSIS.md § 8; the engine holds no
-  model) — do not re-add a heuristic. Figures are not:
-  `Figures` places the body's pictures by geometry (doc/ANALYSIS.md 6b), gate FIGURES. Measure a change
+- Tables, code and formulas are deferred to a host's model pass (doc/ANALYSIS.md § 8; the engine holds no
+  model) — do not re-add a heuristic. Lists and captions are not (decided 2026-12-11, step 0 of the reflow audit):
+  `Lists` reads an item from geometry, `Figures` places the body's pictures and their captions by geometry
+  (doc/ANALYSIS.md 6b), gates FIGURES and REFLOW.
+- **A list item is set as one, not only worded as one.** A marker alone (« 1. », « – ») opens many a paragraph:
+  the item needs a gap after it, a hang or an indent, and its wrapped lines never go back to the margin (a line
+  of dialogue). TeX's fragmented formulas tried every shape of false item: a single letter « Q. », a bare « 0 »,
+  a raised « ◦ » (interior), Adobe's bracket pieces U+F8E5–F8FF and primes — each is excluded by geometry or by
+  character class (`ListMarker`). A FIGURE read after an item goes after its LIST: a `<figure>` in a `<ul>` broke
+  epubcheck.
+- **HTML allows ONE `<figcaption>`**: a figure's captions join in it (epubcheck refused the second). A caption
+  is set FOR its picture (centred, within its width or flush with its edge): body text flush at the column's
+  margin under a centred drawing is the text going on. The words a drawing holds (a graphic's runs) and the
+  one-line labels on its edge come between a picture and its caption in reading order: pass over them.
+- **A bookmark skeleton is built before the body**: whatever is appended to a heading lands AFTER the
+  headings nested in it. Each heading's own text is gathered apart and put in front (the front matter at the
+  root followed the index; « 1 »'s text followed « 1.1 »). An anchor by nearest-y alone was wrong both times
+  it fired on a pdfLaTeX book: the title had a word cut in two by the spacer, or the destination sat at the
+  foot of the page before (hyperref): match the title ignoring white space, then on the next page.
+- **TeX says a font's weight in its name** (`CMBX10`, `SFBX1095`, `SFSX1440`), never in `/FontWeight`:
+  `OCDFont.isBold` reads Berry's series, and a math font's italic (`CMMI`) is notation, not emphasis
+  (`isTexMath`). A bold TeX label set on its own line is its own paragraph.
+- **Rules alone are a ruled table, never a drawing** (`GraphicClusterer.isRule`): pdfTeX paints each rule as a
+  thin filled box, and the run of them looked significant enough to engulf the cells' words. Measure a change
   to it on a corpus AND look at the pictures: the counts hid a chart split in 30 pieces, a figure spread
   into the next column by a white canvas rectangle, captions baked into the image, a heading banner
   swallowing its heading. Geometry there is `ink()`, never `bounds()`: a white fill is paper, a stroke
