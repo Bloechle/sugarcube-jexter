@@ -116,6 +116,7 @@ final class Fixtures {
         FEATURES.put("tagged_empty", (Whole) Fixtures::taggedEmpty);
         FEATURES.put("tagged_partial", (Whole) Fixtures::taggedPartial);
         FEATURES.put("tagged_figure", (Whole) Fixtures::taggedFigure);
+        FEATURES.put("tagged_toc", (Whole) Fixtures::taggedToc);
     }
 
     /** Writes every fixture into {@code dir}; returns their paths in a stable order. */
@@ -1711,6 +1712,61 @@ final class Fixtures {
         root.setParentTree(tree);
         d.pdf.getDocumentCatalog().setStructureTreeRoot(root);
         WORDS.put("tagged_partial", List.of("A tree that tags one caption", String.join(" ", body)));
+    }
+
+    /**
+     * A tagged book with its table of contents tagged as a word processor writes it: a TOC whose TOCI entries
+     * hold their words themselves (their MCIDs, no child element), then the two chapters. Every line is tagged.
+     */
+    private static void taggedToc(Doc d) throws IOException {
+        Object[][] lines = {   // page, element (a TOCI hangs in the TOC), size, text
+            { 0, "H1", 18f, "Contents" }, { 0, "TOCI", 11f, "1 The jetty . . . . . . . . . . 2" }, { 0, "TOCI", 11f, "2 The lamp . . . . . . . . . . 2" },
+            { 1, "H1", 18f, "1 The jetty" }, { 1, "P", 11f, "The jetty runs out four hundred metres into the bay, and the light stands at its end." },
+            { 1, "H1", 18f, "2 The lamp" }, { 1, "P", 11f, "The lamp turns once every twelve seconds and is seen from twenty miles at sea." } };
+        var root = new PDStructureTreeRoot();
+        var top = new PDStructureElement("Document", root);
+        root.appendKid(top);
+        PDStructureElement toc = null;
+        List<COSArray> parents = new ArrayList<>();
+        PDPageContentStream cs = null;
+        int page = -1, mcid = 0;
+        float y = 0;
+        try {
+            for (Object[] l : lines) {
+                if ((Integer) l[0] != page) {
+                    if (cs != null) cs.close();
+                    cs = d.page(A4);
+                    page = (Integer) l[0];
+                    d.pdf.getPage(page).setStructParents(page);
+                    parents.add(new COSArray());
+                    mcid = 0;
+                    y = H - 30 * MM;
+                }
+                String type = (String) l[1];
+                COSDictionary props = new COSDictionary();
+                props.setInt(COSName.MCID, mcid);
+                cs.beginMarkedContent(COSName.getPDFName(type), PDPropertyList.create(props));
+                text(cs, d.sans(), (Float) l[2], 20 * MM, y, (String) l[3]);
+                cs.endMarkedContent();
+                y -= 2 * (Float) l[2];
+                PDStructureElement parent = top;
+                if (type.equals("TOCI")) {
+                    if (toc == null) { toc = new PDStructureElement("TOC", top); top.appendKid(toc); }
+                    parent = toc;
+                }
+                var e = new PDStructureElement(type, parent);
+                e.setPage(d.pdf.getPage(page));
+                e.appendKid(mcid++);
+                parent.appendKid(e);
+                parents.getLast().add(e);
+            }
+        } finally { if (cs != null) cs.close(); }
+        var tree = new PDNumberTreeNode(PDParentTreeValue.class);
+        Map<Integer, PDParentTreeValue> nums = new HashMap<>();
+        for (int i = 0; i < parents.size(); i++) nums.put(i, new PDParentTreeValue(parents.get(i)));
+        tree.setNumbers(nums);
+        root.setParentTree(tree);
+        d.pdf.getDocumentCatalog().setStructureTreeRoot(root);
     }
 
     /** A tagged document with no text at all: one picture, marked as a Figure — its tree is its structure. */

@@ -162,7 +162,7 @@ public final class TaggedStructureBuilder {
             case "H", "TITLE"                                    -> OCDStructNode.Type.HEADING;
             case "P"                                             -> OCDStructNode.Type.PARAGRAPH;
             case "L"                                             -> OCDStructNode.Type.LIST;
-            case "LI"                                            -> OCDStructNode.Type.ITEM;
+            case "LI", "TOCI"                                    -> OCDStructNode.Type.ITEM;   // an entry of a list, or of a TOC
             case "TABLE"                                         -> OCDStructNode.Type.TABLE;
             case "TR"                                            -> OCDStructNode.Type.ROW;
             case "TH", "TD"                                      -> OCDStructNode.Type.CELL;
@@ -171,7 +171,7 @@ public final class TaggedStructureBuilder {
             case "BLOCKQUOTE", "QUOTE"                           -> OCDStructNode.Type.QUOTE;
             case "CODE"                                          -> OCDStructNode.Type.CODE;
             case "NOTE", "FENOTE"                                -> OCDStructNode.Type.NOTE;
-            case "TOC", "TOCI"                                   -> OCDStructNode.Type.TOC;
+            case "TOC"                                           -> OCDStructNode.Type.TOC;
             case "SPAN", "QUOTE2", "LBL"                         -> OCDStructNode.Type.SPAN;
             default                                              -> OCDStructNode.Type.OTHER;
         };

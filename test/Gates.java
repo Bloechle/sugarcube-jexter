@@ -47,7 +47,8 @@
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
 //             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, and a
 //             bookmark names its title when the spacer cut a word of it, or when it lands before the page break;
-//             a table ruled with thin rules stays text, never a picture that takes its words.
+//             a table ruled with thin rules stays text, never a picture that takes its words; a tagged table
+//             of contents lists its entries, each with its words.
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -581,6 +582,7 @@ public final class Gates {
 
     private static void tokens(PDStructureElement e, List<String> out) {
         String t = e.getStandardStructureType();
+        if ("TOCI".equals(t)) t = "LI";                                   // a contents entry is an item of the TOC
         if (t != null && t.matches("H[1-6]?|P|L|LI")) out.add(t + (marks(e) ? "*" : ""));
         for (Object k : e.getKids())
             if (k instanceof PDStructureElement c && !"LBody".equals(c.getStandardStructureType())) tokens(c, out);
@@ -929,6 +931,12 @@ public final class Gates {
             List<String> heads = md.lines().filter(l -> l.startsWith("#")).toList();
             if (heads.size() != 3 || !heads.get(1).contains("2 The sec") || !heads.get(2).contains("3 The third keeper"))
                 bad.add("the bookmarks do not name their titles (a word cut in two, a destination before the page break): " + heads);
+        }
+        if (name.startsWith("tagged_toc")) {
+            var toc = java.util.regex.Pattern.compile("(?s)<nav class=\"toc\">(.*?)</nav>").matcher(book);
+            if (!toc.find() || !toc.group(1).contains("1 The jetty") || !toc.group(1).contains("2 The lamp"))
+                bad.add("the tagged table of contents is written without its entries: " + (toc.find(0) ? toc.group(1).replaceAll("\\s+", " ") : "no <nav class=\"toc\">"));
+            else if (toc.group(1).contains("<nav")) bad.add("a contents entry is a <nav> of its own");
         }
         if (name.startsWith("doc_ruled_table")) {
             if (book.contains("<figure")) bad.add("the ruled table became a picture");

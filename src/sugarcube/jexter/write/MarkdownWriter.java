@@ -48,7 +48,14 @@ public final class MarkdownWriter {
         void walk(OCDStructNode s) {
             if (s == null) return;
             switch (s.type()) {
-                case DOCUMENT, SECTION, TOC -> { for (OCDStructNode c : OCDStructNode.flow(s.children())) walk(c); }
+                case DOCUMENT, SECTION -> { for (OCDStructNode c : OCDStructNode.flow(s.children())) walk(c); }
+                case TOC -> {                               // its entries as a list, their words as written (a number is the entry's)
+                    String own = text(s);
+                    if (!own.isEmpty() && s.children().isEmpty()) block(own);
+                    for (OCDStructNode c : OCDStructNode.flow(s.children()))
+                        if (c.type() == OCDStructNode.Type.ITEM) { String t = text(c); if (!t.isEmpty()) block("- " + t); }
+                        else walk(c);
+                }
                 case SPAN, OTHER -> {                       // inline under a text block is folded into its text(); at block position, emit it
                     if (s.hasBlockChild()) { for (OCDStructNode c : s.children()) walk(c); }
                     else { String t = text(s); if (!t.isEmpty()) block(t); }

@@ -327,7 +327,7 @@ public final class HtmlWriter {
             case QUOTE     -> wrap(s, o, sb, "blockquote", inline(s, o));
             case CODE      -> { String t = content(s, o.ix); if (!t.isBlank()) sb.append("<pre><code>").append(o.marks(s)).append(text(t)).append("</code></pre>\n"); }
             case NOTE      -> wrap(s, o, sb, "aside", inline(s, o));
-            case TOC       -> wrap(s, o, sb, "nav", null);
+            case TOC       -> toc(s, o, sb);
             case SPAN      -> marked(sb, "span", s, o);
             default        -> wrap(s, o, sb, "div", inline(s, o));
         }
@@ -350,12 +350,31 @@ public final class HtmlWriter {
             String scope = switch (s.header()) { case COLUMN -> "col"; case ROW -> "row"; default -> null; };
             if (scope != null) sb.append(" scope=\"").append(scope).append('"');
         }
-        if (tag.equals("nav")) sb.append(" class=\"toc\"");
         sb.append(">\n");
         if (inline != null && !inline.isEmpty()) sb.append(inline).append('\n');
         for (OCDStructNode c : s.children())
             if (inline == null || !c.isInline()) render(c, o, sb);   // the inline text already holds it
         sb.append("</").append(tag).append(">\n");
+    }
+
+    /** A table of contents: a {@code <nav>} holding the list of its entries, each a {@code <li>} with its words
+     *  (a tagged TOCI is an ITEM). What else it holds (a nested TOC, a paragraph) is one entry too: an {@code <ol>}
+     *  holds items only. Rendered as nested navs, the entries' own words were dropped and the book showed empty
+     *  blocks. */
+    private static void toc(OCDStructNode s, Out o, StringBuilder sb) {
+        StringBuilder items = new StringBuilder();
+        for (OCDStructNode c : OCDStructNode.flow(s.children())) {
+            if (c.type() == OCDStructNode.Type.ITEM) { render(c, o, items); continue; }
+            StringBuilder one = new StringBuilder();
+            render(c, o, one);
+            if (!one.isEmpty()) items.append("<li>\n").append(one).append("</li>\n");
+        }
+        String own = inline(s, o);                                   // words the TOC element holds itself
+        if (items.isEmpty() && own.isEmpty()) return;
+        sb.append("<nav class=\"toc\"").append(s.lang().isEmpty() ? "" : " lang=\"" + attr(s.lang()) + "\"").append(">\n");
+        if (!own.isEmpty()) sb.append("<p>").append(own).append("</p>\n");
+        if (!items.isEmpty()) sb.append("<ol>\n").append(items).append("</ol>\n");
+        sb.append("</nav>\n");
     }
 
     /** A figure shows its picture — the media, the image, or what it references DRAWN by the model's own
@@ -527,6 +546,6 @@ public final class HtmlWriter {
         "blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid #ddd;color:#444}" +
         "pre{background:#f5f5f5;padding:1em;overflow:auto;border-radius:6px}" +
         "table{border-collapse:collapse;margin:1.2em 0}td{border:1px solid #ccc;padding:.4em .7em}" +
-        "nav.toc{font-size:.95rem}" +
+        "nav.toc{font-size:.95rem}nav.toc ol{padding-left:0}" +
         "aside{border-left:3px solid #cfe;padding-left:1em;color:#445}";
 }
