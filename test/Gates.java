@@ -41,7 +41,9 @@
 //   REFLOW    the reflow book says what the page shows: a TeX font's series names its weight (CMBX10 is bold,
 //             with no /FontWeight said); a word set in italic or bold inside a line is <em> or <strong>, a
 //             figure raised or lowered off the line <sup> or <sub>, words under a URI link an <a> — and a
-//             paragraph set wholly in one style marks nothing, a math italic is no emphasis.
+//             paragraph set wholly in one style marks nothing, a math italic is no emphasis; items set as a list
+//             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
+//             a number is none.
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -885,6 +887,17 @@ public final class Gates {
             int whole = book.indexOf("A paragraph set wholly in italic");
             if (whole < 0 || book.substring(whole, book.indexOf("</p>", whole)).contains("<em>")) bad.add("a paragraph set wholly in italic is marked as emphasis");
         }
+        if (name.startsWith("doc_lists")) {
+            var ul = java.util.regex.Pattern.compile("(?s)<ul>(.*?)</ul>").matcher(book);
+            var ol = java.util.regex.Pattern.compile("(?s)<ol>(.*?)</ol>").matcher(book);
+            if (!ul.find() || ul.group(1).split("<li>", -1).length - 1 != 3) bad.add("the three bullets are no <ul> of three items");
+            if (!ol.find() || ol.group(1).split("<li>", -1).length - 1 != 3 || !ol.group(1).contains("posted, leave the boat"))
+                bad.add("the three numbered items are no <ol> of three, the second with its wrapped line");
+            if (!book.contains("<p>4 boats were lost")) bad.add("a paragraph that opens on a number, flush with the text, became an item");
+        }
+        var list = java.util.regex.Pattern.compile("(?s)<(ul|ol)>(.*?)</\\1>").matcher(book);   // a list holds items, and items only
+        while (list.find())
+            if (!list.group(2).replaceAll("(?s)<li>.*?</li>", "").isBlank()) { bad.add("a <" + list.group(1) + "> holds what is no <li>: " + list.group(2).replaceAll("(?s)<li>.*?</li>", "").strip().lines().findFirst().orElse("")); break; }
         if (name.startsWith("text_tex_bold"))
             for (OCDFont f : model.fonts().values()) {
                 String fam = f.family() == null ? "" : f.family();

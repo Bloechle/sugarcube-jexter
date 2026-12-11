@@ -181,7 +181,7 @@ public final class Figures {
     private static void place(OCDDocument doc, OCDStructNode root, List<Token> tokens, Map<String, Integer> where) {
         List<Entry> entries = new ArrayList<>();
         Map<OCDNode, Boolean> present = new IdentityHashMap<>();
-        index(root, null, entries, tokens, where, present);
+        index(root, null, null, entries, tokens, where, present);
         Map<OCDStructNode, Integer> leading = new IdentityHashMap<>();   // figures already put first in a container
         java.util.Set<Integer> headings = new java.util.HashSet<>();     // what the structure reads as a heading
         for (Entry e : entries) if (e.node.type() == OCDStructNode.Type.HEADING) headings.addAll(e.reads);
@@ -407,8 +407,10 @@ public final class Figures {
         return new Entry(fig, anchor.parent, at, java.util.Set.of(at));
     }
 
-    /** Every struct node with content, at the first token it reads; the pictures already referenced. */
-    private static void index(OCDStructNode n, OCDStructNode parent, List<Entry> out, List<Token> tokens,
+    /** Every struct node with content, at the first token it reads; the pictures already referenced. An item
+     *  stands for its list ({@code grand} holds it): a picture read after it goes after the list, never into it —
+     *  a {@code <figure>} is no {@code <li>}. */
+    private static void index(OCDStructNode n, OCDStructNode parent, OCDStructNode grand, List<Entry> out, List<Token> tokens,
                               Map<String, Integer> where, Map<OCDNode, Boolean> present) {
         int first = Integer.MAX_VALUE;
         java.util.Set<Integer> reads = new java.util.HashSet<>();
@@ -419,8 +421,9 @@ public final class Figures {
             reads.add(t);
             if (n.type() == OCDStructNode.Type.FIGURE && tokens.get(t).picture()) present.put(tokens.get(t).node(), true);
         }
-        if (first != Integer.MAX_VALUE && parent != null) out.add(new Entry(n, parent, first, reads));
-        for (OCDStructNode c : List.copyOf(n.children())) index(c, n, out, tokens, where, present);
+        if (first != Integer.MAX_VALUE && parent != null)
+            out.add(parent.type() == OCDStructNode.Type.LIST && grand != null ? new Entry(parent, grand, first, reads) : new Entry(n, parent, first, reads));
+        for (OCDStructNode c : List.copyOf(n.children())) index(c, n, parent, out, tokens, where, present);
     }
 
     private static String key(int page, String id) { return page + "\u0000" + id; }

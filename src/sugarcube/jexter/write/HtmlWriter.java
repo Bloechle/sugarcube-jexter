@@ -465,6 +465,7 @@ public final class HtmlWriter {
         "h1,h2,h3,h4,h5,h6{line-height:1.25;margin:2em 0 .6em;font-weight:650}" +
         "h1{font-size:1.9rem}h2{font-size:1.5rem}h3{font-size:1.25rem}" +
         "p{margin:0 0 1em}" +
+        "ul,ol{list-style:none;margin:0 0 1em;padding-left:1.5em}li{margin:0 0 .3em}" +   // the item keeps the page's own marker
         "figure{margin:1.6em 0;text-align:center}" +
         "figure img{max-width:100%;height:auto}" +
         "figcaption{margin-top:.5em;font-size:.9rem;color:#666}" +

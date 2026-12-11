@@ -69,6 +69,7 @@ final class Fixtures {
         FEATURES.put("text_press", (Page) Fixtures::press);
         FEATURES.put("text_tex_bold", (Page) Fixtures::texBold);
         FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
+        FEATURES.put("doc_lists", (Whole) Fixtures::lists);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
         FEATURES.put("vector_transforms", (Page) Fixtures::transforms);
@@ -414,6 +415,30 @@ final class Fixtures {
         y -= 40;
         text(cs, obl, 12, 20 * MM, y, "A paragraph set wholly in italic, from its first word to its last one,");
         text(cs, obl, 12, 20 * MM, y - 16, "reads as the text it is: nothing in it stands out from the rest.");
+    }
+
+    /**
+     * Lists as a word processor sets them: a paragraph, three bullets indented under it with a gap after each
+     * bullet, a picture under the last one (a figure goes after the list, never into it), a paragraph, three numbered items whose second wraps with its lines hanging under the text past
+     * the number, then a paragraph that only OPENS on a number, flush with the text: no item.
+     */
+    private static void lists(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            PDFont f = d.sans();
+            float x = 20 * MM, y = H - 30 * MM;
+            text(cs, f, 11, x, y, "The harbour keeps three kinds of boats, each in its own basin:"); y -= 16;
+            for (String b : List.of("rowing boats, moored by the old stone steps;", "sailing dinghies, along the pontoon;", "fishing boats, at the end of the quay."))
+                { text(cs, f, 11, x + 12, y, "\u2022"); text(cs, f, 11, x + 24, y, b); y -= 15; }
+            cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(256, 160), 0.88f), x + 24, y - 60, 96, 60);   // read after the last item
+            y -= 76;
+            text(cs, f, 11, x, y, "To take a boat out, the rules are simple and the same for everyone:"); y -= 16;
+            text(cs, f, 11, x + 12, y, "1."); text(cs, f, 11, x + 26, y, "sign the register at the harbour office;"); y -= 15;
+            text(cs, f, 11, x + 12, y, "2."); text(cs, f, 11, x + 26, y, "check the weather board, and if a storm warning is posted,"); y -= 13;
+            text(cs, f, 11, x + 26, y, "leave the boat where it is until the warning is lifted;"); y -= 15;
+            text(cs, f, 11, x + 12, y, "3."); text(cs, f, 11, x + 26, y, "bring the boat back before the light goes down."); y -= 23;
+            text(cs, f, 11, x, y, "4 boats were lost last winter, none of them taken out by the rules above, and the"); y -= 13;
+            text(cs, f, 11, x, y, "harbour master wrote the rules again after the storm that took them away."); y -= 15;
+        }
     }
 
     /** A line opening on a run-in label: {@code label} in one font, the rest of the line in another, set on. */

@@ -188,14 +188,18 @@ public final class Segmenter {
         // phase 1 — hard cuts (typography + leading markers) partition the leaf into same-style segments
         List<List<Line>> segments = new ArrayList<>();
         List<Line> seg = null; Line prev = null;
+        double itemX = Double.NaN;                                   // where the last list item of the leaf started
         for (Line ln : leaf) {
+            boolean item = Lists.opens(ln, prev, itemX);
+            if (item) itemX = ln.bounds.x();
             double hi = Math.max(ln.size, prev == null ? 0 : prev.size), lo = Math.min(ln.size, prev == null ? 0 : prev.size);
             boolean hard = seg == null
                     || axis(ln) != axis(prev)                        // a different baseline direction is a different block
                     || (lo > 0 && hi / lo >= SIZE_JUMP)               // size change (heading/body boundary)
                     || (prev != null && prev.bold() != ln.bold())    // weight change (bold heading ↔ body)
                     || ln.enumLead                                   // ① short lead + gap ≫ the line's median space (a., Art. 5)
-                    || ln.raisedLead;                                // ② superscript lead number (¹²³), NOT centred inline code
+                    || ln.raisedLead                                 // ② superscript lead number (¹²³), NOT centred inline code
+                    || item;                                         // ③ a list item opens (Lists: a marker, set off or indented)
             if (hard) { seg = new ArrayList<>(); segments.add(seg); }
             seg.add(ln); prev = ln;
         }

@@ -24,9 +24,9 @@ import java.util.Map;
  * back by {@link Segmenter#fromParagraph} (no re-segmentation). Blocks are read per page in the content's
  * order, the reading order {@link XYCut} gave it, then each text block is labelled HEADING or PARAGRAPH.
  *
- * <p><b>Scope: text + titles only.</b> This pass emits exactly two element types — HEADING and
- * PARAGRAPH. Figures, tables, captions, lists and code are deferred to a model's pass in the host
- * (doc/ANALYSIS.md § 8); images and vector graphics stay in the presentation layer and never enter the logical tree here.
+ * <p><b>Scope: text, titles and lists.</b> This pass emits HEADING, PARAGRAPH, and LIST of ITEMs where the
+ * geometry sets a block as an item ({@link Lists}). Tables and code are deferred to a model's pass in the host
+ * (doc/ANALYSIS.md § 8); pictures are placed later by {@link Figures}.
  *
  * <p><b>Headings are typographic, not lexical.</b> A block is a heading when {@link FontProfile} — the
  * document-wide style alphabet — ranks its size/weight as a recurring title style (size above body, or
@@ -135,10 +135,18 @@ public final class StructureBuilder {
         private OCDStructNode carryP;
         private int held;
 
+        // the list the last items opened, the left edge of the text it follows, and where its last item started
+        private OCDStructNode list;
+        private double listFrom = Double.NaN, itemX = Double.NaN;
+
         void add(OCDStructNode container, Block b) {
+            List<OCDStructNode> kids = container.children();
+            boolean listOpen = list != null && !kids.isEmpty() && kids.getLast() == list && b.page == page;
+            double reference = listOpen ? listFrom : last != null && b.page == last.page ? last.bounds.x() : Double.NaN;
+            String marker = Lists.marker(b, reference, listOpen ? itemX : Double.NaN);
+            if (marker != null) { item(container, b, marker, listOpen, reference); return; }
             boolean first = b.page != page;
             page = b.page;
-            List<OCDStructNode> kids = container.children();
             boolean open = last != null && !kids.isEmpty() && kids.get(kids.size() - 1) == lastP;
             if (first) { carry = open ? last : null; carryP = open ? lastP : null; held = 0; }
             if (!first && carryP != null && b.page == carry.page + 1 && kids.size() > held
@@ -157,8 +165,24 @@ public final class StructureBuilder {
             last = b;
         }
 
+        /** {@code b} is an item: it joins the open list when it is of its kind and starts where its items do, else
+         *  it opens a list of its own. An item never joins a paragraph, and what follows it opens a new one. */
+        private void item(OCDStructNode container, Block b, String marker, boolean listOpen, double reference) {
+            boolean ordered = Lists.ordered(marker);
+            if (!listOpen || list.ordered() != ordered || !Lists.sameList(b, itemX)) {
+                list = new OCDStructNode(OCDStructNode.Type.LIST).ordered(ordered);
+                container.add(list);
+                listFrom = reference;
+            }
+            OCDStructNode it = new OCDStructNode(OCDStructNode.Type.ITEM);
+            for (String nid : b.nodeIds) it.addRef(b.page, nid);
+            list.add(it);
+            itemX = b.bounds.x();
+            page = b.page; last = b; lastP = null; carry = null; carryP = null;
+        }
+
         /** A block that is not a paragraph (a heading): what follows it never joins what came before it. */
-        void interrupt(Block b) { page = b.page; last = null; lastP = null; carry = null; carryP = null; }
+        void interrupt(Block b) { page = b.page; last = null; lastP = null; carry = null; carryP = null; list = null; }
     }
 
     /** A label, a caption, a figure's legend: a few short lines. Read at the top of a page (an infographic set over
