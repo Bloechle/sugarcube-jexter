@@ -81,6 +81,10 @@ moves a pixel.
 
 Skill < this card < the source: a disagreement is a signal — fix the skill in the same commit.
 
+`ARCHITECTURE.html` (root) DRAWS the engine — layers, model, container, analysis, interfaces, client, flows, bounds,
+gates — in one file with no outside resource. It describes, the source decides: update it in the commit that changes
+what a tab shows, recount its figures (never copy them), revise its date, and open it in Chromium on every tab.
+
 ## Session setup
 
 - **Repo** — `git clone --depth 1 https://github.com/Bloechle/sugarcube-jexter` (public). The clone

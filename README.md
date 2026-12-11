@@ -224,6 +224,10 @@ alters pixels).
 
 ## Documentation
 
+**[ARCHITECTURE.html](ARCHITECTURE.html)**, at the root, draws the whole engine in one page: the layers and
+who may call whom, the model, the container, the analysis pass, the interfaces, the client, the main flows,
+the bounds and the gates. Open it in a browser from a clone; it needs nothing else.
+
 Four documents under [`doc/`](doc/), one per subsystem:
 
 - **[doc/FORMAT.md](doc/FORMAT.md)** — the **OCD-EPUB** working format, normative.

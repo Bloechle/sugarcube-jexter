@@ -614,7 +614,8 @@ shallow clone pushes a thin pack only after `git fetch origin main`. Produced fi
 (`_*`, `target/`).
 
 **The skill rots like the code, and a rotted skill sends the next session off to rebuild.** A rename is
-done when this folder is swept too — `SKILL.md`, `references/*.md`, every script — and at least one
+done when this folder is swept too — `SKILL.md`, `references/*.md`, every script, and the root's
+`ARCHITECTURE.html` — and at least one
 documented command per section has been RUN (CI compiles the Java scripts; nothing runs the Python or the
 bench). Commit a skill change with the change it records; put a correction where the wrong claim was;
 a current-tense instruction naming something gone is a defect. Keep it to procedures and traps: the

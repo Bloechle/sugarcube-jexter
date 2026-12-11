@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Sugarcube jexter — architecture</title>
+<meta name="description" content="Sugarcube jexter, drawn: one document model (OCD), its importers, its analysis, its projections, its apps and its gates.">
+<!--
+  ARCHITECTURE.html — the engine DRAWN, for a reader and for the next agent. One file, no outside resource: it opens
+  from a clone, offline. It describes; the source decides (Analysis.java the stage order, Conversion.java the targets,
+  ConvertOptions.java the options, Gates.java the gates, doc/FORMAT.md the container). The card (AGENTS.md) holds the
+  rules and the file map; this page draws the layers, the model, the flows — it does not list the files again.
+  Update it in the commit that changes what a tab shows, and date it (the docbar). Figures are recounted, never copied.
+-->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 8 L88 28 L50 48 L12 28 Z' fill='%23BFD9F2'/%3E%3Cpath d='M12 28 L50 48 L50 92 L12 72 Z' fill='%235E9BD6'/%3E%3Cpath d='M88 28 L50 48 L50 92 L88 72 Z' fill='%2333699F'/%3E%3Cpath d='M50 8 L88 28 L50 48 L12 28 Z M12 28 L50 48 L50 92 L12 72 Z M88 28 L50 48 L50 92 L88 72 Z' fill='none' stroke='%230F1318' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --brand: #33699f; --brand-bright: #5e9bd6; --brand-pale: #bfd9f2; --brand-soft: #e8f1fa;
+  --ink: #18212d; --text: #2c3746; --muted: #66727f; --line: #dfe5ec; --paper: #ffffff; --bg: #f4f6f9;
+  --green: #2e8b57; --green-soft: #e6f4ec; --orange: #c57a1c; --orange-soft: #fbf0e0;
+  --purple: #6d4fb3; --purple-soft: #efeafb; --red: #c0392b; --red-soft: #fbe9e7; --grey-soft: #eef1f4;
+  --ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 4rem; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 var(--ui); -webkit-font-smoothing: antialiased; }
+a { color: var(--brand); }
+code { font: .86em var(--mono); background: var(--grey-soft); padding: .08em .32em; border-radius: 4px; color: var(--ink); }
+pre { margin: 1rem 0; padding: .9rem 1.1rem; background: #f7f9fb; border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+pre code { background: none; padding: 0; font-size: .82rem; line-height: 1.55; }
+
+.shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; overflow-y: auto; padding: 1.2rem 1rem; background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 1rem; }
+.brand { display: flex; align-items: center; gap: .7rem; text-decoration: none; color: var(--ink); }
+.brand img { width: 38px; height: 38px; }
+.brand b { display: block; font-size: 1.05rem; letter-spacing: -.01em; }
+.brand small { color: var(--muted); font-size: .78rem; }
+.tabs { display: flex; flex-direction: column; gap: 2px; counter-reset: tab; }
+.tabs .group { margin: .9rem 0 .25rem .55rem; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.tabs a { display: block; padding: .42rem .6rem .42rem 2.3rem; border-radius: 8px; text-decoration: none; color: var(--text); position: relative; counter-increment: tab; }
+.tabs a::before { content: counter(tab, decimal-leading-zero); position: absolute; left: .6rem; top: .5rem; font: 600 .72rem var(--mono); color: var(--muted); }
+.tabs a b { display: block; font-size: .9rem; font-weight: 600; color: var(--ink); }
+.tabs a small { display: block; font-size: .74rem; color: var(--muted); line-height: 1.35; }
+.tabs a:hover { background: var(--grey-soft); }
+.tabs a[aria-selected="true"] { background: var(--brand-soft); }
+.tabs a[aria-selected="true"]::before, .tabs a[aria-selected="true"] b { color: var(--brand); }
+.tabs a:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.sidefoot { margin-top: auto; font-size: .74rem; color: var(--muted); }
+
+.sheet { min-width: 0; }
+.docbar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: .7rem 2.4rem; background: rgba(244, 246, 249, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); font-size: .8rem; color: var(--muted); }
+.docbar .crumbs i { font-style: normal; margin: 0 .35rem; opacity: .5; }
+.docbar .crumbs b { color: var(--ink); }
+main { max-width: 1120px; padding: 1.6rem 2.4rem 3rem; }
+main > section { display: none; }
+main > section.on { display: block; }
+.tabhead { font: 600 .72rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--brand); margin: .4rem 0 0; }
+h1 { font-size: 2.1rem; line-height: 1.15; letter-spacing: -.02em; color: var(--ink); margin: .3rem 0 .6rem; }
+h2 { font-size: 1.35rem; letter-spacing: -.01em; color: var(--ink); margin: 0 0 .3rem; }
+h3 { font-size: 1rem; color: var(--ink); margin: 1.4rem 0 .4rem; }
+.lead { color: var(--muted); font-size: 1.02rem; margin: 0 0 1rem; max-width: 62rem; }
+.hero { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 1.6rem 1.8rem; margin-bottom: 1.6rem; }
+.part { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 1.4rem 1.6rem; margin-bottom: 1.4rem; }
+.part > p, .part > ul, .part > ol { max-width: 64rem; }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .7rem; margin: 1rem 0; }
+.fact { border: 1px solid var(--line); border-radius: 12px; padding: .75rem .9rem; background: linear-gradient(180deg, #fff, #fafbfd); }
+.fact b { display: block; font-size: 1.35rem; color: var(--ink); letter-spacing: -.01em; }
+.fact span { font-size: .8rem; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: .9rem; margin: 1rem 0; }
+.card { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1.1rem .9rem 1.35rem; background: #fbfcfe; }
+.card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--brand); }
+.card.green::before { background: var(--green); } .card.orange::before { background: var(--orange); } .card.purple::before { background: var(--purple); } .card.red::before { background: var(--red); }
+.card h3 { margin: 0 0 .3rem; font-size: .95rem; }
+.card p { margin: 0; font-size: .88rem; }
+.note { position: relative; overflow: hidden; border-radius: 10px; padding: .75rem 1rem .75rem 1.3rem; background: var(--brand-soft); font-size: .9rem; margin: 1rem 0; }
+.note::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--brand); }
+.note.warn { background: var(--orange-soft); } .note.warn::before { background: var(--orange); }
+.rules { counter-reset: rule; list-style: none; padding: 0; margin: 1rem 0; }
+.rules li { counter-increment: rule; position: relative; padding: .5rem 0 .5rem 2.4rem; border-bottom: 1px dashed var(--line); }
+.rules li:last-child { border-bottom: 0; }
+.rules li::before { content: counter(rule); position: absolute; left: 0; top: .5rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font: 600 .78rem/1.6rem var(--mono); text-align: center; }
+
+.tablewrap { overflow-x: auto; margin: 1rem 0; border: 1px solid var(--line); border-radius: 10px; }
+.tablewrap .find { display: flex; align-items: center; gap: .6rem; padding: .5rem .7rem; border-bottom: 1px solid var(--line); background: #fafbfd; font-size: .8rem; color: var(--muted); }
+.tablewrap .find input { flex: 1; max-width: 18rem; font: inherit; font-size: .85rem; padding: .3rem .55rem; border: 1px solid var(--line); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: .86rem; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .75rem; border-bottom: 1px solid var(--line); }
+th { background: #f7f9fb; color: var(--ink); font-weight: 600; font-size: .78rem; letter-spacing: .02em; }
+tr:last-child td { border-bottom: 0; }
+tr.is-hidden { display: none; }
+td code { white-space: nowrap; }
+.pill { display: inline-block; font: 600 .7rem var(--mono); padding: .08rem .45rem; border-radius: 999px; background: var(--grey-soft); color: var(--muted); }
+.pill.get { background: var(--green-soft); color: var(--green); } .pill.post { background: var(--brand-soft); color: var(--brand); }
+.pill.sse { background: var(--purple-soft); color: var(--purple); }
+
+figure { margin: 1.2rem 0; }
+figure svg { display: block; width: 100%; height: auto; background: #fbfcfe; border: 1px solid var(--line); border-radius: 12px; }
+figcaption { font-size: .82rem; color: var(--muted); margin-top: .5rem; }
+svg text { font-family: var(--ui); fill: var(--text); font-size: 13px; }
+svg .b { font-weight: 700; font-size: 15px; fill: var(--ink); }
+svg .h { font-weight: 600; fill: var(--ink); }
+svg .s { font-size: 11px; fill: var(--muted); }
+svg .m { font-family: var(--mono); font-size: 11.5px; }
+svg .c { text-anchor: middle; } svg .r { text-anchor: end; }
+svg .w { fill: #fff; }
+svg .box { fill: #fff; stroke: #c9d3de; stroke-width: 1.2; }
+svg .soft { fill: var(--grey-soft); stroke: #d5dce4; }
+svg .blue { fill: var(--brand-soft); stroke: var(--brand-bright); }
+svg .green { fill: var(--green-soft); stroke: #8cc7a5; }
+svg .orange { fill: var(--orange-soft); stroke: #e3b778; }
+svg .purple { fill: var(--purple-soft); stroke: #b6a5e0; }
+svg .red { fill: var(--red-soft); stroke: #e3a39b; }
+svg .ink { fill: var(--brand); stroke: none; }
+svg .zone { fill: none; stroke: #c9d3de; stroke-dasharray: 5 4; }
+svg .arrow { fill: none; stroke: #8b97a5; stroke-width: 1.6; marker-end: url(#a-grey); }
+svg .arrow.bl { stroke: var(--brand-bright); marker-end: url(#a-blue); }
+svg .arrow.g { stroke: var(--green); marker-end: url(#a-green); }
+svg .arrow.dash { stroke-dasharray: 5 4; }
+@media (prefers-reduced-motion: no-preference) {
+  svg .arrow.flow { stroke-dasharray: 6 5; animation: flow 1.4s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -22; } }
+}
+footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
+
+@media (max-width: 860px) {
+  .shell { grid-template-columns: 1fr; }
+  .side { position: static; height: auto; }
+  main { padding: 1rem; } .docbar { padding: .6rem 1rem; } .hero, .part { padding: 1.1rem; }
+}
+@media print {
+  .side, .docbar, .tablewrap .find { display: none; }
+  .shell { display: block; } main > section { display: block; break-before: page; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <marker id="a-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b97a5"/></marker>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5e9bd6"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2e8b57"/></marker>
+  </defs>
+</svg>
+<div class="shell">
+<aside class="side">
+  <a class="brand" href="#overview" aria-label="Sugarcube jexter, the overview">
+    <img alt="" width="38" height="38" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 8 L88 28 L50 48 L12 28 Z' fill='%23BFD9F2'/%3E%3Cpath d='M12 28 L50 48 L50 92 L12 72 Z' fill='%235E9BD6'/%3E%3Cpath d='M88 28 L50 48 L50 92 L88 72 Z' fill='%2333699F'/%3E%3Cpath d='M50 8 L88 28 L50 48 L12 28 Z M12 28 L50 48 L50 92 L12 72 Z M88 28 L50 48 L50 92 L88 72 Z' fill='none' stroke='%230F1318' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <span><b>Sugarcube jexter</b><small>Architecture</small></span>
+  </a>
+  <nav class="tabs" aria-label="Sections"><div role="tablist">
+    <p class="group">The engine</p>
+    <a href="#overview" role="tab"><b>Overview</b><small>One model, every output</small></a>
+    <a href="#layers" role="tab"><b>Layers</b><small>The packages and who may call whom</small></a>
+    <a href="#model" role="tab"><b>The model</b><small>OCD: what paints, what it means</small></a>
+    <a href="#container" role="tab"><b>The container</b><small>OCD-EPUB, the model on disk</small></a>
+    <a href="#analysis" role="tab"><b>Analysis</b><small>Geometry first, additive</small></a>
+    <p class="group">Its surfaces</p>
+    <a href="#api" role="tab"><b>Interfaces</b><small>Java, command lines, HTTP</small></a>
+    <a href="#client" role="tab"><b>The client</b><small>Prism and its tools</small></a>
+    <a href="#flows" role="tab"><b>Flows</b><small>A document, step by step</small></a>
+    <p class="group">Keeping it right</p>
+    <a href="#security" role="tab"><b>Security</b><small>Hostile input, bounded</small></a>
+    <a href="#build" role="tab"><b>Build &amp; gates</b><small>CI, the gates, the release</small></a>
+  </div></nav>
+  <p class="sidefoot">Bloechle/sugarcube-jexter · AGPL-3.0. The source decides; this page follows it.</p>
+</aside>
+<div class="sheet">
+<header class="docbar">
+  <span class="crumbs">sugarcube-jexter<i>/</i><b>ARCHITECTURE</b></span>
+  <span class="meta">Technical documentation · revised 2026-12-11</span>
+</header>
+<main>
+
+<!-- ═════════════════════════════════════════════ 01 OVERVIEW ═════════════════════════════════════════════ -->
+<section id="overview" role="tabpanel">
+<div class="hero">
+  <p class="tabhead">01 · Overview</p>
+  <h1>Normalize once, export many</h1>
+  <p class="lead">jexter opens a PDF, a scan or a photo and lifts it into <b>one</b> normalized model, the OCD
+    (Open Canonical Document), then projects that single model to every output: PDF, EPUB (replica and reflowable),
+    HTML, SVG, Markdown, and its own container, the OCD-EPUB. A Java library first; three local web apps and a few
+    command lines are its hosts.</p>
+  <figure>
+    <svg viewBox="0 0 1000 440" role="img" aria-label="Hosts call Conversion; importers lift the source into the OCD model; analysis adds structure; projections write every target">
+      <!-- hosts -->
+      <text class="s" x="10" y="16">HOSTS — each calls one entry point</text>
+      <rect class="box" x="10" y="24" width="180" height="52" rx="9"/><text class="h c" x="100" y="46">Prism</text><text class="s c" x="100" y="64">document workbench · :7345</text>
+      <rect class="box" x="205" y="24" width="180" height="52" rx="9"/><text class="h c" x="295" y="46">Jexter</text><text class="s c" x="295" y="64">PDF normalizer · :7347</text>
+      <rect class="box" x="400" y="24" width="180" height="52" rx="9"/><text class="h c" x="490" y="46">PDF Inspector</text><text class="s c" x="490" y="64">raw PDFBox · :7346</text>
+      <rect class="box" x="595" y="24" width="180" height="52" rx="9"/><text class="h c" x="685" y="46">Command lines</text><text class="s c" x="685" y="64">Conversion · Redact · hot folder</text>
+      <rect class="soft" x="790" y="24" width="200" height="52" rx="9"/><text class="h c" x="890" y="46">Any service</text><text class="s c" x="890" y="64">embedding the jar</text>
+      <path class="arrow" d="M100 78 V104"/><path class="arrow" d="M295 78 V104"/><path class="arrow" d="M490 78 V104"/><path class="arrow" d="M685 78 V104"/><path class="arrow" d="M890 78 V104"/>
+      <!-- conversion -->
+      <rect class="blue" x="10" y="108" width="980" height="46" rx="10"/>
+      <text class="h" x="28" y="136">Conversion</text>
+      <text x="120" y="136">the one entry point — sniffs the bytes (never the name), picks the target in its registry, returns bytes + media type</text>
+      <path class="arrow" d="M200 156 V196"/>
+      <!-- importers -->
+      <text class="s" x="10" y="190">SOURCES → IMPORTERS</text>
+      <rect class="box" x="10" y="198" width="230" height="44" rx="8"/><text class="h" x="22" y="216">PDF</text><text class="m" x="22" y="234">pdfimport · PDFBox</text>
+      <rect class="box" x="10" y="252" width="230" height="44" rx="8"/><text class="h" x="22" y="270">Image · page set</text><text class="m" x="22" y="288">imageimport + OCR engine</text>
+      <rect class="box" x="10" y="306" width="230" height="44" rx="8"/><text class="h" x="22" y="324">OCD-EPUB</text><text class="m" x="22" y="342">ocd.io · OCDReader</text>
+      <path class="arrow g flow" d="M242 220 C275 220 275 250 318 250"/>
+      <path class="arrow g flow" d="M242 274 H318"/>
+      <path class="arrow g flow" d="M242 328 C275 328 275 298 318 298"/>
+      <!-- model -->
+      <rect class="green" x="322" y="196" width="300" height="156" rx="14"/>
+      <text class="b c" x="472" y="222">OCDDocument — the model</text>
+      <rect class="box" x="340" y="236" width="128" height="62" rx="8"/><text class="h c" x="404" y="258">presentation</text><text class="s c" x="404" y="276">what paints</text><text class="s c" x="404" y="290">text · path · image…</text>
+      <rect class="box" x="476" y="236" width="128" height="62" rx="8"/><text class="h c" x="540" y="258">logical</text><text class="s c" x="540" y="276">what it means</text><text class="s c" x="540" y="290">by reference only</text>
+      <text class="s c" x="472" y="320">fonts once · pages · layers · outline · annotations</text>
+      <text class="s c" x="472" y="338">media-absolute geometry, Y-up</text>
+      <!-- analysis -->
+      <rect class="orange" x="352" y="384" width="240" height="44" rx="9"/><text class="h c" x="472" y="404">ocd.analysis</text><text class="s c" x="472" y="420">geometry first · additive · never repaints</text>
+      <path class="arrow" d="M440 354 V382"/><path class="arrow" d="M504 382 V354"/>
+      <!-- outputs -->
+      <text class="s" x="680" y="190">PROJECTIONS → TARGETS</text>
+      <rect class="box" x="680" y="198" width="310" height="44" rx="8"/><text class="h" x="692" y="216">write.*</text><text class="m" x="692" y="234">pdf · epub · epub-reflow · html · md · svg</text>
+      <rect class="box" x="680" y="252" width="310" height="44" rx="8"/><text class="h" x="692" y="270">ocd.io · OcdEpubWriter</text><text class="m" x="692" y="288">ocd · patch</text>
+      <rect class="box" x="680" y="306" width="310" height="44" rx="8"/><text class="h" x="692" y="324">reports</text><text class="m" x="692" y="342">stages · audit · zones (JSON)</text>
+      <rect class="soft" x="680" y="360" width="310" height="44" rx="8"/><text class="h" x="692" y="378">ocd.render · OCDRenderer</text><text class="m" x="692" y="396">raster of the model (gates, apps)</text>
+      <path class="arrow bl flow" d="M624 250 C650 250 650 220 678 220"/>
+      <path class="arrow bl flow" d="M624 274 H678"/>
+      <path class="arrow bl flow" d="M624 298 C650 298 650 328 678 328"/>
+      <path class="arrow bl dash" d="M624 330 C655 330 650 382 678 382"/>
+    </svg>
+    <figcaption>Every route goes through the model: there is no PDF-to-EPUB shortcut. A source is imported once,
+      analysed once, and each target is a projection of the same <code>OCDDocument</code> — so the routes agree by
+      construction (gate ROUTE: pdf → md equals pdf → ocd → md).</figcaption>
+  </figure>
+</div>
+
+<div class="part" id="glance">
+  <h2>At a glance</h2>
+  <p class="lead">Counted on 2026-12-11, from the source.</p>
+  <div class="facts">
+    <div class="fact"><b>139</b><span>Java files of our own, ZigZag's copy included (26,232 lines)</span></div>
+    <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
+    <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
+    <div class="fact"><b>11</b><span>targets in <code>Conversion.Target</code></span></div>
+    <div class="fact"><b>26</b><span>options in <code>ConvertOptions</code></span></div>
+    <div class="fact"><b>22</b><span>functional gates in <code>test/Gates.java</code></span></div>
+    <div class="fact"><b>3</b><span>local web apps, one port each</span></div>
+    <div class="fact"><b>2</b><span>jars in <code>lib/</code>: PDFBox 3.0.7, jbig2-imageio</span></div>
+  </div>
+</div>
+
+<div class="part" id="principles">
+  <h2>What holds it together</h2>
+  <p class="lead">Six ideas; the card (<code>AGENTS.md</code>) states them as rules.</p>
+  <div class="grid2">
+    <div class="card green"><h3>One model</h3><p>Every input becomes an <code>OCDDocument</code>, every output is read from one. A round trip is faithful by construction: <code>write(read(x)) == x</code> in bytes (STABLE) and field by field (MODEL).</p></div>
+    <div class="card"><h3>Rendering first, structure second</h3><p>The presentation layer is what paints and may never regress. The logical layer only references content by id; the analysis never moves a pixel.</p></div>
+    <div class="card orange"><h3>Geometry first</h3><p>Lines, spaces, reading order and furniture are rebuilt from glyph geometry before any text or font signal is read. No lexicon, no regex: it holds for OCR text too.</p></div>
+    <div class="card purple"><h3>One authority per concern</h3><p>One pass owns lines, one spaces, one reading order, one furniture, one nav alignment, one heading roles. Every analysis bug found so far was a second authority.</p></div>
+    <div class="card"><h3>PDFBox is parser and reference</h3><p>The same library parses the source and draws the reference raster, so the fallback raster and the fidelity check agree by construction. Where PDFBox is blind, poppler and MuPDF are asked too.</p></div>
+    <div class="card red"><h3>Versioned, never patched</h3><p>The container format has a version (v4); a grammar change is a new version, and a reader refuses every version but its own. An old container is reconverted from its source.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 02 LAYERS ═════════════════════════════════════════════ -->
+<section id="layers" role="tabpanel">
+<div class="part" id="dependency">
+  <p class="tabhead">02 · Layers</p>
+  <h2>Who may call whom</h2>
+  <p class="lead">The packages under <code>src/sugarcube/jexter</code>, stacked by what they import. Each row imports only
+    from the rows below it: measured on the source on 2026-12-11 (imports and qualified names, comments and strings
+    left out) — no cycle between packages.</p>
+  <figure>
+    <svg viewBox="0 0 1000 520" role="img" aria-label="Eight rows of packages, each importing only from below">
+      <text class="s" x="16" y="44">hosts</text>
+      <rect class="box" x="110" y="22" width="170" height="38" rx="8"/><text class="m c" x="195" y="46">ui.prism · Prism</text>
+      <rect class="box" x="290" y="22" width="170" height="38" rx="8"/><text class="m c" x="375" y="46">ui.jx · Jexter</text>
+      <rect class="box" x="470" y="22" width="190" height="38" rx="8"/><text class="m c" x="565" y="46">ui.pdf · PDFInspector</text>
+      <rect class="box" x="670" y="22" width="150" height="38" rx="8"/><text class="m c" x="745" y="46">cli · Redact</text>
+
+      <text class="s" x="16" y="104">entry</text>
+      <rect class="blue" x="110" y="82" width="350" height="38" rx="8"/><text class="m c" x="285" y="106">Conversion · WriterCli  (the package root)</text>
+      <rect class="box" x="470" y="82" width="190" height="38" rx="8"/><text class="m c" x="565" y="106">ui · WebApp</text>
+
+      <text class="s" x="16" y="164">scans</text>
+      <rect class="box" x="110" y="142" width="250" height="38" rx="8"/><text class="m c" x="235" y="166">bind · the OCR engines</text>
+      <rect class="box" x="370" y="142" width="250" height="38" rx="8"/><text class="m c" x="495" y="166">imageimport · scans + OCR</text>
+
+      <text class="s" x="16" y="224">PDF in · out</text>
+      <rect class="green" x="110" y="202" width="250" height="38" rx="8"/><text class="m c" x="235" y="226">write · the projections</text>
+      <rect class="green" x="370" y="202" width="250" height="38" rx="8"/><text class="m c" x="495" y="226">pdfimport · PDFBox → model</text>
+
+      <text class="s" x="16" y="284">codec · fonts</text>
+      <rect class="box" x="110" y="262" width="250" height="38" rx="8"/><text class="m c" x="235" y="286">ocd.io · the OCD-EPUB codec</text>
+      <rect class="box" x="370" y="262" width="250" height="38" rx="8"/><text class="m c" x="495" y="286">font · GlyfOtf, CffOtf, Foundry</text>
+
+      <text class="s" x="16" y="344">passes</text>
+      <rect class="orange" x="110" y="322" width="190" height="38" rx="8"/><text class="m c" x="205" y="346">ocd.analysis</text>
+      <rect class="box" x="310" y="322" width="150" height="38" rx="8"/><text class="m c" x="385" y="346">ocd.render</text>
+      <rect class="box" x="470" y="322" width="150" height="38" rx="8"/><text class="m c" x="545" y="346">redact</text>
+      <rect class="box" x="630" y="322" width="150" height="38" rx="8"/><text class="m c" x="705" y="346">trace</text>
+
+      <text class="s" x="16" y="404">the model</text>
+      <rect class="green" x="110" y="382" width="670" height="38" rx="8"/><text class="m c" x="445" y="406">ocd.model · OCDDocument, OCDPage, OCDNode (sealed), OCDFont, OCDStructNode, OCDIndex</text>
+
+      <text class="s" x="16" y="464">foundation</text>
+      <rect class="soft" x="110" y="442" width="670" height="38" rx="8"/><text class="m c" x="445" y="466">core · Jx* geometry, colour, text, JSON, XML, zip, clock · ConvertOptions · Args · OcrClient</text>
+
+      <!-- vendored -->
+      <rect class="zone" x="840" y="196" width="150" height="290" rx="10"/>
+      <text class="s c" x="915" y="216">VENDORED</text>
+      <rect class="purple" x="852" y="226" width="126" height="40" rx="8"/><text class="m c" x="915" y="244">PDFBox 3.0.7</text><text class="s c" x="915" y="259">+ jbig2-imageio</text>
+      <rect class="purple" x="852" y="276" width="126" height="40" rx="8"/><text class="m c" x="915" y="294">jj2000</text><text class="s c" x="915" y="309">JPEG 2000 decode</text>
+      <rect class="purple" x="852" y="326" width="126" height="40" rx="8"/><text class="m c" x="915" y="344">sugarcube.zigzag</text><text class="s c" x="915" y="359">binarization</text>
+      <text class="s c" x="915" y="392">PDFBox: pdfimport,</text><text class="s c" x="915" y="406">write, ui.jx, ui.pdf</text>
+      <text class="s c" x="915" y="426">jj2000: pdfimport</text>
+      <text class="s c" x="915" y="446">zigzag: imageimport</text>
+      <path class="arrow dash" d="M622 214 C740 214 760 246 850 246"/>
+      <path class="arrow dash" d="M622 228 C740 228 760 296 850 296"/>
+      <path class="arrow dash" d="M622 161 C800 161 790 346 850 346"/>
+    </svg>
+    <figcaption>Read a row as « may use what lies beneath ». <code>ocd.model</code> knows only <code>core</code>;
+      <code>ocd.analysis</code> knows only the model, nothing of PDFBox — so it runs on a PDF, a scan or a container read back alike.
+      The dashed lines are the vendored code each package reaches.</figcaption>
+  </figure>
+</div>
+
+<div class="part" id="packages">
+  <h2>The packages</h2>
+  <p class="lead">Files and lines counted on 2026-12-11. The card names each package's contract; here, what each one is for and what it may touch.</p>
+  <div class="tablewrap" data-filter="Find a package…">
+  <table>
+    <thead><tr><th>Package</th><th>Files</th><th>Lines</th><th>Owns</th><th>Imports (ours)</th></tr></thead>
+    <tbody>
+      <tr><td><code>core</code></td><td>25</td><td>2,349</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
+      <tr><td><code>ocd.model</code></td><td>30</td><td>2,632</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
+      <tr><td><code>ocd.analysis</code></td><td>20</td><td>4,210</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, figures, language</td><td>core, model</td></tr>
+      <tr><td><code>ocd.render</code></td><td>3</td><td>1,028</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
+      <tr><td><code>redact</code></td><td>2</td><td>696</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
+      <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
+      <tr><td><code>ocd.io</code></td><td>9</td><td>2,990</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
+      <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
+      <tr><td><code>pdfimport</code></td><td>15</td><td>3,692</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
+      <tr><td><code>write</code></td><td>10</td><td>2,637</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images), EPUB replica and reflow, HTML, Markdown, SVG</td><td>core, model, analysis, render, io, font</td></tr>
+      <tr><td><code>imageimport</code></td><td>2</td><td>722</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
+      <tr><td><code>bind</code></td><td>3</td><td>274</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
+      <tr><td><code>(root)</code></td><td>2</td><td>547</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
+      <tr><td><code>cli</code></td><td>1</td><td>75</td><td><code>Redact</code>: audit and apply, with exit codes</td><td>root, core, model, redact</td></tr>
+      <tr><td><code>ui</code></td><td>1</td><td>500</td><td><code>WebApp</code>: the guarded local server every app extends</td><td>core</td></tr>
+      <tr><td><code>ui.prism</code> · <code>ui.jx</code> · <code>ui.pdf</code></td><td>4</td><td>1,393</td><td>the three apps' servers (their pages are under each <code>web/</code>)</td><td>root, ui, and what each shows</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">Not under <code>sugarcube.jexter</code> on purpose: <code>jj2000</code> (upstream code, kept as it is) and
+    <code>sugarcube.zigzag</code> (one file copied from its own repository, so parity is a <code>diff</code>). Both are changed upstream, never here.</div>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 03 MODEL ═════════════════════════════════════════════ -->
+<section id="model" role="tabpanel">
+<div class="part" id="document">
+  <p class="tabhead">03 · The model</p>
+  <h2>The OCD — two layers, kept apart</h2>
+  <p class="lead">An <code>OCDDocument</code> is pages of paint plus structures that point into them. The structures never hold content: they hold references (<code>page</code>, <code>nodeId</code>), so recovering meaning cannot change a pixel.</p>
+  <figure>
+    <svg viewBox="0 0 1000 400" role="img" aria-label="The document holds pages of sealed nodes, document resources, and structures that reference nodes by id">
+      <rect class="green" x="10" y="10" width="980" height="380" rx="14"/>
+      <text class="b" x="28" y="38">OCDDocument</text>
+      <text class="s" x="160" y="38">meta · output intent · id (content-addressed)</text>
+      <!-- pages -->
+      <rect class="box" x="28" y="54" width="470" height="318" rx="10"/>
+      <text class="h" x="44" y="78">OCDPage × n</text><text class="s" x="150" y="78">media box · crop · rotation · CMYK blending space</text>
+      <text class="s" x="44" y="100">PRESENTATION — sealed OCDNode, painted by z</text>
+      <rect class="blue" x="44" y="110" width="132" height="54" rx="7"/><text class="h c" x="110" y="132">OCDText</text><text class="s c" x="110" y="150">a run: font, glyphs, x</text>
+      <rect class="blue" x="186" y="110" width="132" height="54" rx="7"/><text class="h c" x="252" y="132">OCDPath</text><text class="s c" x="252" y="150">fill, stroke, gradient</text>
+      <rect class="blue" x="328" y="110" width="152" height="54" rx="7"/><text class="h c" x="404" y="132">OCDImage</text><text class="s c" x="404" y="150">a shared image resource</text>
+      <rect class="blue" x="44" y="174" width="132" height="54" rx="7"/><text class="h c" x="110" y="196">OCDGroup</text><text class="s c" x="110" y="214">clip, blend, opacity</text>
+      <rect class="blue" x="186" y="174" width="132" height="54" rx="7"/><text class="h c" x="252" y="196">OCDMedia</text><text class="s c" x="252" y="214">audio · video</text>
+      <rect class="blue" x="328" y="174" width="152" height="54" rx="7"/><text class="h c" x="404" y="196">OCDBreak</text><text class="s c" x="404" y="214">a layout flag</text>
+      <text class="s" x="44" y="254">wrappers the analysis adds (by id, in reading order):</text>
+      <rect class="orange" x="44" y="262" width="200" height="34" rx="7"/><text class="m c" x="144" y="284">OCDParagraph · lines</text>
+      <rect class="orange" x="254" y="262" width="226" height="34" rx="7"/><text class="m c" x="367" y="284">OCDGraphic · paths</text>
+      <text class="s" x="44" y="320">beside the ink: links · annotations · form fields</text>
+      <text class="s" x="44" y="338">layers (OCDLayerContent) · a recognition layer for OCR text</text>
+      <text class="s" x="44" y="356">node ids are page-local, 1-based</text>
+      <!-- resources -->
+      <rect class="box" x="520" y="54" width="452" height="120" rx="10"/>
+      <text class="h" x="536" y="78">Document resources</text>
+      <text class="m" x="536" y="102">OCDFont → OCDGlyph</text><text class="s" x="700" y="102">outlines, metrics, cmap, once</text>
+      <text class="m" x="536" y="124">images · media</text><text class="s" x="700" y="124">shared by every page</text>
+      <text class="m" x="536" y="146">OCDLayer</text><text class="s" x="700" y="146">on / off, recognition engine</text>
+      <text class="m" x="536" y="166">OCDOutline</text><text class="s" x="700" y="166">the bookmarks: ground truth</text>
+      <!-- structures -->
+      <rect class="purple" x="520" y="188" width="452" height="184" rx="10"/>
+      <text class="h" x="536" y="212">OCDStructure × up to three — LOGICAL</text>
+      <rect class="box" x="536" y="224" width="130" height="40" rx="7"/><text class="m c" x="601" y="249">pdf</text>
+      <rect class="box" x="676" y="224" width="130" height="40" rx="7"/><text class="m c" x="741" y="249">outline</text>
+      <rect class="box" x="816" y="224" width="140" height="40" rx="7"/><text class="m c" x="886" y="249">heuristic</text>
+      <text class="s" x="536" y="284">a tree of OCDStructNode: DOCUMENT, SECTION, HEADING,</text>
+      <text class="s" x="536" y="300">PARAGRAPH, LIST, ITEM, TABLE, ROW, CELL, FIGURE, CAPTION,</text>
+      <text class="s" x="536" y="316">QUOTE, CODE, NOTE, TOC, SPAN, OTHER</text>
+      <text class="s" x="536" y="340">leaves are Ref(page, nodeId) — never content</text>
+      <path class="arrow dash" d="M520 300 C504 300 500 205 484 205"/>
+    </svg>
+    <figcaption>The three structures coexist; their priority is <b>pdf</b> (a tagged PDF's own tree, built at import) &gt; <b>outline</b> (bookmarks resolved into the text) &gt; <b>heuristic</b> (built from the geometry). A document carries the one its source gives and may carry the heuristic beside it (<code>generateOutline</code>).</figcaption>
+  </figure>
+</div>
+
+<div class="part" id="conventions">
+  <h2>Conventions every layer shares</h2>
+  <ol class="rules">
+    <li><b>Geometry is PDF's</b>: Y-up, coordinates media-absolute, glyphs on the em grid. A matrix is <code>(a b c d e f)</code> in PDF's order, formatted only by <code>JxTransform.toMatrix6</code> / <code>fromMatrix6</code>.</li>
+    <li><b>Paths are double everywhere</b>: a float turns <code>164.007</code> into <code>164.0069</code> and breaks <code>write(read(x)) == x</code>.</li>
+    <li><b>Reading order is not paint order.</b> In the model the content array is in reading order and the renderer paints by <code>z</code>; on disk a page is stored in paint order with <code>data-order</code> where the two differ.</li>
+    <li><b>The text keeps the source's codepoints</b> (a ligature stays one); folding to letters (NFKC) happens only at read-out, in <code>OCDIndex</code>.</li>
+    <li><b>Word spaces are derived, not trusted</b>: <code>Cleaner</code> strips every blank glyph, <code>Spacer</code> sets spaces from the glyph geometry.</li>
+    <li><b>Invisible text is text</b>: a run in render mode 3 (a scan's OCR layer) is written by every text projection; dropping it would silently de-OCR the document.</li>
+    <li><b>One rule hides a layer</b>: <code>OCDDocument.hides</code>, read by the renderer, every writer and the read-out alike.</li>
+  </ol>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 04 CONTAINER ═════════════════════════════════════════════ -->
+<section id="container" role="tabpanel">
+<div class="part" id="layout">
+  <p class="tabhead">04 · The container</p>
+  <h2>OCD-EPUB — the model on disk</h2>
+  <p class="lead">A valid EPUB 3 that is also the whole model: <code>.ocd.epub</code> (the last suffix the type, the
+    <code>.ocd.</code> the flavour). A generic reader shows the pages; jexter reads the model back from the same
+    bytes. The grammar is <code>doc/FORMAT.md</code>; this is its shape.</p>
+  <div class="grid2">
+    <div>
+<pre><code>mimetype                  stored first
+META-INF/container.xml
+OEBPS/
+  content.opf             manifest · spine · metadata
+  nav.xhtml · toc.ncx     navigation, from the outline
+  pages/
+    page-001.xhtml …      SVG-OCD, one spine item each
+    fonts.svg             every font, once
+  images/&lt;ref&gt;           PNG or JPEG, shared
+  media/&lt;ref&gt;            audio · video
+  ocd/
+    meta.json             identity · metadata · cover page
+    outline.json          the navigation tree
+    structures.json       logical trees, by reference
+    annots.json           annotations · form fields
+    output-intent.icc     when the source has one</code></pre>
+    </div>
+    <div>
+      <div class="card"><h3>Self-contained pages</h3><p>A page carries its text stream (<code>data-text</code>), its reading order (<code>data-order</code>), lines, links and roles. Its geometry lives on its root alone: the crop is the <code>viewBox</code>.</p></div>
+      <div class="card green" style="margin-top:.7rem"><h3>TrueType-free</h3><p>Fonts live once in <code>pages/fonts.svg</code> (outlines, metrics, cmap); an embeddable OTF is recompiled on demand by <code>font</code>.</p></div>
+      <div class="card orange" style="margin-top:.7rem"><h3>No script, ever</h3><p>Capabilities travel as data, behaviours live in viewers. A passenger file is data under a clean path, never markup.</p></div>
+    </div>
+  </div>
+</div>
+
+<div class="part" id="tiers">
+  <h2>Three read tiers</h2>
+  <p class="lead"><code>OCDReader</code> reads only what a caller needs; a gate (TIERS) holds the tiers to the full read, page for page.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Call</th><th>Reads</th><th>For</th></tr></thead>
+    <tbody>
+      <tr><td><code>pageCount(file)</code></td><td>the spine</td><td>a quick count</td></tr>
+      <tr><td><code>readMembers(file)</code></td><td>the skeleton: the <code>ocd/</code> members, no page</td><td>metadata, outline, structures</td></tr>
+      <tr><td><code>readPage(file, i)</code> · <code>readPages(file, set)</code></td><td>the skeleton and those pages</td><td>a patch: the round trip costs what the edit touches</td></tr>
+      <tr><td><code>read(file)</code></td><td>the whole model</td><td>any export</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="part" id="versions">
+  <h2>Versions</h2>
+  <p class="lead">Stated once per side — <code>OCDVocab.VERSION</code> in the engine, <code>OCD_VERSION</code> in <code>ocd.js</code> — and a reader refuses every version but its own.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Version</th><th>Since</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td>2</td><td>2026-08</td><td>the self-contained page; fonts once in <code>fonts.svg</code></td></tr>
+      <tr><td>3</td><td>2026-10-04</td><td>recognized text is native: a recognition layer naming its engine, each word with its confidence</td></tr>
+      <tr><td><b>4</b></td><td>2026-10-19</td><td>lossless gradients (start radius, non-extending ends); the cover knows its page. <b>Current</b>, and the only one read.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note warn"><b>Draw in DOM order, read in <code>data-order</code>.</b> Anything that paints, hit-tests or measures walks a page as stored;
+    anything that reads (search, read-aloud, extraction) re-sorts first through <code>ocd.js</code> <code>inReadingOrder</code>. Getting it backwards is silent.</div>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 05 ANALYSIS ═════════════════════════════════════════════ -->
+<section id="analysis" role="tabpanel">
+<div class="part" id="pipeline">
+  <p class="tabhead">05 · Analysis</p>
+  <h2>The pass, in the order <code>Analysis.run</code> runs it</h2>
+  <p class="lead">Run by both importers right after import. A container read back keeps its structure; only
+    <code>restructureText</code> and <code>restructureHierarchy</code> redo a part of the pass on it. The pass starts by
+    cleaning to one base, so a second run changes nothing (gate AGAIN). An option in brackets turns a stage off.</p>
+  <figure>
+    <svg viewBox="0 0 1000 300" role="img" aria-label="The analysis stages in order, two rows">
+      <rect class="box" x="10" y="30" width="140" height="74" rx="9"/><text class="h c" x="80" y="58">Cleaner</text><text class="s c" x="80" y="76">shared base,</text><text class="s c" x="80" y="90">blanks stripped</text>
+      <path class="arrow" d="M152 67 H176"/>
+      <rect class="orange" x="180" y="22" width="230" height="90" rx="9"/><text class="h c" x="295" y="46">Paragrapher</text><text class="m c" x="295" y="66">Segmenter · Liner · Spacer</text><text class="s c" x="295" y="84">lines frozen, spaced, ordered (XYCut)</text><text class="s c" x="295" y="100">[structure]</text>
+      <path class="arrow" d="M412 67 H436"/>
+      <rect class="box" x="440" y="30" width="150" height="74" rx="9"/><text class="h c" x="515" y="58">Furniture</text><text class="s c" x="515" y="76">running heads, folios</text><text class="s c" x="515" y="92">[detectHeaders]</text>
+      <path class="arrow" d="M592 67 H616"/>
+      <rect class="box" x="620" y="30" width="170" height="74" rx="9"/><text class="h c" x="705" y="58">GraphicClusterer</text><text class="s c" x="705" y="76">paths → graphics</text><text class="s c" x="705" y="92">[graphics]</text>
+      <path class="arrow" d="M792 67 H816"/>
+      <rect class="box" x="820" y="30" width="170" height="74" rx="9"/><text class="h c" x="905" y="58">OutlineAligner</text><text class="s c" x="905" y="76">title blocks on the nav</text><text class="s c" x="905" y="92">[structure]</text>
+      <path class="arrow" d="M905 106 C905 150 90 130 90 168"/>
+      <rect class="box" x="10" y="172" width="150" height="74" rx="9"/><text class="h c" x="85" y="200">IdStamper</text><text class="s c" x="85" y="218">new wrapper ids,</text><text class="s c" x="85" y="232">referenced ids kept</text>
+      <path class="arrow" d="M162 209 H186"/>
+      <rect class="purple" x="190" y="164" width="300" height="90" rx="9"/><text class="h c" x="340" y="188">build the structure [structure]</text><text class="s c" x="340" y="208">tagged → the pdf tree stands</text><text class="s c" x="340" y="224">bookmarks in the text → BookmarkStructureBuilder</text><text class="s c" x="340" y="240">else (or generateOutline) → StructureBuilder</text>
+      <path class="arrow" d="M492 209 H516"/>
+      <rect class="box" x="520" y="172" width="140" height="74" rx="9"/><text class="h c" x="590" y="200">Figures</text><text class="s c" x="590" y="218">pictures → FIGURE</text><text class="s c" x="590" y="232">[structure]</text>
+      <path class="arrow" d="M662 209 H686"/>
+      <rect class="box" x="690" y="172" width="140" height="74" rx="9"/><text class="h c" x="760" y="200">HeadingRoles</text><text class="s c" x="760" y="218">best structure →</text><text class="s c" x="760" y="232">page roles</text>
+      <path class="arrow" d="M832 209 H856"/>
+      <rect class="box" x="860" y="172" width="130" height="74" rx="9"/><text class="h c" x="925" y="200">Language</text><text class="m c" x="925" y="218">Detector</text><text class="s c" x="925" y="232">when undeclared</text>
+      <text class="s" x="10" y="284">Liner, XYCut and Spacer live inside Paragrapher; BlockSignals and AnalysisStages are read-only projections (the stages target), not stages.</text>
+    </svg>
+    <figcaption>Every stage sets roles, reorders the content array into reading order or adds wrappers and references. None repaints: gate PIXELS holds the model's render to PDFBox's after the whole pass.</figcaption>
+  </figure>
+</div>
+
+<div class="part" id="detected">
+  <h2>Detected here, deferred elsewhere</h2>
+  <div class="grid2">
+    <div class="card green"><h3>The engine detects</h3><p>Lines, word spaces, paragraphs (rejoined across page and column breaks), reading order, running furniture, headings (elevated and recurring, or named by the bookmarks), figures by geometry, the language.</p></div>
+    <div class="card orange"><h3>Deferred</h3><p>Tables, captions, lists, code, alt text: read from a tagged PDF when it has them, otherwise left to a host's model pass (<code>doc/ANALYSIS.md</code> § 8). No language model is bound in the engine; a model's structure is written back as a structure like any other.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 06 INTERFACES ═════════════════════════════════════════════ -->
+<section id="api" role="tabpanel">
+<div class="part" id="java">
+  <p class="tabhead">06 · Interfaces</p>
+  <h2>The library</h2>
+  <p class="lead">jexter is a library before it is an application: these signatures are a contract with the code that holds them. Moving a public class between packages is a breaking change.</p>
+<pre><code>// the one entry point — bytes in (sniffed), bytes out
+Conversion.Output convert(byte[] data, String target, ConvertOptions o)
+Conversion.Output convert(byte[] data, String target, Map&lt;String,String&gt; request)   // read as a request's
+Conversion.Output convert(OCDDocument doc, String target, ConvertOptions o)
+Set&lt;String&gt;       Conversion.targets()
+
+// the stages, when a caller wants the model itself
+OCDDocument PdfImporter.convert(byte[] | File, ConvertOptions)      // import + analysis
+OCDDocument ImageImporter.convert(byte[], ConvertOptions[, OcrClient])
+OCDDocument OCDReader.read | readMembers | readPage | readPages (File …)
+void        Analysis.run(OCDDocument, ConvertOptions)
+BufferedImage OCDRenderer.render(OCDPage, OCDDocument, double dpi)
+void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every writer</code></pre>
+</div>
+
+<div class="part" id="targets">
+  <h2>The targets</h2>
+  <p class="lead"><code>Conversion.Target</code> is the only list; <code>/api/targets</code> serves it.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Id</th><th>Writer</th><th>Media type</th><th>What it is</th></tr></thead>
+    <tbody>
+      <tr><td><code>ocd</code></td><td><code>OcdEpubWriter</code></td><td>application/epub+zip</td><td>the container: the whole model</td></tr>
+      <tr><td><code>pdf</code></td><td><code>PdfWriter</code></td><td>application/pdf</td><td>outlines or selectable text, forms, annotations, outline</td></tr>
+      <tr><td><code>epub</code></td><td><code>EpubWriter</code></td><td>application/epub+zip</td><td>a fixed-layout replica</td></tr>
+      <tr><td><code>epub-reflow</code></td><td><code>ReflowEpubWriter</code></td><td>application/epub+zip</td><td>a reflowable book, cut in chapters</td></tr>
+      <tr><td><code>html</code></td><td><code>HtmlWriter</code></td><td>text/html</td><td>the logical document as one page</td></tr>
+      <tr><td><code>md</code></td><td><code>MarkdownWriter</code></td><td>text/markdown</td><td>the logical document as Markdown</td></tr>
+      <tr><td><code>svg</code></td><td><code>SvgWriter</code></td><td>image/svg+xml</td><td>one page, fonts and images embedded</td></tr>
+      <tr><td><code>stages</code></td><td><code>AnalysisStages</code></td><td>application/json</td><td>what each analysis stage saw</td></tr>
+      <tr><td><code>audit</code></td><td><code>RedactionAudit</code></td><td>application/json</td><td>what is still readable under redaction boxes</td></tr>
+      <tr><td><code>zones</code></td><td><code>Conversion::zones</code></td><td>application/json</td><td>the matches of <code>match=</code>, as zones to redact</td></tr>
+      <tr><td><code>patch</code></td><td><code>OcdEpubWriter::patch</code></td><td>application/zip</td><td>only the container members a redaction changed</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="part" id="options">
+  <h2>The options</h2>
+  <p class="lead"><code>ConvertOptions</code>: 26 typed options, self-describing (key, label, help, type, default, group) and served as
+    one registry, so no client hardcodes an option. Two may name a file of the engine's machine (<code>LOCAL</code>):
+    a request can never set them.</p>
+  <div class="tablewrap" data-filter="Find an option…"><table>
+    <thead><tr><th>Group</th><th>Key</th><th>Default</th></tr></thead>
+    <tbody>
+      <tr><td>conversion</td><td><code>mergeGlyphClips</code> · <code>rasterizeGroups</code> · <code>renderAnnotations</code></td><td>true</td></tr>
+      <tr><td>conversion</td><td><code>groupRasterDpi</code> · <code>imageDpi</code></td><td>300</td></tr>
+      <tr><td>conversion</td><td><code>ocrPrep</code> (<code>zigzag-gray</code>, <code>zigzag-gray-despeckle</code>) · <code>ocrLang</code></td><td>—</td></tr>
+      <tr><td>conversion</td><td><code>ocrText</code> (<code>invisible</code> · <code>redrawn</code>)</td><td>invisible</td></tr>
+      <tr><td>structure</td><td><code>structure</code> · <code>detectHeaders</code> · <code>graphics</code></td><td>true</td></tr>
+      <tr><td>structure</td><td><code>ignoreTags</code> · <code>restructureText</code> · <code>restructureHierarchy</code> · <code>generateOutline</code></td><td>false</td></tr>
+      <tr><td>export</td><td><code>page</code> (svg, 0-based) · <code>pages</code> (order / keep / insert, 1-based) · <code>defaultStructure</code></td><td>0 · —</td></tr>
+      <tr><td>export</td><td><code>navPerPage</code> · <code>selectable</code> · <code>redactMeta</code></td><td>false</td></tr>
+      <tr><td>export</td><td><code>redact</code> · <code>redactFill</code> · <code>match</code></td><td>—</td></tr>
+      <tr><td>export · LOCAL</td><td><code>addFont</code> · <code>addFontChars</code></td><td>—</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="part" id="commands">
+  <h2>Command lines</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Main class</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>sugarcube.jexter.Conversion</code></td><td><code>in out</code>: any source to any target (from the extension or <code>--to=</code>), any option as <code>--key=value</code>; <code>--version</code></td></tr>
+      <tr><td><code>sugarcube.jexter.cli.Redact</code></td><td><code>audit in [--json]</code> (exit 1 when anything is recoverable) · <code>apply in out.pdf</code> (written only when its own audit is clean)</td></tr>
+      <tr><td><code>sugarcube.jexter.ui.jx.Jexter</code></td><td>the normalizer window, or headless with arguments: <code>in.pdf out.pdf</code>, <code>--hotfolder</code> (three lanes), <code>--done</code>, <code>--suffix=</code></td></tr>
+      <tr><td><code>sugarcube.jexter.ui.prism.Prism</code></td><td>the workbench; <code>--serve --port --web</code> to serve it alone</td></tr>
+      <tr><td><code>sugarcube.jexter.ui.pdf.PDFInspector</code></td><td>the raw PDF viewer</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="part" id="http">
+  <h2>HTTP routes</h2>
+  <p class="lead">Every app is a <code>WebApp</code> on 127.0.0.1, every route registered through its one guard (the Security tab). The
+    convert contract (<code>doc/FRONTEND.md</code>) is stateless: the body is the document, <code>to</code> the target, every other query key an option.</p>
+  <div class="tablewrap" data-filter="Find a route…"><table>
+    <thead><tr><th>App</th><th>Route</th><th></th><th>Answers</th></tr></thead>
+    <tbody>
+      <tr><td>every app</td><td><code>/api/app</code></td><td><span class="pill get">GET</span></td><td>its title — the single-instance probe</td></tr>
+      <tr><td>every app</td><td><code>/api/health</code></td><td><span class="pill get">GET</span></td><td>liveness</td></tr>
+      <tr><td>every app</td><td><code>/api/alive</code></td><td><span class="pill sse">SSE</span></td><td>the window's heartbeat: no client, the process exits</td></tr>
+      <tr><td>Prism · Jexter</td><td><code>/api/convert?to=…</code></td><td><span class="pill post">POST</span></td><td>the artifact bytes (the one engine route)</td></tr>
+      <tr><td>Prism · Jexter</td><td><code>/api/options</code></td><td><span class="pill get">GET</span></td><td>the option registry</td></tr>
+      <tr><td>Prism</td><td><code>/api/targets</code></td><td><span class="pill get">GET</span></td><td>the target ids</td></tr>
+      <tr><td>Prism</td><td><code>/api/font?chars=…</code></td><td><span class="pill post">POST</span></td><td>a TTF/OTF → the container's own font block</td></tr>
+      <tr><td>Prism</td><td><code>/api/log</code> · <code>/api/progress</code></td><td><span class="pill sse">SSE</span></td><td>the F2 console's log · a conversion's progress</td></tr>
+      <tr><td>PDF Inspector</td><td><code>/api/open</code> · <code>/api/page</code> · <code>/api/ocd</code> · <code>/api/text</code></td><td><span class="pill">any</span></td><td>the document, a page, its OCD model, its text</td></tr>
+      <tr><td>PDF Inspector</td><td><code>/api/tree</code> · <code>/api/content</code> · <code>/api/stream</code></td><td><span class="pill">any</span></td><td>the COS tree, the decoded operators, one stream's bytes</td></tr>
+      <tr><td>PDF Inspector</td><td><code>/api/images</code> · <code>/api/render</code></td><td><span class="pill">any</span></td><td>the image XObjects, one rendered as PNG</td></tr>
+    </tbody>
+  </table></div>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 07 CLIENT ═════════════════════════════════════════════ -->
+<section id="client" role="tabpanel">
+<div class="part" id="prism">
+  <p class="tabhead">07 · The client</p>
+  <h2>Prism — three layers, one authority</h2>
+  <p class="lead">The client is half the product. The displayed DOM is the source of truth and the container is its
+    transport; the tools never touch a member except through <code>book.js</code>, and never name a route except through <code>backend.js</code>.</p>
+  <figure>
+    <svg viewBox="0 0 1000 380" role="img" aria-label="Tools over the chassis, the document authority and the grammar; two seams to the engine">
+      <text class="s" x="10" y="18">TOOLS — one module each, registered with the chassis</text>
+      <rect class="blue" x="10" y="26" width="980" height="64" rx="10"/>
+      <text class="m" x="26" y="52">augment.js · editor.js · redact.js · pages.js · forms.js · compare.js · analysis.js · trace.js</text>
+      <text class="m" x="26" y="74">tts.js · ocr.js (dev) · gizmo.js (transform handles, shared by the tools)</text>
+      <path class="arrow" d="M300 92 V118"/><path class="arrow" d="M700 92 V118"/>
+      <rect class="box" x="10" y="122" width="480" height="62" rx="10"/><text class="h" x="26" y="146">Chassis — prism.js</text><text class="m" x="26" y="168">tools.js (registry, ribbon, keys) · events.js (bus) · search.js</text>
+      <rect class="green" x="510" y="122" width="480" height="62" rx="10"/><text class="h" x="526" y="146">book.js — the document authority</text><text class="m" x="526" y="168">open · get · put · declare · persist · frameCss</text>
+      <path class="arrow" d="M750 186 V212"/>
+      <rect class="green" x="510" y="216" width="480" height="62" rx="10"/><text class="h" x="526" y="240">ocd.js — the client grammar</text><text class="m" x="526" y="262">loadOcd · OcdPage.adopt · pageShell · inReadingOrder</text>
+      <path class="arrow" d="M150 186 V212"/><path class="arrow" d="M370 186 V212"/>
+      <rect class="orange" x="10" y="216" width="230" height="62" rx="10"/><text class="h" x="26" y="240">engine.js</text><text class="s" x="26" y="262">the engine seam: what it allows</text>
+      <rect class="orange" x="260" y="216" width="230" height="62" rx="10"/><text class="h" x="276" y="240">backend.js</text><text class="s" x="276" y="262">the transport seam: the only routes</text>
+      <path class="arrow bl flow" d="M375 280 V318"/>
+      <rect class="soft" x="10" y="322" width="480" height="48" rx="10"/><text class="h" x="26" y="344">/api/* → Prism.java → Conversion</text><text class="s" x="26" y="360">guarded, 127.0.0.1 only</text>
+      <path class="arrow dash" d="M750 280 V318"/>
+      <rect class="purple" x="510" y="322" width="480" height="48" rx="10"/><text class="h" x="526" y="344">prism-sw.js — the book's members</text><text class="s" x="526" y="360">served from memory with script-src 'none'</text>
+    </svg>
+    <figcaption>A book's pages are served by the service worker into frames the tools drive from outside; a script inside a book never runs as Prism.</figcaption>
+  </figure>
+</div>
+
+<div class="part" id="shared">
+  <h2>Shared by the three apps</h2>
+  <div class="grid2">
+    <div class="card"><h3>One look</h3><p><code>ui/shared/web/sugarcube.css</code> over qry 3.8.1's UI sheet; the Sugarcube mark; Lucide's icons through qry's one icon workflow (<code>js/icons.js</code>).</p></div>
+    <div class="card green"><h3>Nothing fetched</h3><p>qry, fflate and Poppins are vendored under <code>ui/shared/web/vendor/</code>: the apps work offline, with no outside request.</p></div>
+    <div class="card orange"><h3>Two authors, one grammar</h3><p><code>ocd.js</code> and the Java writers both write the format; after a grammar change, the <code>data-*</code> names of both are diffed (the skill gives the command).</p></div>
+    <div class="card purple"><h3>Checked in a real browser</h3><p>The Chromium bench (<code>.claude/skills/sugarcube-jexter/scripts/bench/</code>) drives the real Prism against the real engine; every client defect so far was invisible to the Java gates.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 08 FLOWS ═════════════════════════════════════════════ -->
+<section id="flows" role="tabpanel">
+<div class="part" id="flow-convert">
+  <p class="tabhead">08 · Flows</p>
+  <h2>A PDF to any target</h2>
+  <p class="lead">The progress stages a host sees are <code>JxProgress.Stage</code>: OPEN, FONTS, IMPORT, ANALYSIS, WRITE.</p>
+  <figure>
+    <svg viewBox="0 0 1000 170" role="img" aria-label="Bytes are sniffed, imported, analysed and projected">
+      <rect class="box" x="10" y="40" width="160" height="80" rx="10"/><text class="h c" x="90" y="68">Bytes</text><text class="s c" x="90" y="88">%PDF · PK · image</text><text class="s c" x="90" y="104">sniffed, never named</text>
+      <path class="arrow g flow" d="M172 80 H200"/>
+      <rect class="green" x="204" y="40" width="190" height="80" rx="10"/><text class="h c" x="299" y="68">PdfImporter</text><text class="s c" x="299" y="88">content streams → nodes</text><text class="s c" x="299" y="104">catalog · fonts · tags</text>
+      <path class="arrow g flow" d="M396 80 H424"/>
+      <rect class="orange" x="428" y="40" width="160" height="80" rx="10"/><text class="h c" x="508" y="68">Analysis.run</text><text class="s c" x="508" y="88">structure, by reference</text><text class="s c" x="508" y="104">order · roles · figures</text>
+      <path class="arrow g flow" d="M590 80 H618"/>
+      <rect class="blue" x="622" y="40" width="170" height="80" rx="10"/><text class="h c" x="707" y="68">Target.writer</text><text class="s c" x="707" y="88">one Projection</text><text class="s c" x="707" y="104">deterministic bytes</text>
+      <path class="arrow bl flow" d="M794 80 H822"/>
+      <rect class="box" x="826" y="40" width="164" height="80" rx="10"/><text class="h c" x="908" y="68">Output</text><text class="s c" x="908" y="88">bytes · media type</text><text class="s c" x="908" y="104">· file name</text>
+      <text class="s" x="10" y="150">Reproducible: one clock (JxClock, SOURCE_DATE_EPOCH) and a content-addressed document id — the same input gives the same bytes (gate REPRO).</text>
+    </svg>
+  </figure>
+</div>
+
+<div class="part" id="flow-scan">
+  <h2>A scan or a photo</h2>
+  <ol class="rules">
+    <li><code>ImageImporter</code> takes a PNG, a JPEG, a multi-page TIFF or a page set (a ZIP of pictures, <code>pages.json</code> their order): one page a frame, the frame stored byte for byte and painted full-page.</li>
+    <li>The OCR engine the host bound (<code>OcrEngines.bindFromEnv()</code>: Azure or Tesseract, never named by a request) reads the picture — prepared by ZigZag when <code>ocrPrep</code> asks.</li>
+    <li>Its words land in a <b>recognition layer</b> as invisible runs filling their boxes, each with its confidence; the layer names the engine and the preparation.</li>
+    <li><code>ocrText=redrawn</code>: each word read with confidence ≥ 0.8 is erased from the picture and set as real text (<code>Redraw</code>); a doubtful word keeps its pixels.</li>
+    <li>Then the same <code>Analysis.run</code> as any document, which builds the layer's paragraphs inside it.</li>
+  </ol>
+</div>
+
+<div class="part" id="flow-redact">
+  <h2>Redaction, proved</h2>
+  <ol class="rules">
+    <li><b>Audit</b> (<code>to=audit</code>): every opaque box over text is a finding, with the text it still covers as proof; redaction annotations never applied are flagged too.</li>
+    <li><b>Zones</b> (<code>to=zones&amp;match=…</code>): a pattern becomes the zones to remove.</li>
+    <li><b>Apply</b> (<code>redact=…</code>): <code>Redactor</code> removes what lies under each zone from the model — text, paths, image pixels — and fills the box (<code>redactFill</code>); <code>redactMeta</code> purges the metadata.</li>
+    <li>The result is written only when the redactor's own audit of it is clean; on a container, <code>to=patch</code> returns only the members that changed.</li>
+  </ol>
+</div>
+
+<div class="part" id="flow-edit">
+  <h2>An edit in Prism</h2>
+  <ol class="rules">
+    <li>Prism opens a document with <code>convert(src, 'ocd')</code> and holds the container; the engine keeps nothing.</li>
+    <li>A tool changes the live page through <code>book.js</code>; chrome it adds carries <code>data-ui</code> and is stripped when the page is persisted.</li>
+    <li>An export posts the container back (<code>PK…</code> is sniffed as OCD-EPUB): <code>OCDReader</code> reads it, the chosen structure is kept, and the target is written — no re-analysis of the PDF.</li>
+  </ol>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 09 SECURITY ═════════════════════════════════════════════ -->
+<section id="security" role="tabpanel">
+<div class="part" id="bounds">
+  <p class="tabhead">09 · Security</p>
+  <h2>Hostile input costs bounded memory</h2>
+  <p class="lead">The engine may run behind a public service, and each bound below was once a small file that took the
+    heap or the stack. A size a file states is never an allocation. Every bound has its check in BOUNDS or HOSTILE, proved red on the code before it.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Where</th><th>Bound</th><th>Against</th></tr></thead>
+    <tbody>
+      <tr><td><code>ocd.io.OcdZip</code></td><td>256 MB a member, 1 GB a container, counted as they inflate</td><td>zip bombs</td></tr>
+      <tr><td><code>core.JxRaster</code></td><td>100 million pixels, from the header, before decoding</td><td>a picture declaring 40000²</td></tr>
+      <tr><td><code>OCDRenderer.MAX_CANVAS</code></td><td>32 million pixels: past it, the resolution comes down</td><td>a group on a huge page</td></tr>
+      <tr><td>tag tree · outline · page elements · JSON</td><td>256 deep; a node met twice ends the walk</td><td>cycles, stack overflow</td></tr>
+      <tr><td>page selection · page set</td><td>twice the document (1000 for a short one) · 1000 pictures</td><td>a page repeated 3000 times</td></tr>
+      <tr><td>redaction search</td><td>10 s</td><td>a pathological pattern</td></tr>
+      <tr><td><code>WebApp</code> body</td><td>512 MB → 413</td><td>an endless upload</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="part" id="doors">
+  <h2>The doors</h2>
+  <div class="grid2">
+    <div class="card red"><h3>The local apps serve only themselves</h3><p>One guard for every route: a foreign <code>Host</code> or <code>Origin</code>, or a cross-site fetch → 403; a method other than GET, HEAD, POST → 405. Binding 127.0.0.1 keeps other machines out, not other web pages.</p></div>
+    <div class="card red"><h3>A request never names a file</h3><p>A query becomes options through <code>ConvertOptions.fromRequest</code>, which refuses the <code>LOCAL</code> options; the <code>Map</code> forms of <code>Conversion.convert</code> read options that way. Only a command line may name a file.</p></div>
+    <div class="card"><h3>XML and text are clean</h3><p>Every parse goes through <code>JxXml.secureBuilder()</code> (no DOCTYPE); text entering the model is sanitized (<code>JxText.sanitize</code>); the input kind is sniffed from its bytes.</p></div>
+    <div class="card"><h3>Links and passengers</h3><p>A link keeps only <code>http</code>, <code>https</code> or <code>mailto</code> (<code>OCDLink.uri</code>); a file riding in a container is data under a clean path (<code>OCDVocab.isPassenger</code>).</p></div>
+    <div class="card"><h3>Static files stay in the web root</h3><p>Served only when their real path lies inside it; a download is named by <code>WebApp.disposition</code> (RFC 5987).</p></div>
+    <div class="card"><h3>Secrets stay outside</h3><p>The OCR engine's endpoint and key come from the host's environment (<code>JEXTER_AZURE_OCR_*</code>), never from the repository or a request.</p></div>
+  </div>
+</div>
+</section>
+
+<!-- ═════════════════════════════════════════════ 10 BUILD ═════════════════════════════════════════════ -->
+<section id="build" role="tabpanel">
+<div class="part" id="ci">
+  <p class="tabhead">10 · Build &amp; gates</p>
+  <h2>The delivery gate, on every push</h2>
+  <p class="lead"><code>.github/workflows/build.yml</code> is the authority; no Maven, no network — the two jars are in <code>lib/</code>.</p>
+  <ol class="rules">
+    <li><code>javac --release 21 -Xlint:all -Werror</code> over the whole tree, <code>jj2000</code> included: 0 errors, 0 warnings.</li>
+    <li>Doclint over our own files: every <code>{@link}</code> resolves.</li>
+    <li>Every client file parses as an ES module; no temporal dead zone at module load; every <code>data-tab</code> resolves; every local link resolves.</li>
+    <li>The functional gates: <code>node nimbus-jexter.cjs --run=test</code>.</li>
+    <li>The skill's scripts compile against the classes just built.</li>
+    <li>The tree compiles again under JDK 25, whose lints are stricter.</li>
+  </ol>
+</div>
+
+<div class="part" id="gates">
+  <h2>The functional gates</h2>
+  <p class="lead"><code>test/Fixtures.java</code> writes the corpus with PDFBox alone — one PDF per trait, plus <code>rich</code> and <code>tagged</code> — into
+    <code>target/corpus</code>; <code>test/Gates.java</code> runs every check on every PDF in one JVM, with <code>SOURCE_DATE_EPOCH</code> pinned. Its header is the full description.</p>
+  <div class="tablewrap" data-filter="Find a gate…"><table>
+    <thead><tr><th>Gate</th><th>Holds</th></tr></thead>
+    <tbody>
+      <tr><td><code>REPRO</code></td><td>the same input converted twice is byte-identical, for every target</td></tr>
+      <tr><td><code>ROUTE</code></td><td>pdf → md equals pdf → ocd → md</td></tr>
+      <tr><td><code>STABLE</code></td><td><code>write(read(x)) == x</code>, byte for byte (<code>test/ContainerDiff.java</code> names the member that moved)</td></tr>
+      <tr><td><code>MODEL</code></td><td><code>read(write(m)) == m</code>, field by field, paint order kept</td></tr>
+      <tr><td><code>TIERS</code></td><td>the partial reads give what the full read gives</td></tr>
+      <tr><td><code>NAV</code></td><td>every bookmark and internal link lands where PDFBox resolves it</td></tr>
+      <tr><td><code>TAGS</code></td><td>a tagged tree lands as written; a tree that marks little is no structure</td></tr>
+      <tr><td><code>PIXELS</code></td><td>the model paints what PDFBox paints, and the direct renderer agrees</td></tr>
+      <tr><td><code>FURNITURE</code></td><td>running heads stay out of the structures; cut paragraphs read as one</td></tr>
+      <tr><td><code>AGAIN</code></td><td>a second analysis changes nothing</td></tr>
+      <tr><td><code>WORDS</code></td><td>declared text read word for word, in order, nothing invented</td></tr>
+      <tr><td><code>STRADDLE</code></td><td>no paragraph wraps a paint span another node sits inside</td></tr>
+      <tr><td><code>CLIPS</code></td><td>every clip reference resolves, imported and read back</td></tr>
+      <tr><td><code>COPY</code></td><td>a page and its copy project alike; editing the copy leaves the page</td></tr>
+      <tr><td><code>DRAWN</code></td><td>every painted glyph is reached through its compiled font</td></tr>
+      <tr><td><code>EDITED</code></td><td>a path a viewer moved reads back moved</td></tr>
+      <tr><td><code>LAYERS</code></td><td>a layer switched off is painted and read by no projection</td></tr>
+      <tr><td><code>FIGURES</code></td><td>every picture is a FIGURE, and the reflow book draws each one</td></tr>
+      <tr><td><code>BOOK</code></td><td>the reflow book's chapters stand, its contents reach every heading</td></tr>
+      <tr><td><code>HOSTILE</code></td><td>broken and malicious containers refused or warned, never read in silence</td></tr>
+      <tr><td><code>BOUNDS</code></td><td>once: small hostile inputs cost bounded memory; a foreign locale writes the same bytes</td></tr>
+      <tr><td><code>READ</code></td><td>once: a picture's words, both readings (invisible, redrawn)</td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="part" id="release">
+  <h2>The deck and the release</h2>
+  <div class="grid2">
+    <div class="card"><h3><code>nimbus-jexter.cjs</code></h3><p>The build orchestrator, configured by <code>.env</code>: <code>test</code> (compile + corpus + gates), <code>jar</code>, <code>build</code> (through jpackage), <code>tools</code>. Its products go to <code>_artifacts/</code>, its scratch to <code>target/</code>; neither is ever committed.</p></div>
+    <div class="card green"><h3>The jar knows itself</h3><p>Version, commit (<code>-dirty</code> when the tree had changes) and build time are written at <code>BUILD_INFO</code> and read by <code>core.JxBuild</code> (<code>Conversion --version</code>), so a service can say which build it runs.</p></div>
+    <div class="card orange"><h3>One app-image, three launchers</h3><p>jpackage builds <code>SugarcubeJexter</code> with launchers for Prism, Jexter and PDF Inspector; a release is a commit on <code>main</code>, a tag and its assets.</p></div>
+    <div class="card purple"><h3>JDK 21 is the floor</h3><p>Stated in five places at once: <code>.env</code>, <code>build.yml</code>, <code>pom.xml</code>, the README, the card. <code>pom.xml</code> is an IDE convenience, not the build.</p></div>
+  </div>
+</div>
+</section>
+
+</main>
+<footer>sugarcube-jexter · drawn on 2026-12-11 · it describes, the source decides: update this page in the commit that changes what a tab shows.</footer>
+</div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const tabs = [...document.querySelectorAll('.tabs [role=tab]')];
+  const panels = [...document.querySelectorAll('main > section')];
+  const show = () => {
+    const target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+    const panel = panels.find((p) => p.contains(target)) ?? panels[0];
+    panels.forEach((p) => p.classList.toggle('on', p === panel));
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.getAttribute('href') === '#' + panel.id)));
+    if (target && target !== panel) target.scrollIntoView(); else scrollTo(0, 0);
+  };
+  addEventListener('hashchange', show);
+  addEventListener('keydown', (e) => {
+    if (e.target.closest('input') || e.altKey || e.ctrlKey || e.metaKey) return;
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const i = panels.findIndex((p) => p.classList.contains('on')), to = panels[i + step];
+    if (to) location.hash = to.id;
+  });
+  document.querySelectorAll('.tablewrap[data-filter]').forEach((wrap) => {
+    const rows = [...wrap.querySelectorAll('tbody tr')];
+    const box = document.createElement('label');
+    box.className = 'find';
+    box.innerHTML = '<input type="search"><small></small>';
+    const input = box.firstChild, said = box.lastChild;
+    input.placeholder = wrap.dataset.filter;
+    input.setAttribute('aria-label', wrap.dataset.filter);
+    const tally = () => { said.textContent = rows.filter((r) => !r.classList.contains('is-hidden')).length + ' of ' + rows.length; };
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLowerCase();
+      rows.forEach((r) => r.classList.toggle('is-hidden', q !== '' && !r.textContent.toLowerCase().includes(q)));
+      tally();
+    });
+    wrap.prepend(box);
+    tally();
+  });
+  show();
+})();
+</script>
+</body>
+</html>
