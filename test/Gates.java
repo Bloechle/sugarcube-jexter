@@ -1092,10 +1092,6 @@ public final class Gates {
         return bad;
     }
 
-    // ── BOUNDS ───────────────────────────────────────────────────────────────────
-
-    /** Small hostile inputs, built here (they are not corpus documents: every other gate would trip on them). Each
-     *  once cost the heap or the stack; now each is refused with a reason, or read with what it can bear. */
     // ── READ ─────────────────────────────────────────────────────────────────────
 
     /** A page of ink blocks standing for words, read by an engine that answers their boxes: both readings. */
@@ -1261,6 +1257,10 @@ public final class Gates {
         try (PDDocument d = Loader.loadPDF(pdf)) { return new org.apache.pdfbox.text.PDFTextStripper().getText(d); }
     }
 
+    // ── BOUNDS ───────────────────────────────────────────────────────────────────
+
+    /** Small hostile inputs, built here (they are not corpus documents: every other gate would trip on them). Each
+     *  once cost the heap or the stack; now each is refused with a reason, or read with what it can bear. */
     private static List<String> bounds(Path tmp) throws Exception {
         List<String> bad = new ArrayList<>();
         byte[] picture = pdf(new org.apache.pdfbox.pdmodel.common.PDRectangle(200, 200), (d, p) -> {

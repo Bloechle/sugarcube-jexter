@@ -890,7 +890,6 @@ final class Fixtures {
         text(cs, d.sans(), 10, 20 * MM, H - 80 * MM, "CMYK 0,1,1,0 / 1,0,1,0 / 1,1,0,0 / K");
     }
 
-    /** A genuine Separation colour space with a Type 2 tint transform to DeviceCMYK. */
     /** A hatched bar, as a chart draws one: a coloured tiling pattern (blue cell, white diagonal) fills a
      *  rectangle. The model cannot vectorise it and crops it from the reference raster — which must draw the
      *  cell's plain fills, or the bar tiles nothing. */
@@ -913,6 +912,7 @@ final class Fixtures {
         text(cs, d.sans(), 10, 70 * MM, H - 60 * MM, "A bar filled with a hatched tiling pattern");
     }
 
+    /** A genuine Separation colour space with a Type 2 tint transform to DeviceCMYK. */
     private static void spot(Doc d, PDPageContentStream cs) throws IOException {
         PDSeparation sep = new PDSeparation();
         sep.setColorantName("PANTONE-1655-C");
@@ -1668,11 +1668,6 @@ final class Fixtures {
     }
 
     /**
-     * A genuinely TAGGED page: marked content with MCIDs, a StructTreeRoot, a ParentTree, MarkInfo.
-     * The case that matters is the last element: ONE P holding TWO MCIDs, a paragraph split over two
-     * lines. A builder mapping one element per block passes every easy tag and still splits it.
-     */
-    /**
      * A tag tree that tags nothing: a Document holding one empty Sect and no marked content, as a layout
      * program writes it with tagging switched off (the catalog's /MarkInfo does not say /Marked). The
      * text is the document's, untagged — read by the heuristic like any untagged PDF.
@@ -1809,6 +1804,11 @@ final class Fixtures {
         d.pdf.getDocumentCatalog().setStructureTreeRoot(root);
     }
 
+    /**
+     * A genuinely TAGGED page: marked content with MCIDs, a StructTreeRoot, a ParentTree, MarkInfo.
+     * The case that matters is the last element: ONE P holding TWO MCIDs, a paragraph split over two
+     * lines. A builder mapping one element per block passes every easy tag and still splits it.
+     */
     private static void tagged(Doc d) throws IOException {
         PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA), bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
         Object[][] blocks = { { "H1", bold, 16f, 340f, "Titre principal du document" },

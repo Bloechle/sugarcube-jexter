@@ -172,5 +172,9 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      # The gates' own sources too: the deck compiles test/ with -Werror, and on a JDK 25 desktop a dangling
+      # doc comment there stopped `--run=test` before a single gate ran.
       - name: javac on JDK 25 — 0 errors, 0 warnings
-        run: javac --release 21 -encoding UTF-8 -Xlint:all -Werror -cp "lib/*" -d target/ci-classes-25 @sources.txt
+        run: |
+          javac --release 21 -encoding UTF-8 -Xlint:all -Werror -cp "lib/*" -d target/ci-classes-25 @sources.txt
+          javac --release 21 -encoding UTF-8 -Xlint:all -Werror -cp "target/ci-classes-25:lib/*" -d target/ci-test-25 test/*.java
