@@ -71,7 +71,8 @@
 //   ALIGN     once: the reflow bench's alignment (the skill's ReflowBench, compiled here) shares a block's words
 //             out among every element a model made of it — three cells set on one line of the page, two
 //             paragraphs the engine kept in one block — never all to the first and nothing to the others; and a
-//             tree over ids (the aiview arms) reads back with the page's own words, an unknown id refused.
+//             tree over ids (the aiview arms) reads back with the page's own words, an unknown id refused, and
+//             the engine's given decisions (a bookmarked book's headings) hold over the model's.
 //
 //   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
@@ -1031,7 +1032,7 @@ public final class Gates {
             Map<String, Object> lines = new LinkedHashMap<>();
             lines.put("b1.1", vl.newInstance("b1.1", List.of("Keeper", "From", "Years")));
             lines.put("b2.1", vl.newInstance("b2.1", List.of("The", "jetty", "is", "long.", "Left", "out.")));
-            Object page = vv.newInstance("", lines, Map.of());
+            Object page = vv.newInstance("", lines, Map.of(), Map.of(), true);
             var tree = bench.getDeclaredMethod("tree", String.class, view, String.class);
             tree.setAccessible(true);
             Object read = tree.invoke(null, "tbl cols=3 head=1\n  b1.1 1|2|3\np b2.1:1-4\nh1 b9.4\n", page, "");
@@ -1041,6 +1042,10 @@ public final class Gates {
             var refused = aligned.getClass().getDeclaredMethod("mathRefused");
             refused.setAccessible(true);
             if ((int) refused.invoke(read) != 1) bad.add("a tree line naming an unknown id is not refused");
+            // the givens hold: where the bookmarks give the headings, a heading the model makes elsewhere is a paragraph
+            Object given = vv.newInstance("", lines, Map.of(), Map.of("*", "headings"), true);
+            String g = ((String) html.invoke(tree.invoke(null, "p b1.1\nh3 b2.1\n", given, ""))).replaceAll("\\s+", " ");
+            if (!g.contains("<p>The jetty is long. Left out.</p>")) bad.add("a heading the model made where the bookmarks give them all is kept: " + g);
             return bad;
         }
     }

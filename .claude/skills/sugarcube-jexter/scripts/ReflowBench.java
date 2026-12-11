@@ -19,6 +19,11 @@
  *            refs b7, b7.2, b7.2:3-9). It never writes the page's words: the bench writes them from the ids,
  *            refuses a line naming an unknown id, uses a word once, puts back what it left out, and falls back
  *            to the engine's page under half covered. The view is kept in <out>/html/<page>.aiview.txt.
+ *            Each block's first line carries the engine's decision: =h2 GIVEN (the document's tags, or a heading
+ *            its bookmarks name: the model writes it as given, and the bench holds it — a heading the model
+ *            makes where the bookmarks give them all is a paragraph), ~li a GUESS from the layout (the model's
+ *            to keep or correct). A page wholly given, with no formula and no picture, is not asked. An answer
+ *            is keyed by the tree prompt's fingerprint: a new prompt asks again, the old answers stay.
  *   aiview-crops  the same, plus crops at 150 dpi of the regions an image is irreplaceable for (the pictures
  *            and drawings, a block with a line mostly in a maths font), each named by the block it covers. That is the
  *            prototype of the chain's alignment (step 3); its rules are measured here first.
@@ -193,10 +198,15 @@ public class ReflowBench {
             for (String model : models) {
                 for (String arm : List.of("aiview", "aiview-crops")) {
                     if (!arms.contains(arm)) continue;
+                    if (!view.ask) {                                 // every decision given: nothing to ask, the engine's page
+                        results.add(result(it, arm, model, engine, new Answer(engine, 0, 0, 0, false), new Aligned(engine, 1, false, 0, 0, 0, 0, 0, true)));
+                        continue;
+                    }
                     String text = "Style table of the book:\n" + styleTable(styles.get(it.ocd)) + "\nThe page:\n" + view.text
                             + (arm.equals("aiview-crops") && !crops.isEmpty() ? CROPS_NOTE : "");
-                    Answer a = ask(it.id + "." + arm + "." + model, model, TREE_SYSTEM, 4000L, arm.equals("aiview") ? List.of() : crops, text);
-                    if (a != null) Files.writeString(out.resolve("answers/" + it.id + "." + arm + "." + model + ".tree.txt"), a.html);
+                    String key = it.id + "." + arm + "." + model + "." + TREE_PROMPT;   // a new prompt is asked again, the old answers kept
+                    Answer a = ask(key, model, TREE_SYSTEM, 4000L, arm.equals("aiview") ? List.of() : crops, text);
+                    if (a != null) Files.writeString(out.resolve("answers/" + key + ".tree.txt"), a.html);
                     Aligned al = a == null ? null : tree(a.html, view, engine);
                     results.add(result(it, arm, model, al == null ? null : al.html, a, al));
                 }
@@ -471,10 +481,44 @@ public class ReflowBench {
      *  (x, y of its top left, width), its style id, and the marks the engine already knows: **bold**, *italic*,
      *  $math font$, ^{raised} and _{lowered} runs, |x| where a column gap opens; a picture or a drawing one line;
      *  the page's rules one line. Words are the read-out's (NFKC). */
-    record View(String text, Map<String, ViewLine> lines, Map<String, Block> blocks) {}
+    record View(String text, Map<String, ViewLine> lines, Map<String, Block> blocks, Map<String, String> given, boolean ask) {}
+
+    /** What the engine decided for each block — the type of the structure element that holds its words (h2, p,
+     *  li, cap, fig…) — and how sure it is: GIVEN ({@code =h2}) when the structure is the document's own (its tags,
+     *  or a heading its bookmarks name), a GUESS ({@code ~li}) when the engine read it from geometry. A given
+     *  decision is not the model's to change; a guess is its to keep or correct. */
+    static Map<String, String> decisions(OCDDocument d, int pi, List<Block> blocks) {
+        var st = d.defaultStructure();
+        Map<String, String> byNode = new HashMap<>();
+        boolean tags = st != null && st.id().equals("pdf"), outline = st != null && st.id().equals("outline");
+        if (st != null) decide(st.root(), byNode, tags, outline);
+        Map<String, String> out = new LinkedHashMap<>();
+        for (Block b : blocks) {
+            Map<String, Integer> votes = new HashMap<>();
+            for (OCDNode n : b.nodes) n.stream().filter(OCDText.class::isInstance)
+                    .forEach(t -> { String v = byNode.get(pi + ":" + t.id()); if (v != null) votes.merge(v, ((OCDText) t).strippedLength() + 1, Integer::sum); });
+            if (!votes.isEmpty()) out.put(b.id, Collections.max(votes.entrySet(), Map.Entry.comparingByValue()).getKey());
+        }
+        return out;
+    }
+
+    private static void decide(OCDStructNode n, Map<String, String> byNode, boolean tags, boolean outline) {
+        String t = switch (n.type()) {
+            case HEADING -> "h" + n.headingLevel();
+            case PARAGRAPH -> "p"; case ITEM -> "li"; case CAPTION -> "cap"; case FIGURE -> "fig"; case CELL -> "td";
+            case CODE -> "code"; case NOTE -> "note"; default -> null;
+        };
+        if (t != null) {
+            String mark = tags || outline && n.type() == OCDStructNode.Type.HEADING ? "=" : "~";
+            for (OCDStructNode.Ref r : n.refs()) byNode.putIfAbsent(r.page() + ":" + r.nodeId(), mark + t);   // ids are a page's own
+        }
+        for (OCDStructNode c : n.children()) decide(c, byNode, tags, outline);
+    }
 
     static View view(OCDDocument d, int pi, List<Block> blocks, Map<String, String> styles) {
         JxRect mb = d.page(pi).mediaBox();
+        Map<String, String> decided = decisions(d, pi, blocks);
+        boolean ask = false;                                  // a page wholly given, with no formula and no picture, is not asked
         StringBuilder v = new StringBuilder();
         Map<String, ViewLine> lines = new LinkedHashMap<>();
         Map<String, Block> byId = new LinkedHashMap<>();
@@ -482,6 +526,7 @@ public class ReflowBench {
             byId.put(b.id, b);
             if (!b.kind.equals("text")) {
                 v.append(b.id).append(' ').append(grid(b.nodes.get(0).bounds(), mb)).append(' ').append(b.kind.equals("image") ? "[picture]" : "[drawing]").append('\n');
+                ask = true;
                 continue;
             }
             List<List<OCDText>> runs = linesOf(b.nodes);
@@ -496,14 +541,21 @@ public class ReflowBench {
                 if (words.isEmpty()) continue;
                 JxRect box = ln.get(0).bounds();
                 for (OCDText t : ln) box = union(box, t.bounds());
+                String text = marked(d, ln, mb);
+                String engine = i == 0 ? decided.getOrDefault(b.id, "") : "";
+                if (i == 0 && !engine.startsWith("=") || text.contains("$")) ask = true;
                 v.append(i == 0 ? b.id + "." + (i + 1) : "  ." + (i + 1)).append(' ').append(grid(box, mb)).append(' ')
-                 .append(styles.getOrDefault(styleKey(d, ln), "S?")).append(' ').append(marked(d, ln, mb)).append('\n');
+                 .append(styles.getOrDefault(styleKey(d, ln), "S?")).append(engine.isEmpty() ? "" : " " + engine).append(' ').append(text).append('\n');
                 lines.put(id, new ViewLine(id, words));
             }
         }
         String rules = rules(d.page(pi), mb);
         if (!rules.isEmpty()) v.append("rules ").append(rules).append('\n');
-        return new View(v.toString(), lines, byId);
+        Map<String, String> given = new LinkedHashMap<>();
+        decided.forEach((id, dec) -> { if (dec.startsWith("=")) given.put(id, dec.substring(1)); });
+        boolean outline = d.defaultStructure() != null && d.defaultStructure().id().equals("outline");
+        if (outline) given.put("*", "headings");               // every heading is the bookmarks': none other is one
+        return new View(v.toString(), lines, byId, given, ask);
     }
 
     /** A paragraph's runs, line by line: an OCDBreak ends a line. */
@@ -664,6 +716,11 @@ public class ReflowBench {
             on a 0–100 grid from the top left (x,y,width), its style (the book's style table, S1 the body), its text with \
             the marks the engine knows: **bold**, *italic*, $maths font$, ^{raised}, _{lowered}, |x| where a column gap \
             opens at x. A picture or a drawing is one line; « rules » lists the page's rules (H y:x0-x1, V x:y0-y1).
+            After the style, a block's first line may carry the engine's decision: =h2 is GIVEN (the document's own \
+            tags or bookmarks): write that node as given; ~li is the engine's GUESS from the layout: keep it or correct it. \
+            When the headings are given (bookmarks), no other block is a heading: a « Definition 12 » or a « Satz 3 » \
+            opening a block is a label, inside its p.
+            A line or block that is mostly maths ($…$) is a displayed formula: write it as eq with its LaTeX.
             Answer with the tree only, one node per line, two spaces of indent per level of nesting:
               h1 … h6 <refs>        a heading
               p <refs>              a paragraph (it may run over several blocks, or be part of one)
@@ -677,6 +734,9 @@ public class ReflowBench {
             <refs> are comma-separated, in reading order: b7 (a whole block), b7.2 (one line), b7.2:3-9 (its words 3 to 9;
             3- to the end of the line). Use every word once at most; a word you leave out is put back by the engine.
             Follow the order a person reads in. Emphasis is not asked: the engine takes it from the fonts.""";
+
+    /** The tree prompt's fingerprint, in each answer's key: an answer is replayed only for the prompt it answered. */
+    static final String TREE_PROMPT = String.format("%08x", TREE_SYSTEM.hashCode());
 
     static final String CROPS_NOTE = "\nThe images are crops of the page, each named by the blocks it covers: read the formulas, "
             + "the tables and the drawings there.\n";
@@ -699,6 +759,8 @@ public class ReflowBench {
             if (stack.isEmpty()) roots.add(n); else stack.peek().kids.add(n);
             stack.push(n);
         }
+        int overruled = 0;                                    // the givens hold: the model's word never beats the document's own
+        for (Node r : roots) overruled += enforce(r, v);
         int total = 0, placed = 0;
         for (ViewLine l : v.lines.values()) {
             total += l.words.size();
@@ -726,14 +788,29 @@ public class ReflowBench {
             roots.get(r).html(html, v);
             if (after.containsKey(r)) html.append("<p data-src=\"unplaced\">").append(esc(String.join(" ", after.get(r)))).append("</p>\n");
         }
-        return new Aligned(html.toString(), coverage, false, counts[0], counts[1], counts[2], back);
+        return new Aligned(html.toString(), coverage, false, counts[0], counts[1], counts[2], back, overruled, false);
+    }
+
+    /** The given decisions applied over the model's tree: a heading where the headings are given (bookmarks) but
+     *  this block is none becomes a paragraph; a block given as a heading is that heading. Returns how many nodes
+     *  were put back. */
+    static int enforce(Node n, View v) {
+        int changed = 0;
+        Set<String> blocks = new LinkedHashSet<>();
+        for (String k : n.keys) blocks.add(k.substring(0, k.indexOf('.')));
+        String given = blocks.size() == 1 ? v.given.get(blocks.iterator().next()) : null;
+        boolean heading = n.type.matches("h[1-6]");
+        if (given != null && given.matches("h[1-6]") && !n.type.equals(given) && (heading || n.type.equals("p"))) { n.type = given; changed++; }
+        else if (heading && v.given.containsKey("*") && (given == null || !given.matches("h[1-6]"))) { n.type = "p"; changed++; }
+        for (Node k : n.kids) changed += enforce(k, v);
+        return changed;
     }
 
     static final Set<String> TREE_TYPES = Set.of("h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "fig", "cap", "tbl", "row", "cell", "eq", "code", "note", "skip");
 
     /** One node of the tree: its type, the words it holds (keys b7.2:5), and for a table row its cells. */
     static final class Node {
-        final String type; final List<String> keys = new ArrayList<>(); final List<List<String>> cells = new ArrayList<>();
+        String type; final List<String> keys = new ArrayList<>(); final List<List<String>> cells = new ArrayList<>();
         final List<Node> kids = new ArrayList<>(); String latex = ""; int head;
         Node(String type) { this.type = type; }
 
@@ -951,7 +1028,12 @@ public class ReflowBench {
 
     // ── the alignment (prototype of step 3) ────────────────────────────────────────────────────────────
 
-    record Aligned(String html, double coverage, boolean fallback, int mathKept, int mathRefused, int modelWords, int placed) {}
+    record Aligned(String html, double coverage, boolean fallback, int mathKept, int mathRefused, int modelWords, int placed,
+                   int overruled, boolean unasked) {
+        Aligned(String html, double coverage, boolean fallback, int mathKept, int mathRefused, int modelWords, int placed) {
+            this(html, coverage, fallback, mathKept, mathRefused, modelWords, placed, 0, false);
+        }
+    }
 
     static Aligned align(String modelHtml, List<Block> blocks, String engineHtml) {
         El root = parse(modelHtml);
@@ -1266,10 +1348,13 @@ public class ReflowBench {
             int placed = rs.stream().mapToInt(r -> r.aligned == null ? 0 : r.aligned.placed).sum();
             boolean tree = k[1].startsWith("aiview");
             int twice = rs.stream().mapToInt(r -> r.aligned == null ? 0 : r.aligned.modelWords).sum();
+            int overruled = rs.stream().mapToInt(r -> r.aligned == null ? 0 : r.aligned.overruled).sum();
+            long unasked = rs.stream().filter(r -> r.aligned != null && r.aligned.unasked).count();
             String notes = (fallbacks > 0 ? fallbacks + " fell back " : "") + (truncated > 0 ? truncated + " truncated " : "")
                     + (refused > 0 ? refused + (tree ? " lines refused " : " formulas refused ") : "")
                     + (placed > 0 ? placed + (tree ? " words put back " : " blocks placed ") : "")
-                    + (tree && twice > 0 ? twice + " words named twice " : "");
+                    + (tree && twice > 0 ? twice + " words named twice " : "")
+                    + (overruled > 0 ? overruled + " overruled by a given " : "") + (unasked > 0 ? unasked + " pages not asked " : "");
             md.append("| ").append(k[0]).append(" | ").append(k[1]).append(" | ").append(k[2]).append(" | ").append(rs.size())
               .append(" | ").append(pct(mean(rs, Result::recall))).append(" | ").append(pct(mean(rs, Result::precision)))
               .append(" | ").append(pct(mean(rs, Result::order)))
