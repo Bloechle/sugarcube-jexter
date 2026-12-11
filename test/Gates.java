@@ -44,7 +44,8 @@
 //             paragraph set wholly in one style marks nothing, a math italic is no emphasis; items set as a list
 //             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
 //             a number is none; a paragraph set right under or over a figure is its <figcaption>, the text
-//             further away stays a paragraph.
+//             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
+//             each entry to a mark that is in its chapter.
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -876,7 +877,29 @@ public final class Gates {
 
     private static List<String> reflow(String name, OCDDocument model, byte[] src) throws Exception {
         List<String> bad = new ArrayList<>();
-        String book = zipText(to(src, "epub-reflow"));
+        byte[] epub = to(src, "epub-reflow");
+        String book = zipText(epub);
+        Map<String, String> chapters = new HashMap<>();
+        String nav = "";
+        try (ZipInputStream z = new ZipInputStream(new java.io.ByteArrayInputStream(epub))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) {
+                String f = e.getName().substring(e.getName().lastIndexOf('/') + 1);
+                if (f.equals("nav.xhtml")) nav = new String(z.readAllBytes(), StandardCharsets.UTF_8);
+                else if (f.endsWith(".xhtml")) chapters.put(f, new String(z.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        int plist = nav.indexOf("epub:type=\"page-list\"");
+        if (plist < 0) bad.add("the reflow book has no page-list");
+        else {
+            var entry = java.util.regex.Pattern.compile("<a href=\"([^\"#]+)#([^\"]+)\">(\\d+)</a>").matcher(nav.substring(plist, nav.indexOf("</nav>", plist)));
+            int n = 0;
+            while (entry.find()) {
+                if (Integer.parseInt(entry.group(3)) != ++n) { bad.add("page-list entry " + n + " reads page " + entry.group(3)); break; }
+                String ch = chapters.get(entry.group(1));
+                if (ch == null || !ch.contains("id=\"" + entry.group(2) + "\"")) { bad.add("page " + n + " leads to no mark: " + entry.group(1) + "#" + entry.group(2)); break; }
+            }
+            if (n != model.pageCount() && bad.isEmpty()) bad.add("the page-list holds " + n + " pages of " + model.pageCount());
+        }
         if (name.startsWith("text_tex_bold")) {
             if (!book.contains("<strong>Definition 1</strong>")) bad.add("the TeX label set in CMBX10 is no <strong>");
             if (book.contains("<em>x</em>")) bad.add("a variable in CMMI10, math italic, is written as emphasis");

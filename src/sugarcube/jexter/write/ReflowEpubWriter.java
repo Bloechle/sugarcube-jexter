@@ -95,7 +95,22 @@ public final class ReflowEpubWriter {
 
     private static void nav(JxZip zip, OCDDocument doc, List<HtmlWriter.Chapter> chapters) throws IOException {
         String start = chapters.get(0).id() + ".xhtml";
-        zip.deflated(OPF + "nav.xhtml", EpubPackage.navDoc(EpubPackage.title(doc), EpubPackage.tocOl(toc(chapters)), start, ""));
+        zip.deflated(OPF + "nav.xhtml", EpubPackage.navDoc(EpubPackage.title(doc), EpubPackage.tocOl(toc(chapters)), start, pageList(chapters)));
+    }
+
+    /** The page-list: every page of the source, in order, led to the mark where its text begins in the book
+     *  ({@link HtmlWriter#pageAnchor}) — the PDF's page numbers kept, so a citation finds its page. */
+    private static String pageList(List<HtmlWriter.Chapter> chapters) {
+        var sb = new StringBuilder();
+        for (HtmlWriter.Chapter c : chapters)
+            for (int p : c.pages())
+                sb.append("    <li><a href=\"").append(c.id()).append(".xhtml#").append(HtmlWriter.pageAnchor(p)).append("\">").append(p).append("</a></li>\n");
+        return sb.toString();
+    }
+
+    private static boolean hasPages(List<HtmlWriter.Chapter> chapters) {
+        for (HtmlWriter.Chapter c : chapters) if (!c.pages().isEmpty()) return true;
+        return false;
     }
 
     private static void ncx(JxZip zip, OCDDocument doc, String uid, List<HtmlWriter.Chapter> chapters) throws IOException {
@@ -138,7 +153,7 @@ public final class ReflowEpubWriter {
             spine.append("    <itemref idref=\"").append(safe(c.id())).append("\"/>\n");
         }
         String coverMeta = hasCover ? "<meta name=\"cover\" content=\"cover-image\"/>\n" : "";
-        String metaExtra = coverMeta + EpubPackage.dublinCore(doc.meta()) + EpubPackage.accessibilityMeta(doc, false);
+        String metaExtra = coverMeta + EpubPackage.dublinCore(doc.meta()) + EpubPackage.accessibilityMeta(doc, hasPages(chapters));
         String opf = EpubPackage.packageOpf(uid, EpubPackage.title(doc), EpubPackage.lang(doc),
                 metaExtra, manifest.toString(), spine.toString(), false);   // reflowable
         zip.deflated(OPF + "content.opf", opf);

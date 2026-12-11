@@ -462,8 +462,8 @@ public final class EpubPackage {
     }
 
     /** EPUB Accessibility 1.1 / schema.org discovery metadata. {@code pageList} reflects whether the
-     *  navigation exposes a page-list (fixed-layout replica) — only then are print page numbers
-     *  claimed; a reflowable export has no source pagination. */
+     *  navigation exposes a page-list (the replica's pages, or the reflow book's marks of the source pages) —
+     *  only then are print page numbers claimed. */
     public static String accessibilityMeta(OCDDocument doc, boolean pageList) {
         boolean hasImages = !doc.images().isEmpty();
         boolean hasStruct = doc.structure() != null && !doc.structure().isEmpty();

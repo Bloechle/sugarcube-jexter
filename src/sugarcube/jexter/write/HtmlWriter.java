@@ -54,8 +54,49 @@ public final class HtmlWriter {
 
     /** One spine document: a stable {@code id} (also the file base), a {@code title}, the rendered
      *  {@code <body>} HTML fragment, and the headings it holds, in order — the table of contents. */
-    public record Chapter(String id, String title, String html, List<Heading> headings) {
-        public Chapter(String id, String title, String html) { this(id, title, html, List.of()); }
+    public record Chapter(String id, String title, String html, List<Heading> headings, List<Integer> pages) {
+        public Chapter(String id, String title, String html) { this(id, title, html, List.of(), List.of()); }
+    }
+
+    /** The id of the mark where page {@code page} (1-based, the PDF's) begins in the reflowed text. */
+    public static String pageAnchor(int page) { return "page-" + page; }
+
+    /** What a structure walk writes with: the document, its index, the asset sink, and the page marks — each page
+     *  of the source marked once, where its first text is read (an EPUB page-list leads there). */
+    private static final class Out {
+        final OCDDocument doc; final OCDIndex ix; final Assets assets;
+        int marked;                                        // pages 1..marked have their mark
+        List<Integer> pages = new ArrayList<>();           // the pages marked into the current chapter
+        Out(OCDDocument doc, OCDIndex ix, Assets assets) { this.doc = doc; this.ix = ix; this.assets = assets; }
+
+        /** The marks of every page up to the first one {@code s} reads, not marked yet: empty spans, valid in any
+         *  element that holds text. */
+        String marks(OCDStructNode s) {
+            int page = firstPage(s);
+            if (page < 0) return "";
+            StringBuilder b = new StringBuilder();
+            while (marked < page + 1) b.append(mark(++marked));
+            return b.toString();
+        }
+
+        /** The marks of the pages no text reached (pictures alone, empty pages, the end). */
+        String rest() {
+            StringBuilder b = new StringBuilder();
+            while (marked < doc.pageCount()) b.append(mark(++marked));
+            return b.toString();
+        }
+
+        private String mark(int page) {
+            pages.add(page);
+            return "<span epub:type=\"pagebreak\" role=\"doc-pagebreak\" id=\"" + pageAnchor(page) + "\" aria-label=\"" + page + "\"></span>";
+        }
+
+        private static int firstPage(OCDStructNode s) {
+            int p = Integer.MAX_VALUE;
+            for (OCDStructNode.Ref r : s.refs()) p = Math.min(p, r.page());
+            for (OCDStructNode c : s.children()) if (c.isInline()) { int q = firstPage(c); if (q >= 0) p = Math.min(p, q); }
+            return p == Integer.MAX_VALUE ? -1 : p;
+        }
     }
 
     /** A heading of the book: its level (1..6), its words, and the {@code id} of its {@code <h>} in its chapter. */
@@ -88,10 +129,10 @@ public final class HtmlWriter {
     /** The {@code <body>} fragment (no {@code <html>/<head>}). {@code assets} externalizes binaries
      *  when non-null, else they inline as data URIs (matching {@link #toHtml}). */
     public static String body(OCDDocument doc, Assets assets) {
-        OCDIndex ix = OCDIndex.of(doc);
+        Out o = new Out(doc, OCDIndex.of(doc), assets);
         var sb = new StringBuilder(16384);
         OCDStructNode root = doc.structure();
-        if (root != null) for (OCDStructNode c : OCDStructNode.flow(root.children())) render(c, doc, ix, sb, assets);
+        if (root != null) { for (OCDStructNode c : OCDStructNode.flow(root.children())) render(c, o, sb); sb.append(o.rest()); }
         else fallback(doc, sb);
         return sb.toString();
     }
@@ -109,11 +150,14 @@ public final class HtmlWriter {
      *  No heading: one "Content" chapter. */
     public static List<Chapter> chapters(OCDDocument doc, Assets assets) {
         OCDIndex ix = OCDIndex.of(doc);
+        Out o = new Out(doc, ix, assets);
         var out = new ArrayList<Chapter>();
         OCDStructNode root = doc.structure();
         if (root == null || root.children().isEmpty()) {
             String html = body(doc, assets);
-            if (!html.isBlank()) out.add(new Chapter("chapter-1", "Content", html));
+            List<Integer> all = new ArrayList<>();
+            if (root != null) for (int p = 1; p <= doc.pageCount(); p++) all.add(p);   // body() marked every page
+            if (!html.isBlank()) out.add(new Chapter("chapter-1", "Content", html, List.of(), all));
             return out;
         }
         List<Unit> units = new ArrayList<>();
@@ -141,12 +185,12 @@ public final class HtmlWriter {
             for (Unit u : part) {
                 if (u.title == null) {
                     here += weight(List.of(u), ix);
-                    render(u.node, doc, ix, html, assets);
+                    render(u.node, o, html);
                     continue;
                 }
                 String anchor = "h" + (++anchors);
                 int lv = u.node.headingLevel();
-                html.append("<h").append(lv).append(" id=\"").append(anchor).append("\">").append(text(u.title)).append("</h").append(lv).append(">\n");
+                html.append("<h").append(lv).append(" id=\"").append(anchor).append("\">").append(o.marks(u.node)).append(text(u.title)).append("</h").append(lv).append(">\n");
                 heads.add(new Heading(lv, u.title, anchor));
                 if (lv <= cut || at == null) {
                     if (at != null && here > most) { most = here; title = at; }
@@ -154,10 +198,12 @@ public final class HtmlWriter {
                     here = 0;
                 }
             }
+            if (part == parts.getLast()) html.append(o.rest());
             if (html.isEmpty()) continue;
             if (at != null && here > most) title = at;
             String name = title == null ? "Content" : title.length() > 120 ? title.substring(0, 120) + "\u2026" : title;
-            out.add(new Chapter("chapter-" + (out.size() + 1), name, html.toString(), heads));
+            out.add(new Chapter("chapter-" + (out.size() + 1), name, html.toString(), heads, o.pages));
+            o.pages = new ArrayList<>();
         }
         return out;
     }
@@ -256,39 +302,46 @@ public final class HtmlWriter {
 
     // ── structure → HTML ─────────────────────────────────────────────────────
 
-    private static void render(OCDStructNode s, OCDDocument doc, OCDIndex ix, StringBuilder sb, Assets assets) {
+    private static void render(OCDStructNode s, Out o, StringBuilder sb) {
         switch (s.type()) {
             case HEADING -> {
                 int lv = s.headingLevel();
-                line(sb, "h" + lv, content(s, ix));
+                String t = text(content(s, o.ix));
+                if (!t.isBlank()) sb.append("<h").append(lv).append('>').append(o.marks(s)).append(t).append("</h").append(lv).append(">\n");
                 for (OCDStructNode c : s.children())                    // HTML5 outline: children are siblings —
-                    if (!c.isInline()) render(c, doc, ix, sb, assets);   // its words are already in the <h>
+                    if (!c.isInline()) render(c, o, sb);                 // its words are already in the <h>
             }
             case SECTION   -> {
                 sb.append("<section").append(s.lang().isEmpty() ? "" : " lang=\"" + attr(s.lang()) + "\"").append(">\n");
-                for (OCDStructNode c : OCDStructNode.flow(s.children())) render(c, doc, ix, sb, assets);
+                for (OCDStructNode c : OCDStructNode.flow(s.children())) render(c, o, sb);
                 sb.append("</section>\n");
             }
-            case PARAGRAPH -> marked(sb, "p", s, doc, ix);
-            case LIST      -> wrap(s, doc, ix, sb, s.ordered() ? "ol" : "ul", null, assets);
-            case ITEM      -> wrap(s, doc, ix, sb, "li", InlineMarks.html(s, doc, ix), assets);
-            case TABLE     -> wrap(s, doc, ix, sb, "table", null, assets);
-            case ROW       -> wrap(s, doc, ix, sb, "tr", null, assets);
-            case CELL      -> wrap(s, doc, ix, sb, s.header() != OCDStructNode.HeaderKind.NONE ? "th" : "td", InlineMarks.html(s, doc, ix), assets);
-            case FIGURE    -> figure(s, doc, ix, sb, assets);
-            case CAPTION   -> marked(sb, "figcaption", s, doc, ix);
-            case QUOTE     -> wrap(s, doc, ix, sb, "blockquote", InlineMarks.html(s, doc, ix), assets);
-            case CODE      -> sb.append("<pre><code>").append(text(content(s, ix))).append("</code></pre>\n");
-            case NOTE      -> wrap(s, doc, ix, sb, "aside", InlineMarks.html(s, doc, ix), assets);
-            case TOC       -> wrap(s, doc, ix, sb, "nav", null, assets);
-            case SPAN      -> marked(sb, "span", s, doc, ix);
-            default        -> wrap(s, doc, ix, sb, "div", InlineMarks.html(s, doc, ix), assets);
+            case PARAGRAPH -> marked(sb, "p", s, o);
+            case LIST      -> wrap(s, o, sb, s.ordered() ? "ol" : "ul", null);
+            case ITEM      -> wrap(s, o, sb, "li", inline(s, o));
+            case TABLE     -> wrap(s, o, sb, "table", null);
+            case ROW       -> wrap(s, o, sb, "tr", null);
+            case CELL      -> wrap(s, o, sb, s.header() != OCDStructNode.HeaderKind.NONE ? "th" : "td", inline(s, o));
+            case FIGURE    -> figure(s, o, sb);
+            case CAPTION   -> marked(sb, "figcaption", s, o);
+            case QUOTE     -> wrap(s, o, sb, "blockquote", inline(s, o));
+            case CODE      -> { String t = content(s, o.ix); if (!t.isBlank()) sb.append("<pre><code>").append(o.marks(s)).append(text(t)).append("</code></pre>\n"); }
+            case NOTE      -> wrap(s, o, sb, "aside", inline(s, o));
+            case TOC       -> wrap(s, o, sb, "nav", null);
+            case SPAN      -> marked(sb, "span", s, o);
+            default        -> wrap(s, o, sb, "div", inline(s, o));
         }
     }
 
-    /** Open {@code <tag>}, optional inline HTML (escaped, marked: {@link InlineMarks}), render children, close. */
-    private static void wrap(OCDStructNode s, OCDDocument doc, OCDIndex ix,
-                             StringBuilder sb, String tag, String inline, Assets assets) {
+    /** {@code s}'s words as HTML with their inline marks ({@link InlineMarks}), led by the marks of the pages it
+     *  opens; empty when it has no words. */
+    private static String inline(OCDStructNode s, Out o) {
+        String html = InlineMarks.html(s, o.doc, o.ix);
+        return html.isBlank() ? "" : o.marks(s) + html;
+    }
+
+    /** Open {@code <tag>}, optional inline HTML (escaped, marked: {@link #inline}), render children, close. */
+    private static void wrap(OCDStructNode s, Out o, StringBuilder sb, String tag, String inline) {
         sb.append('<').append(tag);
         if (!s.lang().isEmpty()) sb.append(" lang=\"").append(attr(s.lang())).append('"');
         if (s.colSpan() > 1) sb.append(" colspan=\"").append(s.colSpan()).append('"');
@@ -301,14 +354,15 @@ public final class HtmlWriter {
         sb.append(">\n");
         if (inline != null && !inline.isEmpty()) sb.append(inline).append('\n');
         for (OCDStructNode c : s.children())
-            if (inline == null || !c.isInline()) render(c, doc, ix, sb, assets);   // the inline text already holds it
+            if (inline == null || !c.isInline()) render(c, o, sb);   // the inline text already holds it
         sb.append("</").append(tag).append(">\n");
     }
 
     /** A figure shows its picture — the media, the image, or what it references DRAWN by the model's own
      *  renderer (a chart, a diagram: no bitmap to take) — then its captions. Nothing to show, no element:
      *  an empty {@code <figure>} once stood in every reflowable book for each drawing. */
-    private static void figure(OCDStructNode s, OCDDocument doc, OCDIndex ix, StringBuilder sb, Assets assets) {
+    private static void figure(OCDStructNode s, Out o, StringBuilder sb) {
+        OCDDocument doc = o.doc; OCDIndex ix = o.ix; Assets assets = o.assets;
         String alt = !s.alt().isEmpty() ? s.alt() : s.text();
         OCDMedia media = referencedMedia(s, ix);
         String picture = "";
@@ -322,11 +376,11 @@ public final class HtmlWriter {
         StringBuilder inside = new StringBuilder(), caption = new StringBuilder();
         for (OCDStructNode c : s.children())                         // a figure has ONE <figcaption>: its captions join in it
             if (c.type() == OCDStructNode.Type.CAPTION) {
-                String html = InlineMarks.html(c, doc, ix);
+                String html = inline(c, o);
                 if (!html.isBlank()) caption.append(caption.isEmpty() ? "" : "<br/>").append(html);
-            } else render(c, doc, ix, inside, assets);
+            } else render(c, o, inside);
         if (picture.isEmpty() && inside.isEmpty() && caption.isEmpty()) return;
-        sb.append("<figure>\n").append(picture).append(inside);
+        sb.append("<figure>\n").append(o.marks(s)).append(picture).append(inside);
         if (!caption.isEmpty()) sb.append("<figcaption>").append(caption).append("</figcaption>\n");
         sb.append("</figure>\n");
     }
@@ -400,16 +454,11 @@ public final class HtmlWriter {
         return sb.toString();
     }
 
-    /** {@code <tag>} holding {@code s}'s text with its inline marks ({@link InlineMarks}); nothing when it has no text. */
-    private static void marked(StringBuilder sb, String tag, OCDStructNode s, OCDDocument doc, OCDIndex ix) {
-        String html = InlineMarks.html(s, doc, ix);
+    /** {@code <tag>} holding {@code s}'s text with its inline marks ({@link #inline}); nothing when it has no text. */
+    private static void marked(StringBuilder sb, String tag, OCDStructNode s, Out o) {
+        String html = inline(s, o);
         if (html.isBlank()) return;
         sb.append('<').append(tag).append('>').append(html).append("</").append(tag).append(">\n");
-    }
-
-    private static void line(StringBuilder sb, String tag, String inner) {
-        if (inner == null || inner.isBlank()) return;
-        sb.append('<').append(tag).append('>').append(text(inner)).append("</").append(tag).append(">\n");
     }
 
     // ── reference resolution ───────────────────────────────────────────────────
