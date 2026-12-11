@@ -68,6 +68,7 @@ final class Fixtures {
         FEATURES.put("text_tex_names", (Page) Fixtures::texNames);
         FEATURES.put("text_press", (Page) Fixtures::press);
         FEATURES.put("text_tex_bold", (Page) Fixtures::texBold);
+        FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
         FEATURES.put("vector_transforms", (Page) Fixtures::transforms);
@@ -384,6 +385,37 @@ final class Fixtures {
         text(cs, roman, 12, 20 * MM + 92, H - 50 * MM - 40, "lies in the real line, a metric space with the usual distance between points.");
     }
 
+    /**
+     * The marks a page shows inside a line: a word in Helvetica-Oblique and one in Helvetica-Bold within a
+     * regular sentence, an index lowered (H₂O) and an exponent raised (m²) by the text rise in a smaller size,
+     * and a URI link laid over a few words. Then a paragraph set wholly in italic — no word of it stands out,
+     * so none is emphasised.
+     */
+    private static void inlineMarks(Doc d, PDPageContentStream cs) throws IOException {
+        PDFont reg = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        PDFont obl = new PDType1Font(Standard14Fonts.FontName.HELVETICA_OBLIQUE);
+        PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+        float y = H - 50 * MM;
+        cs.beginText();
+        cs.newLineAtOffset(20 * MM, y);
+        Object[][] pieces = { { reg, 12f, 0f, "The word " }, { obl, 12f, 0f, "emphasis" }, { reg, 12f, 0f, " stands out, and so does " },
+                              { bold, 12f, 0f, "strength" }, { reg, 12f, 0f, "; water is H" }, { reg, 8f, -3f, "2" }, { reg, 12f, 0f, "O and an area in m" },
+                              { reg, 8f, 5f, "2" }, { reg, 12f, 0f, "." } };
+        for (Object[] p : pieces) { cs.setFont((PDFont) p[0], (Float) p[1]); cs.setTextRise((Float) p[2]); cs.showText((String) p[3]); }
+        cs.setTextRise(0);
+        cs.endText();
+        y -= 16;
+        text(cs, reg, 12, 20 * MM, y, "The notes are kept at");
+        float at = 20 * MM + reg.getStringWidth("The notes are kept at ") / 1000 * 12;
+        text(cs, reg, 12, at, y, "example.org/marks");
+        text(cs, reg, 12, at + reg.getStringWidth("example.org/marks ") / 1000 * 12, y, "for anyone who asks.");
+        d.pdf.getPage(d.pdf.getNumberOfPages() - 1).getAnnotations()
+             .add(uriLink(new PDRectangle(at - 1, y - 3, reg.getStringWidth("example.org/marks") / 1000 * 12 + 2, 14), "https://example.org/marks"));
+        y -= 40;
+        text(cs, obl, 12, 20 * MM, y, "A paragraph set wholly in italic, from its first word to its last one,");
+        text(cs, obl, 12, 20 * MM, y - 16, "reads as the text it is: nothing in it stands out from the rest.");
+    }
+
     /** A line opening on a run-in label: {@code label} in one font, the rest of the line in another, set on. */
     private static void runIn(PDPageContentStream cs, float y, PDFont labelFont, String label, PDFont font, String rest) throws IOException {
         cs.beginText();
@@ -402,6 +434,7 @@ final class Fixtures {
         f.getCOSObject().setName(COSName.BASE_FONT, tagged);
         f.getFontDescriptor().setFontName(tagged);
         f.getFontDescriptor().getCOSObject().removeItem(COSName.FONT_WEIGHT);
+        if (name.startsWith("CMMI")) f.getFontDescriptor().setItalicAngle(-14.04f);   // math italic, as TeX declares it
         return f;
     }
 

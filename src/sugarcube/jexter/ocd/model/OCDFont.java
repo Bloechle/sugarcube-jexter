@@ -178,6 +178,20 @@ public final class OCDFont {
      *  « br » is CM Bright, a family, not a series. A convention of the fonts' names, not a lexicon of the text. */
     private static final java.util.regex.Pattern TEX = java.util.regex.Pattern.compile("(?:[A-Z]{6}\\+)?(cm|ec|tc|sf)([a-z]+)\\d+", java.util.regex.Pattern.CASE_INSENSITIVE);
 
+    /** A TeX math font — Computer Modern's math italic, symbols and extension ({@code CMMI10}, {@code CMSY10},
+     *  {@code CMEX10}, {@code CMBSY10}) or the AMS and Euler faces ({@code MSAM10}, {@code MSBM10}, {@code EUFM10}):
+     *  its italic is notation, never emphasis. Read from the name, as {@link #texBold}. */
+    public boolean isTexMath() {
+        for (String n : new String[] { family, name }) {
+            if (n == null) continue;
+            var m = TEX.matcher(n);
+            if (m.matches() && m.group(1).equalsIgnoreCase("cm") && m.group(2).toLowerCase(Locale.ROOT).matches("mi.*|sy|ex|bsy")) return true;
+            if (TEX_MATH.matcher(n).matches()) return true;
+        }
+        return false;
+    }
+    private static final java.util.regex.Pattern TEX_MATH = java.util.regex.Pattern.compile("(?:[A-Z]{6}\\+)?(msam|msbm|eufm|eufb|eurm|eurb|eusm|eusb)\\d+", java.util.regex.Pattern.CASE_INSENSITIVE);
+
     static boolean texBold(String fontName) {
         if (fontName == null) return false;
         var m = TEX.matcher(fontName);

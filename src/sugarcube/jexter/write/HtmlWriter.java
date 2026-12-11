@@ -27,7 +27,8 @@ import sugarcube.jexter.core.JxName;
  * <p>Unlike the SVG / fixed-layout EPUB projections (which reproduce page geometry), this walks the
  * <em>logical</em> structure tree in reading order and emits semantic, reflowable HTML5: headings
  * nest HTML5-outline style, paragraphs flow, lists and tables map to their native elements, figures
- * carry their image (or {@code <video>}/{@code <audio>}) plus accessibility text. Presentation
+ * carry their image (or {@code <video>}/{@code <audio>}) plus accessibility text, and a block's words carry
+ * the marks its runs show ({@link InlineMarks}: emphasis, strong, raised and lowered figures, links). Presentation
  * geometry is intentionally discarded — this is the "content" view, the payoff of the structured layer.
  *
  * <p>Three entry points share one structure walk:
@@ -268,24 +269,24 @@ public final class HtmlWriter {
                 for (OCDStructNode c : OCDStructNode.flow(s.children())) render(c, doc, ix, sb, assets);
                 sb.append("</section>\n");
             }
-            case PARAGRAPH -> line(sb, "p", content(s, ix));
+            case PARAGRAPH -> marked(sb, "p", s, doc, ix);
             case LIST      -> wrap(s, doc, ix, sb, s.ordered() ? "ol" : "ul", null, assets);
-            case ITEM      -> wrap(s, doc, ix, sb, "li", content(s, ix), assets);
+            case ITEM      -> wrap(s, doc, ix, sb, "li", InlineMarks.html(s, doc, ix), assets);
             case TABLE     -> wrap(s, doc, ix, sb, "table", null, assets);
             case ROW       -> wrap(s, doc, ix, sb, "tr", null, assets);
-            case CELL      -> wrap(s, doc, ix, sb, s.header() != OCDStructNode.HeaderKind.NONE ? "th" : "td", content(s, ix), assets);
+            case CELL      -> wrap(s, doc, ix, sb, s.header() != OCDStructNode.HeaderKind.NONE ? "th" : "td", InlineMarks.html(s, doc, ix), assets);
             case FIGURE    -> figure(s, doc, ix, sb, assets);
-            case CAPTION   -> line(sb, "figcaption", content(s, ix));
-            case QUOTE     -> wrap(s, doc, ix, sb, "blockquote", content(s, ix), assets);
+            case CAPTION   -> marked(sb, "figcaption", s, doc, ix);
+            case QUOTE     -> wrap(s, doc, ix, sb, "blockquote", InlineMarks.html(s, doc, ix), assets);
             case CODE      -> sb.append("<pre><code>").append(text(content(s, ix))).append("</code></pre>\n");
-            case NOTE      -> wrap(s, doc, ix, sb, "aside", content(s, ix), assets);
+            case NOTE      -> wrap(s, doc, ix, sb, "aside", InlineMarks.html(s, doc, ix), assets);
             case TOC       -> wrap(s, doc, ix, sb, "nav", null, assets);
-            case SPAN      -> line(sb, "span", content(s, ix));
-            default        -> wrap(s, doc, ix, sb, "div", content(s, ix), assets);
+            case SPAN      -> marked(sb, "span", s, doc, ix);
+            default        -> wrap(s, doc, ix, sb, "div", InlineMarks.html(s, doc, ix), assets);
         }
     }
 
-    /** Open {@code <tag>}, optional inline text, render children, close. */
+    /** Open {@code <tag>}, optional inline HTML (escaped, marked: {@link InlineMarks}), render children, close. */
     private static void wrap(OCDStructNode s, OCDDocument doc, OCDIndex ix,
                              StringBuilder sb, String tag, String inline, Assets assets) {
         sb.append('<').append(tag);
@@ -298,7 +299,7 @@ public final class HtmlWriter {
         }
         if (tag.equals("nav")) sb.append(" class=\"toc\"");
         sb.append(">\n");
-        if (inline != null && !inline.isEmpty()) sb.append(text(inline)).append('\n');
+        if (inline != null && !inline.isEmpty()) sb.append(inline).append('\n');
         for (OCDStructNode c : s.children())
             if (inline == null || !c.isInline()) render(c, doc, ix, sb, assets);   // the inline text already holds it
         sb.append("</").append(tag).append(">\n");
@@ -391,6 +392,13 @@ public final class HtmlWriter {
         sb.append(">\n<source src=\"").append(src).append("\" type=\"").append(mime).append("\"/>\n")
           .append("</").append(m.tag()).append(">\n");
         return sb.toString();
+    }
+
+    /** {@code <tag>} holding {@code s}'s text with its inline marks ({@link InlineMarks}); nothing when it has no text. */
+    private static void marked(StringBuilder sb, String tag, OCDStructNode s, OCDDocument doc, OCDIndex ix) {
+        String html = InlineMarks.html(s, doc, ix);
+        if (html.isBlank()) return;
+        sb.append('<').append(tag).append('>').append(html).append("</").append(tag).append(">\n");
     }
 
     private static void line(StringBuilder sb, String tag, String inner) {

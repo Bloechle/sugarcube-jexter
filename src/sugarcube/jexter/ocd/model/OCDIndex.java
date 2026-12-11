@@ -69,13 +69,14 @@ public final class OCDIndex {
      *  again, with no space, and {@link #keepsHyphen} says whether the hyphen stays — it stays <i>painted</i> in
      *  the model, so it can only be resolved here, not materialised. (OCDBreak is a layout flag, never a
      *  spacing mechanism.) */
-    private static void join(StringBuilder b, OCDText cur, OCDText prev, Vocabulary words) {
+    private static int join(StringBuilder b, OCDText cur, OCDText prev, Vocabulary words) {
         String x = cur.text();
         if (prev != null && b.length() > 0 && b.charAt(b.length() - 1) == '-' && lowerLine(prev, cur)) {
-            if (splitsWord(b, x)) { if (!keepsHyphen(b, x, words)) b.deleteCharAt(b.length() - 1); }   // a syllable break → the word rejoins
+            int taken = 0;
+            if (splitsWord(b, x)) { if (!keepsHyphen(b, x, words)) { b.deleteCharAt(b.length() - 1); taken = 1; } }   // a syllable break → the word rejoins
             else if (!x.isEmpty() && !Character.isWhitespace(x.charAt(0))) b.append(' ');   // a dash ending a line: Spacer left it no space
             b.append(x);
-            return;
+            return taken;
         }
         // Two runs cannot be adjacent on one line if the second STARTS at or left of where the first did:
         // on one line a run always advances strictly, so reading has gone back to a margin — a line boundary,
@@ -100,6 +101,7 @@ public final class OCDIndex {
             b.append(' ');
         }
         b.append(x);
+        return 0;
     }
 
     /** The document's own words, as it writes them on one line — the self-reference that tells a compound
@@ -182,7 +184,7 @@ public final class OCDIndex {
      *  to their canonical characters, so reflow projections (Markdown / HTML / EPUB-reflow) and the
      *  search index stay searchable. The model and the OCD-EPUB keep the source codepoints (fidelity);
      *  SVG/PDF paint by glyph id and are unaffected. This is the export-time successor to the old Canonicalizer. */
-    private static String nfkc(String s) {
+    public static String nfkc(String s) {
         return s == null || s.isEmpty() ? "" : Normalizer.normalize(OVERLAY.matcher(s).replaceAll("$1\u0338"), Normalizer.Form.NFKC);
     }
 
@@ -201,20 +203,51 @@ public final class OCDIndex {
      *  when {@code page >= 0}), or — for a node with no resolvable refs (e.g. a cell built from a
      *  straddling run) — its denormalized {@link OCDStructNode#text()}. The one resolver all writers share. */
     public String text(OCDStructNode s, int page) {
+        List<Piece> pieces = new ArrayList<>();
+        boolean resolved = pieces(s, page, pieces);
+        StringBuilder b = new StringBuilder();
+        for (Piece p : pieces) b.append(p.text());
+        String tt = b.toString().strip();
+        // the denormalized text stands in only for refs that resolve to nothing — never for a hidden layer's
+        return nfkc(!tt.isEmpty() || resolved ? tt : (s.text() == null ? "" : s.text().strip()));
+    }
+
+    /** One run's share of a structure node's text: the run, the page it was referenced from, and the characters
+     *  it adds to the read-out — the space before it included, a line-final hyphen the next run took back
+     *  excluded. Joined in order, the pieces ARE {@link #text(OCDStructNode)} before NFKC and the outer strip. */
+    public record Piece(int page, OCDText run, String text) {}
+
+    /** The pieces of {@code s}'s text, in reading order ({@link Piece}); empty when its refs resolve to no text.
+     *  A writer that marks the text by its runs (emphasis, a raised figure, a link) reads it here, so its words
+     *  are the read-out's, character for character. */
+    public List<Piece> pieces(OCDStructNode s) {
+        List<Piece> out = new ArrayList<>();
+        pieces(s, -1, out);
+        return out;
+    }
+
+    private boolean pieces(OCDStructNode s, int page, List<Piece> out) {
         List<Run> runs = new ArrayList<>();
         boolean resolved = collect(s, page, runs);                // own refs + inline-descendant refs (SPAN/CODE/OTHER)
         // Reading order is the content's order, which the analysis set (XYCut) — never the ids, which a
         // restructure leaves behind and which made a second, hidden reading-order authority.
         runs.sort(java.util.Comparator.comparingInt(Run::page).thenComparingInt(r -> position.getOrDefault(r.text(), Integer.MAX_VALUE)));
         StringBuilder b = new StringBuilder();
+        List<Integer> ends = new ArrayList<>();
+        List<Run> kept = new ArrayList<>();
         OCDText prev = null;
         for (Run rr : runs) {                                     // assemble across refs so a word split over runs stays whole
             OCDText t = rr.text();
-            if (t.text() != null && !t.text().isEmpty()) { join(b, t, prev, vocabulary); prev = t; }
+            if (t.text() == null || t.text().isEmpty()) continue;
+            int taken = join(b, t, prev, vocabulary);
+            if (taken > 0) ends.set(ends.size() - 1, ends.getLast() - taken);
+            ends.add(b.length());
+            kept.add(rr);
+            prev = t;
         }
-        String tt = b.toString().strip();
-        // the denormalized text stands in only for refs that resolve to nothing — never for a hidden layer's
-        return nfkc(!tt.isEmpty() || resolved ? tt : (s.text() == null ? "" : s.text().strip()));
+        for (int i = 0, from = 0; i < kept.size(); from = ends.get(i), i++)
+            out.add(new Piece(kept.get(i).page(), kept.get(i).text(), b.substring(from, ends.get(i))));
+        return resolved;
     }
 
     /** Gather the text runs of {@code s}: its own refs plus those of its inline descendants

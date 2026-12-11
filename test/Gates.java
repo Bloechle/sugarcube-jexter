@@ -39,7 +39,9 @@
 //             read unless it is the whole book, and its table of contents reaches every heading, nested
 //             as the headings are — once a stamp in the margin and half of a wrapped title were chapters.
 //   REFLOW    the reflow book says what the page shows: a TeX font's series names its weight (CMBX10 is bold,
-//             with no /FontWeight said).
+//             with no /FontWeight said); a word set in italic or bold inside a line is <em> or <strong>, a
+//             figure raised or lowered off the line <sup> or <sub>, words under a URI link an <a> — and a
+//             paragraph set wholly in one style marks nothing, a math italic is no emphasis.
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -150,7 +152,7 @@ public final class Gates {
             gate("LAYERS",   () -> layers(src, model));
             gate("FIGURES",  () -> figures(model, src));
             gate("BOOK",     () -> book(pdf.getName(), src));
-            gate("REFLOW",   () -> reflow(pdf.getName(), model));
+            gate("REFLOW",   () -> reflow(pdf.getName(), model, src));
             gate("HOSTILE",  () -> hostile(ocd, tmp));
         }
         current = "(once)";
@@ -869,8 +871,20 @@ public final class Gates {
 
     // ── REFLOW ───────────────────────────────────────────────────────────────────
 
-    private static List<String> reflow(String name, OCDDocument model) throws Exception {
+    private static List<String> reflow(String name, OCDDocument model, byte[] src) throws Exception {
         List<String> bad = new ArrayList<>();
+        String book = zipText(to(src, "epub-reflow"));
+        if (name.startsWith("text_tex_bold")) {
+            if (!book.contains("<strong>Definition 1</strong>")) bad.add("the TeX label set in CMBX10 is no <strong>");
+            if (book.contains("<em>x</em>")) bad.add("a variable in CMMI10, math italic, is written as emphasis");
+        }
+        if (name.startsWith("text_inline_marks")) {
+            for (String m : List.of("<em>emphasis</em>", "<strong>strength</strong>", "H<sub>2</sub>O", "m<sup>2</sup>",
+                                    "<a href=\"https://example.org/marks\">example.org/marks</a>"))
+                if (!book.contains(m)) bad.add("the reflow book misses " + m);
+            int whole = book.indexOf("A paragraph set wholly in italic");
+            if (whole < 0 || book.substring(whole, book.indexOf("</p>", whole)).contains("<em>")) bad.add("a paragraph set wholly in italic is marked as emphasis");
+        }
         if (name.startsWith("text_tex_bold"))
             for (OCDFont f : model.fonts().values()) {
                 String fam = f.family() == null ? "" : f.family();
