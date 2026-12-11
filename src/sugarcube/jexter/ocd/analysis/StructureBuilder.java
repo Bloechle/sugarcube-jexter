@@ -43,8 +43,12 @@ public final class StructureBuilder {
     private static final double SUPER_RATIO       = 0.8;    // a pure-digit run <= this x the line size is a footnote-ref superscript
 
     /** Build the heuristic HEADING/PARAGRAPH tree. Headings come from the {@link FontProfile} recurrence —
-     *  no size-ratio or table/list/figure parameters: those concerns are deferred to a model's pass in the host. */
-    public static void build(OCDDocument doc) {
+     *  no size-ratio or table/list/figure parameters: those concerns are deferred to a model's pass in the host —
+     *  except where the caller's {@link StyleRoles} name a block's style: then its rule decides, first.
+     *
+     *  @param doc   the document
+     *  @param rules the caller's style rules ({@link StyleRoles#NONE}: the heuristic alone) */
+    public static void build(OCDDocument doc, StyleRoles rules) {
         List<Block> blocks = new ArrayList<>();
         for (List<Block> pageBlocks : orderedBlocksByPage(doc).values()) blocks.addAll(pageBlocks);
         if (blocks.isEmpty()) return;
@@ -55,14 +59,21 @@ public final class StructureBuilder {
         Paragraphs paragraphs = new Paragraphs();
         for (Block b : blocks) {
             OCDStructNode container = headings.isEmpty() ? root : headings.peek();
-            if (isFurniture(b))   continue;                       // running heads and folios are no part of the text
-            if (isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            String role = rules.role(b, doc);                      // the caller's word on the style, before any guess
+            if ("skip".equals(role)) continue;
+            if (role != null && role.startsWith("h")) {
+                addHeading(b.page, Integer.parseInt(role.substring(1)), headingIds(b), headings, root);
+                paragraphs.interrupt(b);
+                continue;
+            }
+            if (isFurniture(b)) continue;                          // running heads and folios are no part of the text
+            if (role == null && isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else                  paragraphs.add(container, b);
         }
         doc.structures().removeIf(st -> "heuristic".equals(st.id()));     // idempotent re-run / generate-outline
         doc.addStructure(new OCDStructure("heuristic", "Heuristic", OCDStructure.Source.HEURISTIC)
                 .by("StructureBuilder").at(JxClock.millis())
-                .how("XY-Cut+ geometry \u00b7 FontProfile recurrence").root(root));
+                .how("XY-Cut+ geometry \u00b7 FontProfile recurrence" + (rules.any() ? " \u00b7 styleRoles " + rules.text() : "")).root(root));
     }
 
     /** Collect the page's <b>text</b> blocks (read back from the physical paragraphs — no re-segmentation).

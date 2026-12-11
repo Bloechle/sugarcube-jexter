@@ -11,6 +11,7 @@ import sugarcube.jexter.core.JxColor;
 import sugarcube.jexter.core.JxLog;
 import sugarcube.jexter.core.JxStringer;
 import sugarcube.jexter.ocd.analysis.AnalysisStages;
+import sugarcube.jexter.ocd.analysis.StyleRoles;
 import sugarcube.jexter.ocd.io.OCDReader;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDLink;
@@ -235,6 +236,7 @@ public final class Conversion {
         MD         ("md",          "text/markdown; charset=utf-8", true,  MarkdownWriter::write),
         OCD        ("ocd",         "application/epub+zip",         false, OcdEpubWriter::write),   // the OCD-EPUB working format (SVG-OCD pages + ocd/ members)
         STAGES     ("stages",      "application/json; charset=utf-8", true, AnalysisStages::write),
+        STYLES     ("styles",      "application/json; charset=utf-8", true, StyleRoles::write),     // the text styles, a selector each, for styleRoles
         AUDIT      ("audit",       "application/json; charset=utf-8", true, RedactionAudit::write),  // what is still under the boxes
         ZONES      ("zones",       "application/json; charset=utf-8", true, Conversion::zones),       // matches of ?match=regex, as zones
         PATCH      ("patch",       "application/zip",              false, OcdEpubWriter::patch);      // only the members a redaction changed
@@ -289,6 +291,7 @@ public final class Conversion {
                 case MD          -> "document.md";
                 case OCD         -> "document.ocd.epub";
                 case STAGES      -> "analysis.json";
+                case STYLES      -> "styles.json";
                 case AUDIT       -> "audit.json";
                 case ZONES       -> "zones.json";
                 case PATCH       -> "patch.zip";

@@ -63,8 +63,9 @@
 //             4000-pt page, a cyclic outline and tag tree, a page selection repeating a page 3000 times —
 //             and a host whose locale writes its own digits writes the same bytes.
 //
-//   CALLER    once: what a caller states over the source — the picture settings (imageMaxDpi, imageQuality: the
-//             reading books only), the metadata options reach the OPF of every EPUB, the
+//   CALLER    once: what a caller states over the source — the style rules (styleRoles: the styles target's verdict
+//             rebuilds the headings, a rule wins over bookmarks, skip and unnamed styles), the picture settings
+//             (imageMaxDpi, imageQuality: the reading books only), the metadata options reach the OPF of every EPUB, the
 //             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
 //             text a link (its sentence's punctuation left out), drawn in the fixed EPUB, never doubling a source link.
 //   ALIGN     once: the reflow bench's alignment (the skill's ReflowBench, compiled here) shares a block's words
@@ -1583,6 +1584,7 @@ public final class Gates {
         String page = member(Conversion.convert(src, "epub", Map.of("detectLinks", "true")).bytes(), "page-001.xhtml");
         for (String u : want) if (!page.contains("href=\"" + u + "\"")) bad.add("fixed EPUB: no anchor to " + u);
         bad.addAll(pictures());
+        bad.addAll(styleRoles());
         return bad;
     }
 
@@ -1617,6 +1619,45 @@ public final class Gates {
         if (!a.keySet().equals(b.keySet()) || a.keySet().stream().anyMatch(k -> !java.util.Arrays.equals(a.get(k), b.get(k))))
             bad.add("ocd: the picture settings reached the model's container");
         return bad;
+    }
+
+    /** styleRoles and the styles target: the present verdict sent back as rules rebuilds the same headings (a
+     *  heuristic book, a bookmarked one); a rule decides over the heuristic and the bookmarks (a level changed, a
+     *  heading made body text, a style left out of the reading text but kept on the page); a style no rule names is
+     *  body text, `*=auto` hands it back to the heuristic; a rule that does not parse says why. */
+    private static List<String> styleRoles() throws Exception {
+        List<String> bad = new ArrayList<>();
+        for (String name : List.of("doc_chapters", "doc_chapters_outline")) {
+            byte[] src = Files.readAllBytes(CORPUS.resolve(name + ".pdf"));
+            var styles = sugarcube.jexter.core.JxJson.asObj(sugarcube.jexter.core.JxJson.parse(
+                    new String(to(src, "styles"), StandardCharsets.UTF_8)));
+            String rules = (String) styles.get("rules");
+            List<String> plain = headings(to(src, "md"));
+            if (plain.size() < 4) bad.add(name + ": only " + plain.size() + " headings to check against");
+            if (!headings(Conversion.convert(src, "md", Map.of("styleRoles", rules)).bytes()).equals(plain))
+                bad.add(name + ": the styles target's rules « " + rules + " » do not rebuild its headings");
+            if (!headings(Conversion.convert(src, "md", Map.of("styleRoles", "*=auto")).bytes()).equals(plain)
+                    && name.equals("doc_chapters")) bad.add(name + ": *=auto is not the heuristic");
+        }
+        byte[] src = Files.readAllBytes(CORPUS.resolve("doc_chapters_outline.pdf"));
+        List<String> h = headings(Conversion.convert(src, "md", Map.of("styleRoles", "24pt=h1; 16pt=h1; 14pt=p")).bytes());
+        if (h.stream().noneMatch(x -> x.startsWith("# 1 The first part")) || h.stream().anyMatch(x -> x.contains("1.1 Where the river")))
+            bad.add("a rule did not win over the bookmarks: " + h);
+        String md = new String(Conversion.convert(src, "md", Map.of("styleRoles", "16pt=h1; 14pt=skip")).bytes(), StandardCharsets.UTF_8);
+        if (md.contains("Where the river begins")) bad.add("a skipped style is still in the reading text");
+        if (!new String(Conversion.convert(src, "md", Map.of("styleRoles", "16pt=h1")).bytes(), StandardCharsets.UTF_8).contains("Where the river begins"))
+            bad.add("an unnamed style is not body text");
+        if (!members(Conversion.convert(src, "epub", Map.of("styleRoles", "14pt=skip")).bytes()).contains("Where the river begins"))
+            bad.add("a skipped style left the page");
+        for (String wrong : List.of("12pt boldd=h2", "14pt=h7", "nothing here"))
+            try { Conversion.convert(src, "md", Map.of("styleRoles", wrong)); bad.add("« " + wrong + " » was accepted"); }
+            catch (IllegalArgumentException e) { if (!e.getMessage().startsWith("styleRoles:")) bad.add("« " + wrong + " »: " + e.getMessage()); }
+        return bad;
+    }
+
+    /** The heading lines of a Markdown. */
+    private static List<String> headings(byte[] md) {
+        return new String(md, StandardCharsets.UTF_8).lines().filter(l -> l.startsWith("#")).toList();
     }
 
     /** The image members of a zip, by name. */

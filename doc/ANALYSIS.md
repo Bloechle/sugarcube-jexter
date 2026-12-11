@@ -293,6 +293,17 @@ establish.
   first on the next page — a legend, the labels of an infographic set over the columns (under 4 lines and
   100 characters) — do not close it: the sequel read after them still joins, and they follow it.
 
+- **The caller's style rules come first** (`StyleRoles`, option `styleRoles`). A layout program sets each
+  heading level in one style, so a caller can state the structure in a few rules — `18pt bold=h1; #1f4e79
+  11pt=h2; 7pt=skip` — matched on a block's DOMINANT style (font name, half-point size, weight, slant,
+  colour), the first match deciding: `h1`–`h6` a heading whatever its length or recurrence, `p` body text,
+  `skip` out of the reading text (still on the page), `auto` the heuristic. The rules ARE the structure: a
+  block no rule names is body text (running furniture still left out), and their tree is the document's
+  default, over a tag tree or bookmarks. The `styles` target lists the styles, each with the selector that
+  names it, and the tree's present verdict as one rule string — sent back, it rebuilds the same headings
+  (CALLER); a bookmarked book read by style may gain headings its bookmarks left out (a pdfLaTeX thesis: 35
+  → 46). Typography, never words: geometry-first holds.
+
 Recurrence is the load-bearing discriminant: a one-off large decoration or a figure's internal label
 never becomes a heading because its style does not recur. And a style that sets running text — two paragraphs of copy
 or more (four lines and more) — is no heading style however large: an article set larger than the rest

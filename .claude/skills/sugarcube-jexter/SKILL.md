@@ -507,6 +507,13 @@ Analysis (`ocd.analysis`)
   level it fixed that page's column order, but the bottom box still came between a column and its sequel,
   and three new mid-sentence cuts appeared in other reports: a trade, not a gain — reverted. What is left of those pairs is a grid of short
   titles side by side read row by row (a contents page), not a leading.
+- **Style rules** (`StyleRoles`, `styleRoles`, target `styles`): the caller's rules match a block's DOMINANT
+  style and decide first. First design let an unnamed style fall back on the heuristic: one rule on a
+  bookmarked thesis switched it from its bookmarks' tree to the heuristic's and 35 headings became 364. So
+  the rules ARE the structure (unnamed = body text, `*=auto` to ask for the heuristic), and the styles
+  target hands back the present verdict as a rule string to edit. « skip » in that table means NO block of
+  the style is in the tree (labels inside drawings), never a majority: by majority, a style half in figures
+  dropped its body text from the round trip.
 - A line-final hyphen is judged by the document's own words (`OCDIndex` `Vocabulary`, mirrored by `ocd.js`
   `keepsHyphen` for read-aloud and search — the bench `hyphens.mjs` fails when they drift): the compound
   written whole keeps it, the word written whole drops it, else lowercase → rejoined, capital → kept; never a

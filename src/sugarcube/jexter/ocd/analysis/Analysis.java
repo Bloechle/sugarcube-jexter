@@ -72,14 +72,17 @@ public final class Analysis {
      *   <li>else <b>neither</b> — the heuristic {@link StructureBuilder} is the fallback.</li>
      * </ol>
      * {@link ConvertOptions#GENERATE_OUTLINE} forces the heuristic on top, <b>in parallel</b>, without removing
-     * whatever native structure is present (the user explicitly asked to generate one).
+     * whatever native structure is present (the user explicitly asked to generate one). The caller's
+     * {@link ConvertOptions#STYLE_ROLES} force it too, and make it the default: rules a caller states win.
      */
     private static void buildOutline(OCDDocument doc, ConvertOptions opts, boolean pdfTagged) {
         boolean bookmarks = !doc.outline().isEmpty();
         if (!pdfTagged && bookmarks) BookmarkStructureBuilder.build(doc);            // resolve nav → real structure, now
         boolean hasNative = pdfTagged || doc.structureById("outline") != null;   // bookmarks naming nothing in the text build none
-        if (opts.get(ConvertOptions.GENERATE_OUTLINE) || !hasNative)
-            StructureBuilder.build(doc);                                          // forced parallel, or the only source
+        StyleRoles rules = StyleRoles.of(opts);                                  // the caller's style rules: their structure is THE one
+        if (opts.get(ConvertOptions.GENERATE_OUTLINE) || !hasNative || rules.any())
+            StructureBuilder.build(doc, rules);                                   // forced parallel, or the only source
+        if (rules.any()) doc.defaultStructureId("heuristic");
     }
 
     /** Re-segment the text of an already-loaded document — no PDF re-import. Cleans to the shared base
@@ -105,7 +108,7 @@ public final class Analysis {
     public static void restructureHierarchy(OCDDocument doc, ConvertOptions opts) {
         clearHeadingRoles(doc);
         if (opts.get(ConvertOptions.DETECT_HEADERS)) Furniture.detect(doc);   // running heads/feet → roles (excluded from headings)
-        StructureBuilder.build(doc);                                          // FontProfile recurrence → HEADING/PARAGRAPH
+        StructureBuilder.build(doc, StyleRoles.of(opts));                     // FontProfile recurrence → HEADING/PARAGRAPH, the caller's style rules first
         Figures.place(doc, Tables.place(doc));                                // and the tables and the body's pictures, as in run
         doc.defaultStructureId("heuristic");
         HeadingRoles.project(doc);                                            // heuristic structure → page roles

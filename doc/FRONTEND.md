@@ -21,7 +21,7 @@ that consumer's business, outside this repository.
 |--------|-------|--------------|---------|
 | `POST` | `/api/convert?to=<target>[&<opt>=<val>…]` | a **PDF** (`%PDF`) → import+export · or an **OCD-EPUB** (`PK` zip) → re-export | the artifact bytes (media type + `Content-Disposition` from jexter) |
 | `GET`  | `/api/options` | — | `{ options:[ {key,label,help,type,group,local,def} … ] }` — `local` marks an option naming a file of the engine's machine (`ConvertOptions.LOCAL`), which a request may not set (`fromRequest`: a 400) |
-| `GET`  | `/api/targets` | — | `{ targets:[ "svg","pdf","epub","epub-reflow","html","md","ocd","stages","audit","zones","patch" ] }` — `Conversion.Target`, the only list |
+| `GET`  | `/api/targets` | — | `{ targets:[ "svg","pdf","epub","epub-reflow","html","md","ocd","stages","styles","audit","zones","patch" ] }` — `Conversion.Target`, the only list |
 | `GET`  | `/api/health`  | — | `"ok"` (liveness) |
 
 - **`to`** is the only consumed query key; every other key is forwarded verbatim

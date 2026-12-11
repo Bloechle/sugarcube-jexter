@@ -164,6 +164,19 @@ public final class ConvertOptions {
           + "this; the generated outline is added alongside the existing one (it is never replaced).",
             Type.BOOL, Boolean.FALSE, Group.STRUCTURE);
 
+    public static final Opt<String> STYLE_ROLES = new Opt<>(
+            "styleRoles",
+            "Style roles",
+            "Rules that give a text style its role, over the heuristic: 'selector=role' separated by ';', the first "
+          + "match deciding. A selector holds conditions on a block's dominant style, all of which must hold: a size "
+          + "(14pt, or 12-16pt), bold or regular, italic or upright, font:name (part of the font's name), #rrggbb, or "
+          + "* for any block. A role is h1 to h6, p (body text, never a heading), skip (no part of the text) or auto "
+          + "(the heuristic judges). Example: '18pt bold=h1; #1f4e79 11pt=h2; 7pt=skip'. The rules ARE the structure: "
+          + "a block no rule names is body text ('*=auto' last lets the heuristic judge them), and their tree becomes "
+          + "the document's own, over a tag tree or bookmarks. The 'styles' target lists the document's styles, a "
+          + "selector each, and the present verdict as rules to edit.",
+            Type.STRING, "", Group.STRUCTURE);
+
     // ── METADATA — the document's own description, set by the caller over what the source says ──
     // Applied to the model before any projection (Conversion), so every target agrees: the OPF of the
     // EPUBs, the PDF's info, the OCD-EPUB. An empty value leaves the source's own untouched.
@@ -322,7 +335,7 @@ public final class ConvertOptions {
     public static final List<Opt<?>> ALL = List.<Opt<?>>of(
             MERGE_GLYPH_CLIPS, RASTERIZE_GROUPS, GROUP_RASTER_DPI, IMAGE_DPI, OCR_PREP, OCR_TEXT, OCR_LANG, RENDER_ANNOTATIONS,
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
-            GRAPHICS, GENERATE_OUTLINE, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
+            GRAPHICS, GENERATE_OUTLINE, STYLE_ROLES, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
             TITLE, AUTHORS, DESCRIPTION, PUBLISHER, IDENTIFIER, LANGUAGE, RIGHTS,
             NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
 
