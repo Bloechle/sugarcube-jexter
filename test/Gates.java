@@ -38,6 +38,8 @@
 //   BOOK      the reflow book is cut in chapters that stand: none is only a heading, none too short to
 //             read unless it is the whole book, and its table of contents reaches every heading, nested
 //             as the headings are — once a stamp in the margin and half of a wrapped title were chapters.
+//   REFLOW    the reflow book says what the page shows: a TeX font's series names its weight (CMBX10 is bold,
+//             with no /FontWeight said).
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -148,6 +150,7 @@ public final class Gates {
             gate("LAYERS",   () -> layers(src, model));
             gate("FIGURES",  () -> figures(model, src));
             gate("BOOK",     () -> book(pdf.getName(), src));
+            gate("REFLOW",   () -> reflow(pdf.getName(), model));
             gate("HOSTILE",  () -> hostile(ocd, tmp));
         }
         current = "(once)";
@@ -861,6 +864,20 @@ public final class Gates {
             if (!java.util.regex.Pattern.compile("1 The first part</a>\\s*<ol>\\s*<li><a href=\"[^\"]+\">1\\.1 ").matcher(nav).find())
                 bad.add("1.1 is not nested under 1 in the table of contents");
         }
+        return bad;
+    }
+
+    // ── REFLOW ───────────────────────────────────────────────────────────────────
+
+    private static List<String> reflow(String name, OCDDocument model) throws Exception {
+        List<String> bad = new ArrayList<>();
+        if (name.startsWith("text_tex_bold"))
+            for (OCDFont f : model.fonts().values()) {
+                String fam = f.family() == null ? "" : f.family();
+                boolean bold = fam.matches(".*(CMBX10|SFBX1095|SFSX1440)");
+                if (fam.matches(".*(CMR10|CMBX10|SFBX1095|SFSX1440|CMMI10)") && f.isBold() != bold)
+                    bad.add("the TeX font " + fam + " reads " + (bold ? "regular" : "bold") + ": its series names its weight");
+            }
         return bad;
     }
 

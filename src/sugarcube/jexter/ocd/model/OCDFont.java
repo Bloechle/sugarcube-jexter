@@ -167,7 +167,24 @@ public final class OCDFont {
     // ── style helpers ───────────────────────────────────────────────────────────
     public boolean isBold() {
         return "bold".equalsIgnoreCase(weight)
-                || (name != null && name.toLowerCase(Locale.ROOT).contains("bold"));
+                || (name != null && name.toLowerCase(Locale.ROOT).contains("bold"))
+                || texBold(family) || texBold(name);
+    }
+
+    /** A TeX font's name says its series, and pdfLaTeX writes no {@code /FontWeight}: in Karl Berry's scheme
+     *  (Computer Modern, the EC and cm-super fonts) the letters between the family and the design size carry
+     *  « b » (bold: {@code CMB10}, {@code CMBXTI10}, {@code SFBI1095}), « bx » (bold extended: {@code CMSSBX10}),
+     *  « rb » ({@code ECRB}) or « sx » (sans bold extended: {@code SFSX1440}), and math's {@code CMMIB}.
+     *  « br » is CM Bright, a family, not a series. A convention of the fonts' names, not a lexicon of the text. */
+    private static final java.util.regex.Pattern TEX = java.util.regex.Pattern.compile("(?:[A-Z]{6}\\+)?(cm|ec|tc|sf)([a-z]+)\\d+", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static boolean texBold(String fontName) {
+        if (fontName == null) return false;
+        var m = TEX.matcher(fontName);
+        if (!m.matches()) return false;
+        String series = m.group(2).toLowerCase(Locale.ROOT);
+        return series.startsWith("b") && !series.startsWith("br") || series.startsWith("rb") || series.startsWith("sx")
+                || series.contains("bx") || series.equals("mib");
     }
     private Boolean serif;   // null = the document did not say
 

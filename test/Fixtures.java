@@ -67,6 +67,7 @@ final class Fixtures {
         FEATURES.put("text_ligature", (Page) Fixtures::ligature);
         FEATURES.put("text_tex_names", (Page) Fixtures::texNames);
         FEATURES.put("text_press", (Page) Fixtures::press);
+        FEATURES.put("text_tex_bold", (Page) Fixtures::texBold);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
         FEATURES.put("vector_transforms", (Page) Fixtures::transforms);
@@ -368,6 +369,40 @@ final class Fixtures {
         f.getCOSObject().setItem(COSName.ENCODING, enc);
         WORDS.put("text_tex_names", List.of("Union \u22C3 of the sets, and x \u2260 y."));
         text(cs, f, 14, 20 * MM, H - 50 * MM, "Union B of the sets, and x A= y.");
+    }
+
+    /**
+     * Fonts named as TeX names them — the series in the name, the descriptor silent on the weight: a body in
+     * « CMR10 » opening on a label in « CMBX10 », then a line in « SFBX1095 », « SFSX1440 » (cm-super's bold
+     * roman and bold sans) and « CMMI10 » (math italic, not bold). pdfLaTeX writes no /FontWeight.
+     */
+    private static void texBold(Doc d, PDPageContentStream cs) throws IOException {
+        PDFont roman = texFont(d, "CMR10");
+        runIn(cs, H - 50 * MM, texFont(d, "CMBX10"), "Definition 1", roman, " A space is a set with a topology on it, and every point of it lies in an open set.");
+        runIn(cs, H - 50 * MM - 20, texFont(d, "SFBX1095"), "Remark 2", roman, " The open sets are closed under finite intersections and arbitrary unions.");
+        runIn(cs, H - 50 * MM - 40, texFont(d, "SFSX1440"), "Example 3", texFont(d, "CMMI10"), " x");
+        text(cs, roman, 12, 20 * MM + 92, H - 50 * MM - 40, "lies in the real line, a metric space with the usual distance between points.");
+    }
+
+    /** A line opening on a run-in label: {@code label} in one font, the rest of the line in another, set on. */
+    private static void runIn(PDPageContentStream cs, float y, PDFont labelFont, String label, PDFont font, String rest) throws IOException {
+        cs.beginText();
+        cs.newLineAtOffset(20 * MM, y);
+        cs.setFont(labelFont, 12);
+        cs.showText(label);
+        cs.setFont(font, 12);
+        cs.showText(rest);
+        cs.endText();
+    }
+
+    /** Liberation Sans as a simple TrueType renamed as pdfTeX names a font: a subset tag and the TeX name, no weight. */
+    private static PDFont texFont(Doc d, String name) throws IOException {
+        PDTrueTypeFont f = PDTrueTypeFont.load(d.pdf, liberation(), WinAnsiEncoding.INSTANCE);
+        String tagged = "ABCDEF+" + name;
+        f.getCOSObject().setName(COSName.BASE_FONT, tagged);
+        f.getFontDescriptor().setFontName(tagged);
+        f.getFontDescriptor().getCOSObject().removeItem(COSName.FONT_WEIGHT);
+        return f;
     }
 
     private static void cjk(Doc d, PDPageContentStream cs) throws IOException {
