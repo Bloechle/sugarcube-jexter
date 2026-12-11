@@ -1162,10 +1162,11 @@ public class ReflowBench {
 
     record Result(String item, String arm, String model, boolean answered, double recall, double precision, double order,
                   String orderKind, Double headRecall, Double headPrecision, int tables, int tablesTruth, Double symbols,
-                  int maths, long in, long outTokens, long ms, boolean truncated, Aligned aligned) {}
+                  int maths, long in, long outTokens, long ms, boolean truncated, Aligned aligned,
+                  int lists, int items, int captions, int heads, int headsTruth) {}
 
     static Result result(Item it, String arm, String model, String html, Answer a, Aligned al) throws Exception {
-        if (html == null) return new Result(it.id, arm, model, false, 0, 0, 0, "", null, null, 0, 0, null, 0, 0, 0, 0, false, null);
+        if (html == null) return new Result(it.id, arm, model, false, 0, 0, 0, "", null, null, 0, 0, null, 0, 0, 0, 0, false, null, 0, 0, 0, 0, 0);
         if (!arm.equals("engine")) Files.writeString(out.resolve("html/" + it.id + "." + arm + "." + model + ".html"), html);
         El root = parse(html);
         El body = root.find("body");
@@ -1189,7 +1190,11 @@ public class ReflowBench {
         Double symbols = t.symbols.isEmpty() ? null : t.symbols.stream().filter(present::contains).count() / (double) t.symbols.size();
         return new Result(it.id, arm, model, true, t.bag.isEmpty() ? 1 : common / (double) t.bag.size(),
                 words.isEmpty() ? 0 : common / (double) words.size(), order, t.orderKind, hr, hp, tables, t.tables, symbols, maths,
-                a == null ? 0 : a.in, a == null ? 0 : a.outTokens, a == null ? 0 : a.ms, a != null && a.truncated, al);
+                a == null ? 0 : a.in, a == null ? 0 : a.outTokens, a == null ? 0 : a.ms, a != null && a.truncated, al,
+                (int) scope.all().stream().filter(e -> e.tag.equals("ul") || e.tag.equals("ol")).count(),
+                (int) scope.all().stream().filter(e -> e.tag.equals("li")).count(),
+                (int) scope.all().stream().filter(e -> e.tag.equals("figcaption")).count(),
+                heads.size(), t.headings == null ? -1 : t.headings.size());
     }
 
     static int common(List<String> a, List<String> b) {
@@ -1231,6 +1236,8 @@ public class ReflowBench {
             if (r.headRecall != null) j.num("headRecall", r.headRecall).num("headPrecision", r.headPrecision);
             j.num("tables", (long) r.tables).num("tablesTruth", (long) r.tablesTruth);
             if (r.symbols != null) j.num("symbols", r.symbols);
+            j.num("lists", (long) r.lists).num("items", (long) r.items).num("captions", (long) r.captions)
+             .num("headings", (long) r.heads).num("headingsTruth", (long) r.headsTruth);
             j.num("maths", (long) r.maths).num("inTokens", r.in).num("outTokens", r.outTokens).num("ms", r.ms).bool("truncated", r.truncated);
             if (r.aligned != null) j.num("coverage", r.aligned.coverage).bool("fallback", r.aligned.fallback)
                     .num("mathKept", (long) r.aligned.mathKept).num("mathRefused", (long) r.aligned.mathRefused)
@@ -1240,9 +1247,9 @@ public class ReflowBench {
         Files.writeString(out.resolve("results.json"), j.end().toString());
 
         StringBuilder md = new StringBuilder("# Reflow bench\n\nOne row per arm and source: the mean over its pages.\n\n");
-        md.append("| source | arm | model | pages | words R | words P | order | headings R/P | tables (truth) | symbols | <math> | tokens in/out a page | s a page |")
+        md.append("| source | arm | model | pages | words R | words P | order | headings R/P | headings (truth) | lists / items | captions | tables (truth) | symbols | <math> | tokens in/out a page | s a page |")
           .append(price == null ? "" : " $ a page |").append(" notes |\n");
-        md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|").append(price == null ? "" : "---|").append("---|\n");
+        md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|").append(price == null ? "" : "---|").append("---|\n");
         Map<String, List<Result>> rows = new LinkedHashMap<>();
         for (Result r : results) {
             rows.computeIfAbsent(r.item.replaceAll("-p\\d+$", "") + "\u0000" + r.arm + "\u0000" + r.model, k -> new ArrayList<>()).add(r);
@@ -1267,6 +1274,10 @@ public class ReflowBench {
               .append(" | ").append(pct(mean(rs, Result::recall))).append(" | ").append(pct(mean(rs, Result::precision)))
               .append(" | ").append(pct(mean(rs, Result::order)))
               .append(" | ").append(opt(rs, Result::headRecall)).append(" / ").append(opt(rs, Result::headPrecision))
+              .append(" | ").append(rs.stream().mapToInt(Result::heads).sum()).append(" (")
+              .append(rs.stream().allMatch(r -> r.headsTruth < 0) ? "?" : String.valueOf(rs.stream().mapToInt(r -> Math.max(0, r.headsTruth)).sum())).append(")")
+              .append(" | ").append(rs.stream().mapToInt(Result::lists).sum()).append(" / ").append(rs.stream().mapToInt(Result::items).sum())
+              .append(" | ").append(rs.stream().mapToInt(Result::captions).sum())
               .append(" | ").append(rs.stream().mapToInt(Result::tables).sum()).append(" (")
               .append(rs.stream().allMatch(r -> r.tablesTruth < 0) ? "?" : String.valueOf(rs.stream().mapToInt(r -> Math.max(0, r.tablesTruth)).sum())).append(")")
               .append(" | ").append(opt(rs, Result::symbols)).append(" | ").append(rs.stream().mapToInt(Result::maths).sum())
@@ -1277,6 +1288,8 @@ public class ReflowBench {
         });
         md.append("\nOrder truth: the tag tree for a tagged PDF, the content stream for the others. ")
           .append("Headings: the outline's titles or the heading tags; - where the page has none. ")
+          .append("Headings (truth): every heading written, against the outline's titles or heading tags — a theorem label made a heading counts against precision. ")
+          .append("Lists, captions, <math>: what each arm writes, counted (the truth has none). ")
           .append("Symbols: the page's math characters still in the output. Answers: ").append(out.resolve("answers")).append('\n');
         Files.writeString(out.resolve("report.md"), md);
         System.out.println(md);
