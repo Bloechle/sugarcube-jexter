@@ -29,9 +29,9 @@ import java.util.Set;
  *       (frame / background / full-width rule) and is never clustered; degenerate dots are dropped.</li>
  *   <li><b>Contiguity</b> — only a <i>contiguous run</i> in paint order is wrapped, so the grouping
  *       can never reorder painting (the fidelity bar is preserved exactly).</li>
- *   <li><b>Significance</b> — a run is a graphic only if its paths are not all the same width or all
- *       the same height (that signature is a grid / set of rules / a frame) and at least one path
- *       genuinely occupies the cluster's interior (real 2-D content, not just boundary lines).</li>
+ *   <li><b>Significance</b> — a run is a graphic only if its paths are not all rules (a ruled table), not
+ *       all the same width or all the same height (that signature is a grid / set of rules / a frame) and at
+ *       least one path genuinely occupies the cluster's interior (real 2-D content, not just boundary lines).</li>
  *   <li><b>Graphics limit</b> — pages with a huge number of paths (slide-deck vector explosions)
  *       are left untouched.</li>
  * </ul>
@@ -149,8 +149,15 @@ public final class GraphicClusterer {
         return true;
     }
 
+    /** A rule: a straight line across or down, as thin on its short side as a hairline or a pdfTeX box rule. */
+    private static boolean isRule(OCDPath p) {
+        JxRect r = p.bounds();
+        return Math.min(r.width(), r.height()) <= RULE_THICK;
+    }
+
     /** Port of pymupdf4llm's {@code is_significant}: the cluster must hold genuine 2-D content, not a
-     *  grid / set of rules / a bare frame. A run whose paths share one extent (all the same width or all
+     *  grid / set of rules / a bare frame. Rules alone, across and down, are a ruled table, never a drawing:
+     *  taken as one, it engulfed its cells' words and the book showed the table as a picture. A run whose paths share one extent (all the same width or all
      *  the same height) is a grid of rules — <i>unless</i> the repeated marks are solid 2-D blocks (a row
      *  of panels, the bars of a chart), which is a real drawing. At least one such mark must occupy the
      *  cluster's ~90% interior. */
@@ -158,6 +165,8 @@ public final class GraphicClusterer {
         JxRect box = JxRect.EMPTY;
         for (OCDPath p : paths) box = box.union(p.bounds());
         if (box.isEmpty()) return false;
+
+        if (paths.stream().allMatch(GraphicClusterer::isRule)) return false;   // rules only, across and down: a ruled table
 
         Set<Long> widths = new HashSet<>(), heights = new HashSet<>();
         for (OCDPath p : paths) {

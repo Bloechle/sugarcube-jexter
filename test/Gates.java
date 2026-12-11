@@ -46,7 +46,8 @@
 //             a number is none; a paragraph set right under or over a figure is its <figcaption>, the text
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
 //             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, and a
-//             bookmark names its title when the spacer cut a word of it, or when it lands before the page break.
+//             bookmark names its title when the spacer cut a word of it, or when it lands before the page break;
+//             a table ruled with thin rules stays text, never a picture that takes its words.
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -928,6 +929,11 @@ public final class Gates {
             List<String> heads = md.lines().filter(l -> l.startsWith("#")).toList();
             if (heads.size() != 3 || !heads.get(1).contains("2 The sec") || !heads.get(2).contains("3 The third keeper"))
                 bad.add("the bookmarks do not name their titles (a word cut in two, a destination before the page break): " + heads);
+        }
+        if (name.startsWith("doc_ruled_table")) {
+            if (book.contains("<figure")) bad.add("the ruled table became a picture");
+            String md = new String(to(src, "md"), StandardCharsets.UTF_8);
+            for (String w : List.of("Keeper", "Bruno", "1988", "15")) if (!md.contains(w)) { bad.add("the table's words are not read: " + w); break; }
         }
         if (name.startsWith("doc_captions")) {
             var figs = java.util.regex.Pattern.compile("(?s)<figure>(.*?)</figure>").matcher(book);

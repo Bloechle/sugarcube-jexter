@@ -72,6 +72,7 @@ final class Fixtures {
         FEATURES.put("doc_lists", (Whole) Fixtures::lists);
         FEATURES.put("doc_captions", (Whole) Fixtures::captions);
         FEATURES.put("doc_front_matter", (Whole) Fixtures::frontMatter);
+        FEATURES.put("doc_ruled_table", (Whole) Fixtures::ruledTable);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
         FEATURES.put("vector_transforms", (Page) Fixtures::transforms);
@@ -497,6 +498,26 @@ final class Fixtures {
         outline.addLast(item("3 The third keeper", d.pdf.getPage(2), 40));   // hyperref's anchor: the foot of the page before
         outline.openNode();
         d.pdf.getDocumentCatalog().setDocumentOutline(outline);
+    }
+
+    /**
+     * A table ruled as LaTeX's {@code tabular{|l|r|r|}} with {@code \\hline} sets it: thin horizontal and vertical
+     * rules round every cell, each rule its own filled box as pdfTeX paints it, a word or a number in each. Rules and text, no drawing: the words stay text.
+     */
+    private static void ruledTable(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            PDFont f = d.sans();
+            float x = 20 * MM, y = H - 30 * MM;
+            text(cs, f, 11, x, y, "The keepers and their years at the light, as the ledger lists them:");
+            String[][] rows = { { "Keeper", "From", "Years" }, { "Anna", "1961", "12" }, { "Bruno", "1973", "15" }, { "Clara", "1988", "13" } };
+            float[] cols = { x, x + 110, x + 190, x + 260 };
+            float top = y - 14, row = 18;
+            for (int r = 0; r <= rows.length; r++) { cs.addRect(cols[0], top - r * row - 0.2f, cols[3] - cols[0], 0.4f); cs.fill(); }   // pdfTeX: a rule is a filled box
+            for (float c : cols) { cs.addRect(c - 0.2f, top - rows.length * row, 0.4f, rows.length * row); cs.fill(); }
+            for (int r = 0; r < rows.length; r++)
+                for (int c = 0; c < 3; c++) text(cs, f, 11, cols[c] + 5, top - r * row - 13, rows[r][c]);
+            text(cs, f, 11, x, top - rows.length * row - 24, "The fourth keeper never came: the lamp was made automatic the year Clara left.");
+        }
     }
 
     /** A line opening on a run-in label: {@code label} in one font, the rest of the line in another, set on. */
