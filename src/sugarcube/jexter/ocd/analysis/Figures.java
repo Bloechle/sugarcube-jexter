@@ -26,7 +26,8 @@ import java.util.Map;
  * place in the reading order — so a reflowable book, HTML and Markdown show what the page shows.
  *
  * <p><b>Detect the obvious.</b> A picture on the page is a fact, not a guess: this pass decides nothing
- * about captions, tables or what a figure means (a language model's, in the host: doc/ANALYSIS.md). It only keeps out what a reader
+ * about tables or what a figure means (a language model's, in the host: doc/ANALYSIS.md), and its caption only by
+ * where it is set ({@link #CAPTION_GAP}: a paragraph right under or over the picture, set for it). It only keeps out what a reader
  * of a book must not see: a picture under the text (a scan behind its OCR words, a full-bleed background),
  * one repeated on most pages (a logo, a running decoration), page furniture, a layer switched off, and
  * specks too small to be a picture. A picture painted {@value #REPEATS} times or more on ONE page — the same
@@ -195,6 +196,104 @@ public final class Figures {
             Entry made = absorb(fig, region, entries);
             if (made == null) made = after(fig, at, entries, root, leading);
             entries.add(made);
+            caption(made, r, tokens, entries);
+        }
+    }
+
+    /** × the caption's text size: the widest gap between a picture and the paragraph that captions it. */
+    static final double CAPTION_GAP = 2.0;
+    /** × the text size: a line whose middle lies this close to the drawing is a label on its edge, not its caption. */
+    static final double LABEL_EDGE = 0.6;
+    /** × the caption's text size: its next piece is set at a line's leading under the one before. */
+    static final double CAPTION_LEADING = 0.6;
+    /** × the caption's text size: a caption centred on its picture sits this close to the picture's centre line. */
+    static final double CAPTION_CENTRE = 1.5;
+    /** Lines: a caption is a few lines at most; a taller block glued under a picture is the text going on. */
+    static final int CAPTION_LINES = 6;
+
+    /** A paragraph set against the figure — right under it, else right over it, in the next or the previous place
+     *  of the reading order, centred on it or within its width, a few lines long — is its CAPTION: it moves into
+     *  the FIGURE. The
+     *  lines of a caption that read as several paragraphs (a formula cut out of it) go with it while each is set
+     *  right under the one before. Text on both sides: the nearer one. Geometry only, no « Figure » or
+     *  « Abbildung »: the words say nothing here. */
+    private static void caption(Entry fig, Region r, List<Token> tokens, List<Entry> entries) {
+        List<OCDStructNode> kids = fig.parent.children();
+        int at = kids.indexOf(fig.node);
+        if (at < 0) return;
+        JxRect box = JxRect.EMPTY;
+        int page = tokens.get(r.tokens().first()).page();
+        for (int i : r.tokens()) box = box.union(tokens.get(i).node().ink());
+        for (OCDNode g : r.reach()) box = box.union(g.ink());
+        List<Entry> under = side(kids, at, 1, box, page, tokens, entries), over = side(kids, at, -1, box, page, tokens, entries);
+        List<Entry> took = under.isEmpty() ? over : over.isEmpty() ? under
+                : gap(under.get(0), box, 1, tokens, page) <= gap(over.get(0), box, -1, tokens, page) ? under : over;   // the nearer side
+        OCDStructNode caption = null;                               // ONE caption: its pieces' words joined in it
+        for (Entry e : took) {
+            kids.remove(e.node);
+            entries.remove(e);
+            if (caption == null) { caption = e.node.type(OCDStructNode.Type.CAPTION); fig.node.add(caption); }
+            else for (OCDStructNode.Ref ref : e.node.refs()) caption.addRef(ref.page(), ref.nodeId());
+        }
+    }
+
+    /** The caption on one side of the figure ({@code step} 1: read after it, under it; −1: read before it, over it). */
+    private static List<Entry> side(List<OCDStructNode> kids, int at, int step, JxRect box, int page, List<Token> tokens, List<Entry> entries) {
+        List<Entry> took = new ArrayList<>();
+        JxRect edge = box;
+        int lines = 0;
+        for (int k = at + step; k >= 0 && k < kids.size(); k += step) {
+            Entry e = entryOf(kids.get(k), entries);
+            if (e == null || e.node.type() != OCDStructNode.Type.PARAGRAPH || !e.node.children().isEmpty()) break;
+            if (e.reads.stream().anyMatch(i -> tokens.get(i).picture())) continue;              // words drawn in a picture: its labels, past them
+            Caption c = Caption.of(e, tokens, page);
+            if (c != null && edge == box && c.lines == 1                                       // a label left on the drawing's edge: past it
+                    && box.inflate(LABEL_EDGE * c.size, LABEL_EDGE * c.size).contains(c.ink.cx(), c.ink.cy())) continue;
+            if (c == null || !c.against(edge, box, step, edge != box) || (lines += c.lines) > CAPTION_LINES) break;
+            took.add(e);
+            edge = c.ink;
+            if (step < 0) break;                                    // a caption over a picture is one block
+        }
+        return took;
+    }
+
+    private static double gap(Entry e, JxRect box, int step, List<Token> tokens, int page) {
+        Caption c = Caption.of(e, tokens, page);
+        return c == null ? Double.MAX_VALUE : step > 0 ? box.y() - c.ink.maxY() : c.ink.y() - box.maxY();
+    }
+
+    private static Entry entryOf(OCDStructNode n, List<Entry> entries) {
+        for (Entry e : entries) if (e.node == n) return e;
+        return null;
+    }
+
+    /** A paragraph read as a caption candidate: its ink, its text size and its line count — all on one page. */
+    private record Caption(JxRect ink, double size, int lines) {
+        static Caption of(Entry e, List<Token> tokens, int page) {
+            JxRect ink = JxRect.EMPTY;
+            double size = 0;
+            int lines = 0;
+            for (int i : e.reads) {
+                Token t = tokens.get(i);
+                if (t.page() != page || t.picture() || isCopy(t.node())) return null;
+                ink = ink.union(t.node().ink());
+                lines += (int) t.node().stream().filter(n -> n instanceof OCDBreak).count() + 1;
+                for (OCDText x : t.node().stream().filter(OCDText.class::isInstance).map(OCDText.class::cast).toList()) size = Math.max(size, x.fontSize());
+            }
+            return ink.isEmpty() || size <= 0 ? null : new Caption(ink, size, lines);
+        }
+
+        /** Set against {@code edge} (the picture, or the caption's piece above it: {@code goesOn}, then at a line's
+         *  leading) on the side {@code step} says (Y-up), and set FOR the picture: centred on it, within its width, or
+         *  flush with its left edge.
+         *  A paragraph of the text set flush at the column's margin under a centred drawing is the text going on. */
+        boolean against(JxRect edge, JxRect picture, int step, boolean goesOn) {
+            double gap = step > 0 ? edge.y() - ink.maxY() : ink.y() - edge.maxY();
+            boolean near = gap > -0.5 * size && gap <= (goesOn ? CAPTION_LEADING : CAPTION_GAP) * size;
+            boolean centred = Math.abs(ink.cx() - picture.cx()) <= CAPTION_CENTRE * size;
+            boolean within = ink.x() >= picture.x() - size && ink.right() <= picture.right() + size;
+            boolean aligned = Math.abs(ink.x() - picture.x()) <= size;              // set flush with the picture's edge
+            return near && (centred || within || aligned);
         }
     }
 

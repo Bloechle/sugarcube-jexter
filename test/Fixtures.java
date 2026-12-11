@@ -70,6 +70,7 @@ final class Fixtures {
         FEATURES.put("text_tex_bold", (Page) Fixtures::texBold);
         FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
         FEATURES.put("doc_lists", (Whole) Fixtures::lists);
+        FEATURES.put("doc_captions", (Whole) Fixtures::captions);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
         FEATURES.put("vector_transforms", (Page) Fixtures::transforms);
@@ -438,6 +439,28 @@ final class Fixtures {
             text(cs, f, 11, x + 12, y, "3."); text(cs, f, 11, x + 26, y, "bring the boat back before the light goes down."); y -= 23;
             text(cs, f, 11, x, y, "4 boats were lost last winter, none of them taken out by the rules above, and the"); y -= 13;
             text(cs, f, 11, x, y, "harbour master wrote the rules again after the storm that took them away."); y -= 15;
+        }
+    }
+
+    /**
+     * Captions as a book sets them: a paragraph, a picture with its caption set right under it on two lines, a
+     * paragraph further down (the text going on, no caption), then a caption set right over a second picture,
+     * and a last paragraph.
+     */
+    private static void captions(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            PDFont f = d.sans();
+            float x = 20 * MM, y = H - 30 * MM;
+            text(cs, f, 11, x, y, "The lighthouse stands at the end of the northern jetty, and its keeper rows out at dusk."); y -= 14;
+            cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(256, 160), 0.88f), x + 40, y - 110, 176, 110);
+            y -= 124;
+            text(cs, f, 9, x + 40, y, "The harbour at dawn, seen from the top of the lighthouse, with the"); y -= 11;
+            text(cs, f, 9, x + 40, y, "fishing boats still at their moorings."); y -= 40;
+            text(cs, f, 11, x, y, "Further down, the text goes on: the keeper writes the weather in a ledger every evening."); y -= 40;
+            text(cs, f, 9, x + 40, y, "The ledger, open at the page of the great storm."); y -= 6;
+            cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(200, 120), 0.88f), x + 40, y - 90, 150, 90);
+            y -= 120;
+            text(cs, f, 11, x, y, "The ledger is kept in the lighthouse to this day, and visitors may read it on Sundays."); y -= 14;
         }
     }
 

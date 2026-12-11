@@ -17,7 +17,7 @@ import java.util.List;
  * RAG ingestion — the content view, presentation geometry discarded. The logical
  * {@link OCDStructNode} tree is walked in reading order:
  * HEADING→ATX {@code #…}, PARAGRAPH→prose, QUOTE→{@code >}, LIST/ITEM→{@code -},
- * TABLE→GitHub-flavored pipe table, CODE→fenced block, CAPTION→italic, NOTE→quote,
+ * TABLE→GitHub-flavored pipe table, CODE→fenced block, CAPTION→its text (as docling writes it), NOTE→quote,
  * FIGURE→docling's {@code <!-- image -->} (its alt text, when the author gave one, as an italic line).
  *
  * <p>No bounding boxes or ids are emitted: this is the readable view a model consumes
@@ -61,7 +61,7 @@ public final class MarkdownWriter {
                 case PARAGRAPH -> { String t = text(s); if (!t.isEmpty()) block(t); }
                 case QUOTE -> { String t = text(s); if (!t.isEmpty()) block("> " + t.replace("\n", "\n> ")); }
                 case NOTE  -> { String t = text(s); if (!t.isEmpty()) block("> " + t.replace("\n", "\n> ")); }
-                case CAPTION -> { String t = text(s); if (!t.isEmpty()) block("*" + t + "*"); }
+                case CAPTION -> { String t = text(s); if (!t.isEmpty()) block(t); }   // plain, as docling writes it
                 case CODE -> { String t = text(s); if (!t.isEmpty()) block("```\n" + t + "\n```"); }
                 case LIST -> { list(s); }
                 case ITEM -> { String t = ListMarker.strip(text(s)); if (!t.isEmpty()) block("- " + t); }   // stray item
@@ -127,8 +127,8 @@ public final class MarkdownWriter {
                 }
             }
             sb.append(b).append('\n');
-            for (OCDStructNode c : s.children())                 // table caption → italic line under the table
-                if (c.type() == OCDStructNode.Type.CAPTION) { String t = text(c); if (!t.isEmpty()) block("*" + t + "*"); }
+            for (OCDStructNode c : s.children())                 // table caption → its line under the table
+                if (c.type() == OCDStructNode.Type.CAPTION) { String t = text(c); if (!t.isEmpty()) block(t); }
         }
 
         /** Append a block followed by a blank line. */

@@ -319,10 +319,16 @@ public final class HtmlWriter {
             if (src == null) src = drawnSrc(s, doc, ix, assets);
             if (src != null) picture = "<img src=\"" + src + "\" alt=\"" + attr(alt) + "\"/>\n";
         }
-        StringBuilder captions = new StringBuilder();
-        for (OCDStructNode c : s.children()) render(c, doc, ix, captions, assets);
-        if (picture.isEmpty() && captions.isEmpty()) return;
-        sb.append("<figure>\n").append(picture).append(captions).append("</figure>\n");
+        StringBuilder inside = new StringBuilder(), caption = new StringBuilder();
+        for (OCDStructNode c : s.children())                         // a figure has ONE <figcaption>: its captions join in it
+            if (c.type() == OCDStructNode.Type.CAPTION) {
+                String html = InlineMarks.html(c, doc, ix);
+                if (!html.isBlank()) caption.append(caption.isEmpty() ? "" : "<br/>").append(html);
+            } else render(c, doc, ix, inside, assets);
+        if (picture.isEmpty() && inside.isEmpty() && caption.isEmpty()) return;
+        sb.append("<figure>\n").append(picture).append(inside);
+        if (!caption.isEmpty()) sb.append("<figcaption>").append(caption).append("</figcaption>\n");
+        sb.append("</figure>\n");
     }
 
     static final double FIGURE_DPI = 144;    // a drawn figure's resolution: crisp on a phone, a few tens of KB

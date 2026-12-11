@@ -43,7 +43,8 @@
 //             figure raised or lowered off the line <sup> or <sub>, words under a URI link an <a> — and a
 //             paragraph set wholly in one style marks nothing, a math italic is no emphasis; items set as a list
 //             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
-//             a number is none.
+//             a number is none; a paragraph set right under or over a figure is its <figcaption>, the text
+//             further away stays a paragraph.
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -895,6 +896,17 @@ public final class Gates {
                 bad.add("the three numbered items are no <ol> of three, the second with its wrapped line");
             if (!book.contains("<p>4 boats were lost")) bad.add("a paragraph that opens on a number, flush with the text, became an item");
         }
+        if (name.startsWith("doc_captions")) {
+            var figs = java.util.regex.Pattern.compile("(?s)<figure>(.*?)</figure>").matcher(book);
+            List<String> caps = new ArrayList<>();
+            while (figs.find()) { var c = java.util.regex.Pattern.compile("(?s)<figcaption>(.*?)</figcaption>").matcher(figs.group(1)); caps.add(c.find() ? c.group(1) : ""); }
+            if (caps.size() != 2 || !caps.get(0).startsWith("The harbour at dawn") || !caps.get(0).endsWith("at their moorings."))
+                bad.add("the caption under the first picture is not its <figcaption>: " + caps);
+            if (caps.size() != 2 || !caps.get(1).startsWith("The ledger, open")) bad.add("the caption over the second picture is not its <figcaption>: " + caps);
+            if (!book.contains("<p>Further down, the text goes on")) bad.add("the text further down was taken as a caption");
+        }
+        var fig = java.util.regex.Pattern.compile("(?s)<figure>(.*?)</figure>").matcher(book);   // HTML gives a figure one caption
+        while (fig.find()) if (fig.group(1).split("<figcaption>", -1).length > 2) { bad.add("a <figure> holds more than one <figcaption>"); break; }
         var list = java.util.regex.Pattern.compile("(?s)<(ul|ol)>(.*?)</\\1>").matcher(book);   // a list holds items, and items only
         while (list.find())
             if (!list.group(2).replaceAll("(?s)<li>.*?</li>", "").isBlank()) { bad.add("a <" + list.group(1) + "> holds what is no <li>: " + list.group(2).replaceAll("(?s)<li>.*?</li>", "").strip().lines().findFirst().orElse("")); break; }
