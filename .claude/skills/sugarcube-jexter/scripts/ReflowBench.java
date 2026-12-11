@@ -1,7 +1,7 @@
 /*
  * ReflowBench — the reflow measured before the model's pass is built (the plan's step 2).
  *
- * Three arms on the same pages, scored against the same truth:
+ * Five arms on the same pages, scored against the same truth:
  *   engine   the reflow today: the engine's HTML of the page (HtmlWriter), no model.
  *   image    a model writes the page's HTML from the page IMAGE alone.
  *   aligned  a model is given the image AND the page's text blocks with their ids; it writes HTML whose
@@ -10,7 +10,17 @@
  *            word), a formula's MathML is kept only when its symbols are the page's glyphs, every block is
  *            placed once (its words shared out among every element the model made of it: the cells of one
  *            line, two paragraphs of one block — gate ALIGN), and a page the model covers under half falls
- *            back to the engine's. That is the
+ *            back to the engine's.
+ *   aiview   a model is given the page's AI VIEW alone — one line per text line: its id, its place on a 0–100
+ *            grid, its style (the book's style table, sent once per book), its text with the marks the engine
+ *            knows (**bold**, *italic*, $maths$, ^{raised}, _{lowered}, |x| a column gap), a picture or a drawing
+ *            one line, the page's rules — and answers a TREE over ids, one node per line (TREE_SYSTEM: h1–h6,
+ *            p, ul/ol/li, fig/cap, tbl with rows as word ranges of a line, eq with LaTeX, code, note, skip;
+ *            refs b7, b7.2, b7.2:3-9). It never writes the page's words: the bench writes them from the ids,
+ *            refuses a line naming an unknown id, uses a word once, puts back what it left out, and falls back
+ *            to the engine's page under half covered. The view is kept in <out>/html/<page>.aiview.txt.
+ *   aiview-crops  the same, plus crops at 150 dpi of the regions an image is irreplaceable for (the pictures
+ *            and drawings, a block with a line mostly in a maths font), each named by the block it covers. That is the
  *            prototype of the chain's alignment (step 3); its rules are measured here first.
  *
  * The corpus is public and fetched on the first run: py-pdf/sample-files at a pinned commit (GeoTopo, a
@@ -35,7 +45,7 @@
  * can be replayed and re-scored for free (--replay refuses to call the model at all; --fresh asks again).
  *
  *   java -Xmx3g -cp "_artifacts/sugarcube-jexter.jar:lib/*" .claude/skills/sugarcube-jexter/scripts/ReflowBench.java \
- *        [--out=_artifacts/reflow-bench] [--models=claude-sonnet-5-5,claude-haiku-5-5] [--arms=engine,image,aligned]
+ *        [--out=_artifacts/reflow-bench] [--models=claude-sonnet-5-5,claude-haiku-5-5] [--arms=engine,image,aligned,aiview,aiview-crops]
  *        [--only=geotopo,scan] [--replay] [--fresh] [--price=<in $/Mtok>,<out $/Mtok>]
  *   (the key: ANTHROPIC_API_KEY; on Windows the classpath separator is ';')
  */
@@ -169,6 +179,7 @@ public class ReflowBench {
 
         List<Result> results = new ArrayList<>();
         Map<File, OCDDocument> loaded = new HashMap<>();
+        Map<File, Map<String, String>> styles = new HashMap<>();   // the book's style table, built once
         for (Item it : items) {
             OCDDocument doc = loaded.computeIfAbsent(it.ocd, f -> { try { return Conversion.load(f, ConvertOptions.fromMap(Map.of())); } catch (Exception e) { throw new RuntimeException(e); } });
             List<Block> blocks = blocks(doc, it.page - 1);
@@ -176,7 +187,19 @@ public class ReflowBench {
             Files.write(out.resolve("pages/" + it.id + ".png"), png);
             String engine = engineHtml(it);
             if (arms.contains("engine")) results.add(result(it, "engine", "-", engine, null, null));
+            View view = arms.contains("aiview") || arms.contains("aiview-crops") ? view(doc, it.page - 1, blocks, styles.computeIfAbsent(it.ocd, f -> styles(doc))) : null;
+            List<Crop> crops = arms.contains("aiview-crops") ? crops(doc, it.page - 1, blocks) : List.of();
+            if (view != null) Files.writeString(out.resolve("html/" + it.id + ".aiview.txt"), view.text);
             for (String model : models) {
+                for (String arm : List.of("aiview", "aiview-crops")) {
+                    if (!arms.contains(arm)) continue;
+                    String text = "Style table of the book:\n" + styleTable(styles.get(it.ocd)) + "\nThe page:\n" + view.text
+                            + (arm.equals("aiview-crops") && !crops.isEmpty() ? CROPS_NOTE : "");
+                    Answer a = ask(it.id + "." + arm + "." + model, model, TREE_SYSTEM, 4000L, arm.equals("aiview") ? List.of() : crops, text);
+                    if (a != null) Files.writeString(out.resolve("answers/" + it.id + "." + arm + "." + model + ".tree.txt"), a.html);
+                    Aligned al = a == null ? null : tree(a.html, view, engine);
+                    results.add(result(it, arm, model, al == null ? null : al.html, a, al));
+                }
                 if (arms.contains("image")) {
                     Answer a = ask(it.id + ".image." + model, model, png, IMAGE_PROMPT);
                     results.add(result(it, "image", model, a == null ? null : a.html, a, null));
@@ -362,7 +385,7 @@ public class ReflowBench {
     /** One block of the page in reading order: a paragraph (its fragments gathered), a picture or a drawing.
      *  {@code raw} keeps the source codepoints (« Rⁿ »), {@code text} is the read-out (NFKC). */
     record Block(String id, String kind, String raw, String text, int[] box, double size, boolean bold, boolean italic,
-                 boolean mathFont, Map<String, Double> doubtful) {}
+                 boolean mathFont, Map<String, Double> doubtful, List<OCDNode> nodes) {}
 
     static final Pattern MATH_FONT = Pattern.compile("(?i).*(cmmi|cmsy|cmex|msam|msbm|math|symbol|esint|stmary|eufm|rsfs).*");
 
@@ -398,7 +421,7 @@ public class ReflowBench {
             int[] grid = {(int) Math.round((box.minX() - mb.minX()) / mb.width() * 1000), (int) Math.round((mb.maxY() - box.maxY()) / mb.height() * 1000),
                           (int) Math.round((box.maxX() - mb.minX()) / mb.width() * 1000), (int) Math.round((mb.maxY() - box.minY()) / mb.height() * 1000)};
             out.add(new Block("b" + (out.size() + 1), kinds.get(i), raw.toString(), text.toString().strip(), grid,
-                    Math.round(size * 10) / 10.0, bold, italic, math, doubtful));
+                    Math.round(size * 10) / 10.0, bold, italic, math, doubtful, u));
         }
         return out;
     }
@@ -436,6 +459,398 @@ public class ReflowBench {
              .append(" · ").append(k.raw.isEmpty() ? "" : k.text).append('\n');
         }
         return b.toString();
+    }
+
+    // ── the AI view: what the tree arms are given ──────────────────────────────────────────────────────
+
+    /** One visual line of a block: its id ({@code b7.2}) and its words as the read-out writes them (word ids
+     *  {@code b7.2:1…}). */
+    record ViewLine(String id, List<String> words) {}
+
+    /** A page in the AI view: one line per text line, never per glyph — its id, its place on a 0–100 grid
+     *  (x, y of its top left, width), its style id, and the marks the engine already knows: **bold**, *italic*,
+     *  $math font$, ^{raised} and _{lowered} runs, |x| where a column gap opens; a picture or a drawing one line;
+     *  the page's rules one line. Words are the read-out's (NFKC). */
+    record View(String text, Map<String, ViewLine> lines, Map<String, Block> blocks) {}
+
+    static View view(OCDDocument d, int pi, List<Block> blocks, Map<String, String> styles) {
+        JxRect mb = d.page(pi).mediaBox();
+        StringBuilder v = new StringBuilder();
+        Map<String, ViewLine> lines = new LinkedHashMap<>();
+        Map<String, Block> byId = new LinkedHashMap<>();
+        for (Block b : blocks) {
+            byId.put(b.id, b);
+            if (!b.kind.equals("text")) {
+                v.append(b.id).append(' ').append(grid(b.nodes.get(0).bounds(), mb)).append(' ').append(b.kind.equals("image") ? "[picture]" : "[drawing]").append('\n');
+                continue;
+            }
+            List<List<OCDText>> runs = linesOf(b.nodes);
+            for (int i = 0; i < runs.size(); i++) {
+                List<OCDText> ln = runs.get(i);
+                if (ln.isEmpty()) continue;
+                String id = b.id + "." + (i + 1);
+                StringBuilder plain = new StringBuilder();
+                for (OCDText t : ln) plain.append(t.text());
+                List<String> words = new ArrayList<>(List.of(Normalizer.normalize(plain.toString(), Normalizer.Form.NFKC).trim().split("\\s+")));
+                words.removeIf(String::isEmpty);
+                if (words.isEmpty()) continue;
+                JxRect box = ln.get(0).bounds();
+                for (OCDText t : ln) box = union(box, t.bounds());
+                v.append(i == 0 ? b.id + "." + (i + 1) : "  ." + (i + 1)).append(' ').append(grid(box, mb)).append(' ')
+                 .append(styles.getOrDefault(styleKey(d, ln), "S?")).append(' ').append(marked(d, ln, mb)).append('\n');
+                lines.put(id, new ViewLine(id, words));
+            }
+        }
+        String rules = rules(d.page(pi), mb);
+        if (!rules.isEmpty()) v.append("rules ").append(rules).append('\n');
+        return new View(v.toString(), lines, byId);
+    }
+
+    /** A paragraph's runs, line by line: an OCDBreak ends a line. */
+    static List<List<OCDText>> linesOf(List<OCDNode> nodes) {
+        List<List<OCDText>> out = new ArrayList<>();
+        out.add(new ArrayList<>());
+        for (OCDNode n : nodes)
+            n.stream().forEach(c -> {
+                if (c instanceof OCDBreak) out.add(new ArrayList<>());
+                else if (c instanceof OCDText t && t.text() != null && !t.text().isEmpty()) out.getLast().add(t);
+            });
+        out.removeIf(List::isEmpty);
+        return out;
+    }
+
+    static String grid(JxRect r, JxRect mb) {
+        return Math.round((r.minX() - mb.minX()) / mb.width() * 100) + "," + Math.round((mb.maxY() - r.maxY()) / mb.height() * 100)
+                + "," + Math.round(r.width() / mb.width() * 100);
+    }
+
+    /** The style of a line: the size, weight, slant and maths of the run holding most of its characters. */
+    static String styleKey(OCDDocument d, List<OCDText> ln) {
+        OCDText best = ln.get(0);
+        for (OCDText t : ln) if (t.strippedLength() > best.strippedLength()) best = t;
+        OCDFont f = d.font(best.fontId());
+        return String.format(Locale.ROOT, "%.1f", best.fontSize()) + (f != null && f.isBold() ? " bold" : "")
+                + (f != null && f.isItalic() && !f.isTexMath() ? " italic" : "") + (isMathFont(f) ? " math" : "");
+    }
+
+    static boolean isMathFont(OCDFont f) {
+        return f != null && (f.isTexMath() || f.name() != null && MATH_FONT.matcher(f.name()).matches());
+    }
+
+    /** The book's style table, once: S1 is the style most of its characters are set in. */
+    static Map<String, String> styles(OCDDocument d) {
+        Map<String, Integer> chars = new HashMap<>();
+        for (int pi = 0; pi < d.pageCount(); pi++)
+            for (Block b : blocks(d, pi))
+                if (b.kind.equals("text")) for (List<OCDText> ln : linesOf(b.nodes))
+                    chars.merge(styleKey(d, ln), ln.stream().mapToInt(OCDText::strippedLength).sum(), Integer::sum);
+        Map<String, String> out = new LinkedHashMap<>();
+        chars.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).forEach(e -> out.put(e.getKey(), "S" + (out.size() + 1)));
+        return out;
+    }
+
+    static String styleTable(Map<String, String> styles) {
+        StringBuilder b = new StringBuilder();
+        styles.forEach((k, id) -> b.append(id).append(' ').append(k).append('\n'));
+        return b.toString();
+    }
+
+    /** A line's text with the marks its runs show, against the line's own style. A run of maths, raised or
+     *  lowered runs included, is one $…$; the spaces around it stay outside it. */
+    static String marked(OCDDocument d, List<OCDText> ln, JxRect mb) {
+        OCDText main = ln.get(0);
+        for (OCDText t : ln) if (t.strippedLength() > main.strippedLength()) main = t;
+        OCDFont mf = d.font(main.fontId());
+        boolean bodyBold = mf != null && mf.isBold(), bodyItalic = mf != null && mf.isItalic() && !mf.isTexMath(), bodyMath = isMathFont(mf);
+        double base = main.transform().apply(0, 0).y(), size = main.fontSize();
+        List<String[]> pieces = new ArrayList<>();             // {kind: t | m | gap, text}
+        OCDText prev = null;
+        for (OCDText t : ln) {
+            String x = Normalizer.normalize(t.text(), Normalizer.Form.NFKC);
+            OCDFont f = d.font(t.fontId());
+            if (prev != null && t.bounds().minX() - prev.bounds().maxX() > 2 * size) {   // a column gap
+                pieces.add(new String[] { "gap", "|" + Math.round((t.bounds().minX() - mb.minX()) / mb.width() * 100) + "|" });
+                x = x.stripLeading();
+            }
+            prev = t;
+            double dy = t.transform().apply(0, 0).y() - base;
+            boolean small = t.fontSize() < 0.88 * size;
+            String shift = small && dy >= 0.15 * size ? "^" : small && dy <= -0.08 * size ? "_" : "";
+            String lead = x.substring(0, x.length() - x.stripLeading().length()), core = x.strip(), tail = x.substring(lead.length() + core.length());
+            if (!lead.isEmpty()) pieces.add(new String[] { "t", " " });
+            if (!core.isEmpty()) {
+                if (!shift.isEmpty()) pieces.add(new String[] { "m" + shift, core });
+                else if (isMathFont(f) && !bodyMath) pieces.add(new String[] { "m", core });
+                else if (f != null && f.isBold() && !bodyBold) pieces.add(new String[] { "t", "**" + core + "**" });
+                else if (f != null && f.isItalic() && !f.isTexMath() && !bodyItalic) pieces.add(new String[] { "t", "*" + core + "*" });
+                else pieces.add(new String[] { "t", core });
+            }
+            if (!tail.isEmpty()) pieces.add(new String[] { "t", " " });
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < pieces.size(); ) {
+            String kind = pieces.get(i)[0];
+            if (!kind.startsWith("m")) { b.append(kind.equals("gap") ? " " + pieces.get(i)[1] + " " : pieces.get(i)[1]); i++; continue; }
+            StringBuilder m = new StringBuilder();              // one formula: maths and its scripts, spaces inside kept
+            int j = i;
+            while (j < pieces.size() && (pieces.get(j)[0].startsWith("m") || pieces.get(j)[1].equals(" ") && j + 1 < pieces.size() && pieces.get(j + 1)[0].startsWith("m"))) {
+                String k = pieces.get(j)[0];
+                if (k.length() > 1) {                            // a script: one braced group for a run of the same shift
+                    StringBuilder g = new StringBuilder(pieces.get(j)[1]);
+                    while (j + 1 < pieces.size() && pieces.get(j + 1)[0].equals(k)) g.append(pieces.get(++j)[1]);
+                    m.append(k.charAt(1)).append('{').append(g).append('}');
+                } else m.append(pieces.get(j)[1]);
+                j++;
+            }
+            b.append('$').append(m.toString().strip()).append('$');
+            i = j;
+        }
+        return b.toString().strip().replaceAll("\\s+", " ");
+    }
+
+    /** The page's rules, one token each: H y:x0-x1 across, V x:y0-y1 down, on the 0–100 grid — not the lines
+     *  a drawing is made of. */
+    static String rules(OCDPage page, JxRect mb) {
+        List<String> out = new ArrayList<>();
+        Set<OCDNode> drawn = Collections.newSetFromMap(new IdentityHashMap<>());   // a drawing's own lines are the drawing's
+        page.nodes().filter(OCDGraphic.class::isInstance).forEach(g -> g.stream().forEach(drawn::add));
+        page.nodes().filter(n -> n instanceof OCDPath && !drawn.contains(n)).forEach(n -> {
+            JxRect r = n.bounds();
+            double w = r.width() / mb.width() * 100, h = r.height() / mb.height() * 100;
+            if (r.height() <= 1.5 && w >= 3) out.add("H" + Math.round((mb.maxY() - r.maxY()) / mb.height() * 100) + ":" + Math.round((r.minX() - mb.minX()) / mb.width() * 100) + "-" + Math.round((r.maxX() - mb.minX()) / mb.width() * 100));
+            else if (r.width() <= 1.5 && h >= 2) out.add("V" + Math.round((r.minX() - mb.minX()) / mb.width() * 100) + ":" + Math.round((mb.maxY() - r.maxY()) / mb.height() * 100) + "-" + Math.round((mb.maxY() - r.minY()) / mb.height() * 100));
+        });
+        return String.join(" ", new LinkedHashSet<>(out));
+    }
+
+    /** The regions an image is irreplaceable for: the pictures and drawings, and the blocks with a line mostly
+     *  in a maths font (a formula the text layer flattens). Each crop names the blocks it covers. */
+    record Crop(String covers, byte[] png) {}
+
+    static List<Crop> crops(OCDDocument d, int pi, List<Block> blocks) throws Exception {
+        List<Crop> out = new ArrayList<>();
+        JxRect mb = d.page(pi).mediaBox();
+        BufferedImage page = OCDRenderer.render(d.page(pi), d, CROP_DPI);
+        double k = CROP_DPI / 72;
+        for (Block b : blocks) {
+            boolean hard = !b.kind.equals("text");
+            if (!hard) for (List<OCDText> ln : linesOf(b.nodes)) {
+                int all = 0, maths = 0;
+                for (OCDText t : ln) { all += t.strippedLength(); if (isMathFont(d.font(t.fontId()))) maths += t.strippedLength(); }
+                if (all > 0 && maths >= 0.4 * all) { hard = true; break; }
+            }
+            if (!hard || out.size() >= MAX_CROPS) continue;
+            JxRect r = b.nodes.get(0).bounds();
+            for (OCDNode n : b.nodes) r = union(r, n.bounds());
+            int x0 = (int) Math.max(0, (r.minX() - mb.minX() - 4) * k), y0 = (int) Math.max(0, (mb.maxY() - r.maxY() - 4) * k);
+            int x1 = (int) Math.min(page.getWidth(), (r.maxX() - mb.minX() + 4) * k), y1 = (int) Math.min(page.getHeight(), (mb.maxY() - r.minY() + 4) * k);
+            if (x1 - x0 < 8 || y1 - y0 < 8) continue;
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            ImageIO.write(page.getSubimage(x0, y0, x1 - x0, y1 - y0), "png", png);
+            out.add(new Crop(b.id, png.toByteArray()));
+        }
+        return out;
+    }
+
+    static final double CROP_DPI = 150;   // 72 is too small for an index, 100 the floor for text
+    static final int MAX_CROPS = 12;
+
+    // ── the tree: what the tree arms answer, read back over the page's ids ─────────────────────────────
+
+    static final String TREE_SYSTEM = """
+            You rebuild the logical structure of one page of a document for a reflowable e-book. You never write the \
+            page's words: you point at them by id, and the engine writes them.
+            The page comes as its AI view: one line per text line — its id (b7.1, its next lines .2, .3 …), its place \
+            on a 0–100 grid from the top left (x,y,width), its style (the book's style table, S1 the body), its text with \
+            the marks the engine knows: **bold**, *italic*, $maths font$, ^{raised}, _{lowered}, |x| where a column gap \
+            opens at x. A picture or a drawing is one line; « rules » lists the page's rules (H y:x0-x1, V x:y0-y1).
+            Answer with the tree only, one node per line, two spaces of indent per level of nesting:
+              h1 … h6 <refs>        a heading
+              p <refs>              a paragraph (it may run over several blocks, or be part of one)
+              ul / ol               a list; its children: li <refs> (a li may hold a nested ul / ol)
+              fig <refs>            a picture or drawing, with the words drawn in it; its child: cap <refs>
+              tbl cols=N head=H     a table, H header rows; one child per row: <line id> <cells>, the cells as word
+                                    ranges of that line split by | (1|2-3|4-); or a row over several lines: row, its
+                                    children cell <refs>
+              eq <refs> $LaTeX$     a displayed formula, written in LaTeX from what you see
+              code <refs> · note <refs> (a footnote) · skip <refs> (a running head, a page number, a stray mark)
+            <refs> are comma-separated, in reading order: b7 (a whole block), b7.2 (one line), b7.2:3-9 (its words 3 to 9;
+            3- to the end of the line). Use every word once at most; a word you leave out is put back by the engine.
+            Follow the order a person reads in. Emphasis is not asked: the engine takes it from the fonts.""";
+
+    static final String CROPS_NOTE = "\nThe images are crops of the page, each named by the blocks it covers: read the formulas, "
+            + "the tables and the drawings there.\n";
+
+    /** The tree read back over the page's ids: HTML with the page's own words (what the scoring reads), what was
+     *  refused, and how much of the page it placed. Words it left out come back after the node that holds the
+     *  word before them. */
+    static Aligned tree(String answer, View v, String engineHtml) {
+        Map<String, Integer> used = new HashMap<>();          // word key → times used
+        int[] counts = new int[3];                            // formulas kept, lines refused, words used twice
+        List<Node> roots = new ArrayList<>();
+        Deque<Node> stack = new ArrayDeque<>();
+        for (String raw : answer.split("\\R")) {
+            if (raw.isBlank()) continue;
+            int depth = (raw.length() - raw.stripLeading().length()) / 2;
+            String line = raw.strip();
+            Node n = node(line, v, used, counts);
+            if (n == null) { counts[1]++; continue; }
+            while (stack.size() > depth) stack.pop();
+            if (stack.isEmpty()) roots.add(n); else stack.peek().kids.add(n);
+            stack.push(n);
+        }
+        int total = 0, placed = 0;
+        for (ViewLine l : v.lines.values()) {
+            total += l.words.size();
+            for (int i = 1; i <= l.words.size(); i++) if (used.containsKey(l.id + ":" + i)) placed++;
+        }
+        double coverage = total == 0 ? 1 : placed / (double) total;
+        if (coverage < COVERAGE_FLOOR) return new Aligned(engineHtml, coverage, true, counts[0], counts[1], 0, 0);
+        // put back what was left out, after the top-level node holding the word before it
+        int back = 0;
+        List<String> lastKey = new ArrayList<>();
+        Map<String, Integer> rootOf = new HashMap<>();
+        for (int r = 0; r < roots.size(); r++) for (String key : roots.get(r).allKeys()) rootOf.put(key, r);
+        Map<Integer, List<String>> after = new TreeMap<>();
+        int at = -1;
+        for (ViewLine l : v.lines.values())
+            for (int i = 1; i <= l.words.size(); i++) {
+                String key = l.id + ":" + i;
+                if (rootOf.containsKey(key)) { at = rootOf.get(key); continue; }
+                after.computeIfAbsent(at, x -> new ArrayList<>()).add(l.words.get(i - 1));
+                back++;
+            }
+        StringBuilder html = new StringBuilder();
+        if (after.containsKey(-1)) html.append("<p data-src=\"unplaced\">").append(esc(String.join(" ", after.get(-1)))).append("</p>\n");
+        for (int r = 0; r < roots.size(); r++) {
+            roots.get(r).html(html, v);
+            if (after.containsKey(r)) html.append("<p data-src=\"unplaced\">").append(esc(String.join(" ", after.get(r)))).append("</p>\n");
+        }
+        return new Aligned(html.toString(), coverage, false, counts[0], counts[1], counts[2], back);
+    }
+
+    static final Set<String> TREE_TYPES = Set.of("h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "fig", "cap", "tbl", "row", "cell", "eq", "code", "note", "skip");
+
+    /** One node of the tree: its type, the words it holds (keys b7.2:5), and for a table row its cells. */
+    static final class Node {
+        final String type; final List<String> keys = new ArrayList<>(); final List<List<String>> cells = new ArrayList<>();
+        final List<Node> kids = new ArrayList<>(); String latex = ""; int head;
+        Node(String type) { this.type = type; }
+
+        List<String> allKeys() {
+            List<String> all = new ArrayList<>(keys);
+            for (List<String> c : cells) all.addAll(c);
+            for (Node k : kids) all.addAll(k.allKeys());
+            return all;
+        }
+
+        String words(List<String> ks, View v) {
+            StringBuilder b = new StringBuilder();
+            for (String k : ks) {
+                int at = k.lastIndexOf(':');
+                ViewLine l = v.lines.get(k.substring(0, at));
+                b.append(b.length() == 0 ? "" : " ").append(l.words.get(Integer.parseInt(k.substring(at + 1)) - 1));
+            }
+            return esc(b.toString());
+        }
+
+        void html(StringBuilder b, View v) {
+            switch (type) {
+                case "skip" -> { }
+                case "ul", "ol" -> { b.append('<').append(type).append(">\n"); for (Node k : kids) k.html(b, v); b.append("</").append(type).append(">\n"); }
+                case "li" -> { b.append("<li>").append(words(keys, v)); for (Node k : kids) k.html(b, v); b.append("</li>\n"); }
+                case "fig" -> {
+                    b.append("<figure>");
+                    if (!keys.isEmpty()) b.append("<span data-labels>").append(words(keys, v)).append("</span>");
+                    for (Node k : kids) if (k.type.equals("cap")) b.append("<figcaption>").append(words(k.keys, v)).append("</figcaption>"); else k.html(b, v);
+                    b.append("</figure>\n");
+                }
+                case "tbl" -> {
+                    b.append("<table>\n");
+                    int r = 0;
+                    for (Node row : kids) {
+                        String cell = r++ < head ? "th" : "td";
+                        b.append("<tr>");
+                        if (row.type.equals("row")) for (Node c : row.kids) b.append('<').append(cell).append('>').append(words(c.keys, v)).append("</").append(cell).append('>');
+                        else for (List<String> c : row.cells) b.append('<').append(cell).append('>').append(words(c, v)).append("</").append(cell).append('>');
+                        b.append("</tr>\n");
+                    }
+                    b.append("</table>\n");
+                }
+                case "eq" -> { counted(b, "<math display=\"block\" data-latex=\"" + esc(latex) + "\">", words(keys, v), "</math>"); }
+                case "code" -> counted(b, "<pre>", words(keys, v), "</pre>");
+                case "note" -> counted(b, "<aside>", words(keys, v), "</aside>");
+                case "cap" -> counted(b, "<p>", words(keys, v), "</p>");
+                case "row", "cell" -> { }
+                default -> { counted(b, "<" + type + ">", words(keys, v), "</" + type + ">"); for (Node k : kids) k.html(b, v); }
+            }
+        }
+
+        static void counted(StringBuilder b, String open, String words, String close) {
+            if (!words.isEmpty()) b.append(open).append(words).append(close).append('\n');
+        }
+    }
+
+    static final Pattern REF = Pattern.compile("(b\\d+)(?:\\.(\\d+)(?::(\\d+)-(\\d*))?)?");
+
+    /** One line of the answer as a node, its refs checked against the page: an unknown id, or a line that is no
+     *  node, is refused (null). */
+    static Node node(String line, View v, Map<String, Integer> used, int[] counts) {
+        String latex = "";
+        int dollar = line.indexOf('$');
+        if (dollar >= 0) { latex = line.substring(dollar).replaceAll("^\\$+|\\$+$", "").strip(); line = line.substring(0, dollar).strip(); }
+        String[] parts = line.split("\\s+", 2);
+        String type = parts[0].toLowerCase(Locale.ROOT), rest = parts.length > 1 ? parts[1] : "";
+        Node n;
+        if (TREE_TYPES.contains(type)) n = new Node(type);
+        else if (REF.matcher(type).matches()) {                // a table row: <line id> <cells>
+            n = new Node("tr");
+            String[] lr = parts[0].split("\\.");
+            if (lr.length != 2 || !v.lines.containsKey(parts[0])) return null;
+            ViewLine l = v.lines.get(parts[0]);
+            for (String c : rest.split("\\|", -1)) {
+                List<String> cell = new ArrayList<>();
+                String cs = c.strip();
+                if (!cs.isEmpty()) {
+                    String[] ab = cs.split("-", -1);
+                    try {
+                        int a = Integer.parseInt(ab[0].strip()), z = ab.length < 2 ? a : ab[1].isBlank() ? l.words.size() : Integer.parseInt(ab[1].strip());
+                        if (a < 1 || z < a) return null;
+                        for (int i = a; i <= Math.min(z, l.words.size()); i++) use(l.id + ":" + i, cell, used, counts);
+                    } catch (NumberFormatException e) { return null; }
+                }
+                n.cells.add(cell);
+            }
+            return n;
+        } else return null;
+        n.latex = latex;
+        if (type.equals("eq") && !latex.isEmpty()) counts[0]++;
+        if (type.equals("tbl")) {
+            Matcher h = Pattern.compile("head=(\\d+)").matcher(rest);
+            if (h.find()) n.head = Integer.parseInt(h.group(1));
+            return n;
+        }
+        for (String ref : rest.split("[,\\s]+")) {
+            if (ref.isBlank()) continue;
+            Matcher m = REF.matcher(ref);
+            if (!m.matches()) return null;
+            List<ViewLine> ls = new ArrayList<>();
+            if (m.group(2) == null) { for (ViewLine l : v.lines.values()) if (l.id.startsWith(m.group(1) + ".")) ls.add(l); if (ls.isEmpty() && !v.blocks.containsKey(m.group(1))) return null; }
+            else if (v.lines.containsKey(m.group(1) + "." + m.group(2))) ls.add(v.lines.get(m.group(1) + "." + m.group(2)));
+            else return null;
+            for (ViewLine l : ls) {
+                int a = m.group(3) == null ? 1 : Integer.parseInt(m.group(3));
+                int z = m.group(3) == null || m.group(4).isEmpty() ? l.words.size() : Integer.parseInt(m.group(4));
+                if (a < 1 || z < a) return null;                  // words count from 1
+                for (int i = a; i <= Math.min(z, l.words.size()); i++) use(l.id + ":" + i, n.keys, used, counts);
+            }
+        }
+        return n;
+    }
+
+    static void use(String key, List<String> into, Map<String, Integer> used, int[] counts) {
+        if (used.merge(key, 1, Integer::sum) > 1) { counts[2]++; return; }
+        into.add(key);
     }
 
     // ── the engine's arm ───────────────────────────────────────────────────────────────────────────────
@@ -479,16 +894,24 @@ public class ReflowBench {
 
     /** The model's answer for this key, from <out>/answers/ when it was asked before. */
     static Answer ask(String key, String model, byte[] png, String text) throws Exception {
+        return ask(key, model, SYSTEM, 16000L, png == null ? List.of() : List.of(new Crop(null, png)), text);
+    }
+
+    /** The same over a system prompt of its own and any number of images, each led by a line naming what it covers
+     *  ({@link Crop#covers}; none for the whole page); the text last. */
+    static Answer ask(String key, String model, String system, long maxTokens, List<Crop> images, String text) throws Exception {
         Path file = out.resolve("answers/" + key + ".json");
         if (!Files.isRegularFile(file) || fresh) {
             if (replay || apiKey == null) return null;
-            String body = new JxStringer().obj()
-                    .str("model", model).num("max_tokens", 16000L).str("system", SYSTEM)
-                    .arr("messages").obj().str("role", "user").arr("content")
-                        .obj().str("type", "image").obj("source").str("type", "base64").str("media_type", "image/png")
-                            .str("data", Base64.getEncoder().encodeToString(png)).end().end()
-                        .obj().str("type", "text").str("text", text).end()
-                    .end().end().end().end().toString();
+            JxStringer content = new JxStringer().obj()
+                    .str("model", model).num("max_tokens", maxTokens).str("system", system)
+                    .arr("messages").obj().str("role", "user").arr("content");
+            for (Crop c : images) {
+                if (c.covers() != null) content.obj().str("type", "text").str("text", "Crop of " + c.covers() + ":").end();
+                content.obj().str("type", "image").obj("source").str("type", "base64").str("media_type", "image/png")
+                       .str("data", Base64.getEncoder().encodeToString(c.png())).end().end();
+            }
+            String body = content.obj().str("type", "text").str("text", text).end().end().end().end().end().toString();
             HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
             for (int attempt = 0; ; attempt++) {
                 long t0 = System.nanoTime();
@@ -834,8 +1257,12 @@ public class ReflowBench {
             long truncated = rs.stream().filter(r -> r.truncated).count();
             int refused = rs.stream().mapToInt(r -> r.aligned == null ? 0 : r.aligned.mathRefused).sum();
             int placed = rs.stream().mapToInt(r -> r.aligned == null ? 0 : r.aligned.placed).sum();
+            boolean tree = k[1].startsWith("aiview");
+            int twice = rs.stream().mapToInt(r -> r.aligned == null ? 0 : r.aligned.modelWords).sum();
             String notes = (fallbacks > 0 ? fallbacks + " fell back " : "") + (truncated > 0 ? truncated + " truncated " : "")
-                    + (refused > 0 ? refused + " formulas refused " : "") + (placed > 0 ? placed + " blocks placed " : "");
+                    + (refused > 0 ? refused + (tree ? " lines refused " : " formulas refused ") : "")
+                    + (placed > 0 ? placed + (tree ? " words put back " : " blocks placed ") : "")
+                    + (tree && twice > 0 ? twice + " words named twice " : "");
             md.append("| ").append(k[0]).append(" | ").append(k[1]).append(" | ").append(k[2]).append(" | ").append(rs.size())
               .append(" | ").append(pct(mean(rs, Result::recall))).append(" | ").append(pct(mean(rs, Result::precision)))
               .append(" | ").append(pct(mean(rs, Result::order)))

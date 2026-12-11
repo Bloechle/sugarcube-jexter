@@ -65,7 +65,8 @@
 //             text a link (its sentence's punctuation left out), drawn in the fixed EPUB, never doubling a source link.
 //   ALIGN     once: the reflow bench's alignment (the skill's ReflowBench, compiled here) shares a block's words
 //             out among every element a model made of it — three cells set on one line of the page, two
-//             paragraphs the engine kept in one block — never all to the first and nothing to the others.
+//             paragraphs the engine kept in one block — never all to the first and nothing to the others; and a
+//             tree over ids (the aiview arms) reads back with the page's own words, an unknown id refused.
 //
 //   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
@@ -997,8 +998,8 @@ public final class Gates {
             Class<?> bench = loader.loadClass("ReflowBench"), block = loader.loadClass("ReflowBench$Block");
             var make = block.getDeclaredConstructors()[0];
             make.setAccessible(true);
-            Object row = make.newInstance("b1", "text", "Keeper From Years", "Keeper From Years", new int[4], 11.0, false, false, false, Map.of());
-            Object two = make.newInstance("b2", "text", "", "The jetty is long. The lamp turns.", new int[4], 11.0, false, false, false, Map.of());
+            Object row = make.newInstance("b1", "text", "Keeper From Years", "Keeper From Years", new int[4], 11.0, false, false, false, Map.of(), List.of());
+            Object two = make.newInstance("b2", "text", "", "The jetty is long. The lamp turns.", new int[4], 11.0, false, false, false, Map.of(), List.of());
             String model = "<table><tr><td data-ref=\"b1\">Keeper</td><td data-ref=\"b1\">From</td><td data-ref=\"b1\">Years</td></tr></table>"
                          + "<p data-ref=\"b2\">The jetty is long.</p><p data-ref=\"b2\">The lamp turns.</p>";
             var align = bench.getDeclaredMethod("align", String.class, List.class, String.class);
@@ -1010,6 +1011,26 @@ public final class Gates {
             List<String> bad = new ArrayList<>();
             for (String want : List.of(">Keeper</td>", ">From</td>", ">Years</td>", ">The jetty is long.</p>", ">The lamp turns.</p>"))
                 if (!got.contains(want)) bad.add("the aligned page misses " + want + ": " + got);
+            // the tree arms: a tree over ids read back with the page's own words — a row as word ranges of a line,
+            // a paragraph by its line, an unknown id refused, a word left out put back
+            Class<?> viewLine = loader.loadClass("ReflowBench$ViewLine"), view = loader.loadClass("ReflowBench$View");
+            var vl = viewLine.getDeclaredConstructors()[0];
+            var vv = view.getDeclaredConstructors()[0];
+            vl.setAccessible(true);
+            vv.setAccessible(true);
+            Map<String, Object> lines = new LinkedHashMap<>();
+            lines.put("b1.1", vl.newInstance("b1.1", List.of("Keeper", "From", "Years")));
+            lines.put("b2.1", vl.newInstance("b2.1", List.of("The", "jetty", "is", "long.", "Left", "out.")));
+            Object page = vv.newInstance("", lines, Map.of());
+            var tree = bench.getDeclaredMethod("tree", String.class, view, String.class);
+            tree.setAccessible(true);
+            Object read = tree.invoke(null, "tbl cols=3 head=1\n  b1.1 1|2|3\np b2.1:1-4\nh1 b9.4\n", page, "");
+            String t = ((String) html.invoke(read)).replaceAll("\\s+", " ");
+            for (String want : List.of("<th>Keeper</th><th>From</th><th>Years</th>", "<p>The jetty is long.</p>", ">Left out.</p>"))
+                if (!t.contains(want)) bad.add("the tree read back misses " + want + ": " + t);
+            var refused = aligned.getClass().getDeclaredMethod("mathRefused");
+            refused.setAccessible(true);
+            if ((int) refused.invoke(read) != 1) bad.add("a tree line naming an unknown id is not refused");
             return bad;
         }
     }
