@@ -242,7 +242,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>11</b><span>targets in <code>Conversion.Target</code></span></div>
     <div class="fact"><b>26</b><span>options in <code>ConvertOptions</code></span></div>
-    <div class="fact"><b>22</b><span>functional gates in <code>test/Gates.java</code></span></div>
+    <div class="fact"><b>23</b><span>functional gates in <code>test/Gates.java</code></span></div>
     <div class="fact"><b>3</b><span>local web apps, one port each</span></div>
     <div class="fact"><b>2</b><span>jars in <code>lib/</code>: PDFBox 3.0.7, jbig2-imageio</span></div>
   </div>
@@ -573,7 +573,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
 
 <div class="part" id="options">
   <h2>The options</h2>
-  <p class="lead"><code>ConvertOptions</code>: 26 typed options, self-describing (key, label, help, type, default, group) and served as
+  <p class="lead"><code>ConvertOptions</code>: 34 typed options, self-describing (key, label, help, type, default, group) and served as
     one registry, so no client hardcodes an option. Two may name a file of the engine's machine (<code>LOCAL</code>):
     a request can never set them.</p>
   <div class="tablewrap" data-filter="Find an option…"><table>
@@ -585,8 +585,9 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td>conversion</td><td><code>ocrText</code> (<code>invisible</code> · <code>redrawn</code>)</td><td>invisible</td></tr>
       <tr><td>structure</td><td><code>structure</code> · <code>detectHeaders</code> · <code>graphics</code></td><td>true</td></tr>
       <tr><td>structure</td><td><code>ignoreTags</code> · <code>restructureText</code> · <code>restructureHierarchy</code> · <code>generateOutline</code></td><td>false</td></tr>
+      <tr><td>metadata</td><td><code>title</code> · <code>authors</code> (<code>;</code>) · <code>description</code> · <code>publisher</code> · <code>identifier</code> · <code>language</code> · <code>rights</code> — over the source's, every target</td><td>—</td></tr>
       <tr><td>export</td><td><code>page</code> (svg, 0-based) · <code>pages</code> (order / keep / insert, 1-based) · <code>defaultStructure</code></td><td>0 · —</td></tr>
-      <tr><td>export</td><td><code>navPerPage</code> · <code>selectable</code> · <code>redactMeta</code></td><td>false</td></tr>
+      <tr><td>export</td><td><code>navPerPage</code> · <code>detectLinks</code> · <code>selectable</code> · <code>redactMeta</code></td><td>false</td></tr>
       <tr><td>export</td><td><code>redact</code> · <code>redactFill</code> · <code>match</code></td><td>—</td></tr>
       <tr><td>export · LOCAL</td><td><code>addFont</code> · <code>addFontChars</code></td><td>—</td></tr>
     </tbody>
@@ -803,6 +804,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td><code>HOSTILE</code></td><td>broken and malicious containers refused or warned, never read in silence</td></tr>
       <tr><td><code>BOUNDS</code></td><td>once: small hostile inputs cost bounded memory; a foreign locale writes the same bytes</td></tr>
       <tr><td><code>READ</code></td><td>once: a picture's words, both readings (invisible, redrawn)</td></tr>
+      <tr><td><code>CALLER</code></td><td>once: the metadata options reach every OPF and the PDF's /Info; written addresses become links</td></tr>
     </tbody>
   </table></div>
 </div>

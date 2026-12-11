@@ -164,6 +164,38 @@ public final class ConvertOptions {
           + "this; the generated outline is added alongside the existing one (it is never replaced).",
             Type.BOOL, Boolean.FALSE, Group.STRUCTURE);
 
+    // ── METADATA — the document's own description, set by the caller over what the source says ──
+    // Applied to the model before any projection (Conversion), so every target agrees: the OPF of the
+    // EPUBs, the PDF's info, the OCD-EPUB. An empty value leaves the source's own untouched.
+    public static final Opt<String> TITLE = new Opt<>(
+            "title", "Title", "The document's title, in place of the source's.",
+            Type.STRING, "", Group.METADATA);
+
+    public static final Opt<String> AUTHORS = new Opt<>(
+            "authors", "Authors", "The authors, separated by ';' — they replace the source's.",
+            Type.STRING, "", Group.METADATA);
+
+    public static final Opt<String> DESCRIPTION = new Opt<>(
+            "description", "Description", "A short description of the document (PDF subject, EPUB dc:description).",
+            Type.STRING, "", Group.METADATA);
+
+    public static final Opt<String> PUBLISHER = new Opt<>(
+            "publisher", "Publisher", "The publisher (EPUB dc:publisher).",
+            Type.STRING, "", Group.METADATA);
+
+    public static final Opt<String> IDENTIFIER = new Opt<>(
+            "identifier", "Identifier", "The book's identifier, e.g. an ISBN (\"urn:isbn:978…\"): the EPUB's "
+                    + "dc:identifier in place of the one derived from the content.",
+            Type.STRING, "", Group.METADATA);
+
+    public static final Opt<String> LANGUAGE = new Opt<>(
+            "language", "Language", "The document's language as a BCP-47 tag (\"fr\", \"en-GB\").",
+            Type.STRING, "", Group.METADATA);
+
+    public static final Opt<String> RIGHTS = new Opt<>(
+            "rights", "Rights", "The rights statement (EPUB dc:rights).",
+            Type.STRING, "", Group.METADATA);
+
     // ── EXPORT — per-target projection settings consumed by the write.* writers ──
     public static final Opt<Boolean> NAV_PER_PAGE = new Opt<>(
             "navPerPage",
@@ -173,6 +205,14 @@ public final class ConvertOptions {
                     + "nav is a table of CONTENTS and a page with nothing to say does not belong in "
                     + "one — but some readers navigate by page and need an entry for each. Affects "
                     + "the EPUB targets only; the model and every other projection are untouched.",
+            Type.BOOL, Boolean.FALSE, Group.EXPORT);
+
+    public static final Opt<Boolean> DETECT_LINKS = new Opt<>(
+            "detectLinks",
+            "Link the addresses written in the text",
+            "Make every e-mail address and web address written in the text (\"name@site.ch\", "
+                    + "\"www.site.ch\", \"https://…\") a link over its words, for every target — where the "
+                    + "source has no link there already. The words and the page are untouched; only links are added.",
             Type.BOOL, Boolean.FALSE, Group.EXPORT);
 
     public static final Opt<Integer> PAGE = new Opt<>(
@@ -267,7 +307,8 @@ public final class ConvertOptions {
             MERGE_GLYPH_CLIPS, RASTERIZE_GROUPS, GROUP_RASTER_DPI, IMAGE_DPI, OCR_PREP, OCR_TEXT, OCR_LANG, RENDER_ANNOTATIONS,
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
             GRAPHICS, GENERATE_OUTLINE, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
-            NAV_PER_PAGE, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
+            TITLE, AUTHORS, DESCRIPTION, PUBLISHER, IDENTIFIER, LANGUAGE, RIGHTS,
+            NAV_PER_PAGE, DETECT_LINKS, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
 
     /** The options that name a FILE of the machine running the engine. The command line may set them;
      *  a request may not ({@link #fromRequest}) — over HTTP that path is the server's disk, never the

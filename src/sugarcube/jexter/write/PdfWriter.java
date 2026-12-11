@@ -103,6 +103,7 @@ public final class PdfWriter {
             outline(pdf, doc);                       // navigable bookmarks from the heading structure
             outputIntent(pdf, doc);                  // what the device colours mean — as the source said
             stamp(pdf, doc);                         // deterministic CreationDate + trailer /ID
+            describe(pdf, doc);                      // the model's title, authors, subject, keywords → the /Info
             pdf.save(out);
         }
     }
@@ -608,6 +609,17 @@ public final class PdfWriter {
         pdf.getDocumentCatalog().setDocumentOutline(outline);
     }
     private record Lvl(int level, PDOutlineItem node) {}
+
+    /** The document's own description in its {@code /Info}: what the source said, or what the caller set over it
+     *  ({@code ConvertOptions} METADATA). Before, a normalized PDF lost its title and authors. */
+    private static void describe(PDDocument pdf, OCDDocument doc) {
+        var m = doc.meta();
+        var info = pdf.getDocumentInformation();
+        if (!m.title().isBlank())    info.setTitle(m.title());
+        if (!m.authors().isEmpty())  info.setAuthor(String.join("; ", m.authors()));
+        if (!m.subject().isBlank())  info.setSubject(m.subject());
+        if (!m.keywords().isEmpty()) info.setKeywords(String.join(", ", m.keywords()));
+    }
 
     /** Deterministic document identity: CreationDate from the clock authority and a trailer
      *  {@code /ID} derived from the model id — the same model saved twice is byte-identical

@@ -13,6 +13,7 @@ import sugarcube.jexter.core.JxStringer;
 import sugarcube.jexter.ocd.analysis.AnalysisStages;
 import sugarcube.jexter.ocd.io.OCDReader;
 import sugarcube.jexter.ocd.model.OCDDocument;
+import sugarcube.jexter.ocd.model.OCDLink;
 import sugarcube.jexter.redact.RedactionAudit;
 import sugarcube.jexter.redact.Redactor;
 import sugarcube.jexter.write.EpubWriter;
@@ -74,6 +75,8 @@ public final class Conversion {
             Redactor.apply(doc, Redactor.Zones.parse(zones, doc), fill == null || fill.isBlank() ? null : JxColor.ofHex(fill).argb());
             if (o.get(ConvertOptions.REDACT_META)) Redactor.purgeMeta(doc);
         }
+        metadata(doc, o);   // after a purge: what the caller states is what the document now says
+        if (o.get(ConvertOptions.DETECT_LINKS)) detectLinks(doc);   // after redaction: a removed address links nothing
         // A font the document did not carry — the enabling half of "write in any font": the outlines enter
         // the MODEL, so pages/fonts.svg is written from them like every other font and nothing downstream
         // learns a special case. Before the page set, because it is a document-scoped resource and the
@@ -94,6 +97,49 @@ public final class Conversion {
         o.at(JxProgress.Stage.WRITE, 0, 0, t.id);   // one shot: the writer reports its target, not a count
         t.writer.write(doc, bytes, o);
         return new Output(bytes.toByteArray(), t.mediaType, t.filename(o), t.inline);
+    }
+
+    /** The caller's metadata over the source's ({@link ConvertOptions.Group#METADATA}); an empty option keeps what is there. */
+    static void metadata(OCDDocument doc, ConvertOptions o) {
+        var m = doc.meta();
+        String v;
+        if (!(v = o.get(ConvertOptions.TITLE)).isBlank())       m.title(v.trim());
+        if (!(v = o.get(ConvertOptions.DESCRIPTION)).isBlank()) m.subject(v.trim());
+        if (!(v = o.get(ConvertOptions.LANGUAGE)).isBlank())    m.language(v.trim());
+        if (!(v = o.get(ConvertOptions.PUBLISHER)).isBlank())   m.custom("publisher", v.trim());
+        if (!(v = o.get(ConvertOptions.IDENTIFIER)).isBlank())  m.custom("identifier", v.trim());
+        if (!(v = o.get(ConvertOptions.RIGHTS)).isBlank())      m.custom("rights", v.trim());
+        if (!(v = o.get(ConvertOptions.AUTHORS)).isBlank()) {
+            m.authors().clear();
+            for (String a : v.split(";")) m.addAuthor(a);
+        }
+    }
+
+    /** An e-mail address, or a web address that says so (a scheme, or {@code www.}). Trailing punctuation of the
+     *  sentence is not part of it ({@link #addressOf}). */
+    static final String ADDRESS = "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}|(?:https?://|www\\.)[^\\s<>\"]+";
+
+    /**
+     * Links the addresses written in the text ({@link ConvertOptions#DETECT_LINKS}): one {@link OCDLink} over each run
+     * an address spans — so one broken over two lines links both pieces — unless a link of the source already covers
+     * it. The text search is the redaction's ({@link Redactor#match}), so both read the words the same way.
+     */
+    static void detectLinks(OCDDocument doc) {
+        for (var f : Redactor.match(doc, ADDRESS).findings()) {
+            String uri = addressOf(f.text());
+            if (uri == null) continue;
+            var page = doc.page(f.page() - 1);
+            if (page.links().stream().anyMatch(l -> l.rect() != null && l.rect().intersects(f.rect()))) continue;
+            page.addLink(new OCDLink(f.rect()).uri(uri));
+        }
+    }
+
+    /** The link a matched address stands for, its sentence punctuation dropped; {@code null} when nothing is left. */
+    static String addressOf(String match) {
+        String a = match.replaceAll("[.,;:!?)\\]'\"]+$", "");
+        if (a.isEmpty() || a.endsWith("@") || a.equalsIgnoreCase("www")) return null;
+        if (a.contains("@") && !a.contains("://")) return "mailto:" + a;
+        return a.regionMatches(true, 0, "www.", 0, 4) ? "https://" + a : a;
     }
 
     /** The {@code zones} projection: every match of {@link ConvertOptions#MATCH}, in the audit's JSON shape. */

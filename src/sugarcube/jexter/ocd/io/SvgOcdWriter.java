@@ -76,7 +76,7 @@ public final class SvgOcdWriter {
         var body   = new StringBuilder(8192);
 
         children(body, doc, page, page.content(), styles, clips, grads, glyphs);
-        links(body, doc, page);
+        SvgPaint.links(body, page, true);
 
         var sb = new StringBuilder(body.length() + 2048);
         sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" ")
@@ -448,26 +448,6 @@ public final class SvgOcdWriter {
         if (n.fillCmyk() != null)   s += " data-cmyk=\"" + n.fillCmyk().toData() + "\"";
         if (n.strokeCmyk() != null) s += " data-cmyk-stroke=\"" + n.strokeCmyk().toData() + "\"";
         return s;
-    }
-
-    /** PDF link annotations as native SVG anchors: transparent hit-rects, clickable in any
-     *  reader. Internal targets point at the sibling page file and carry {@code data-y}. */
-    private static void links(StringBuilder sb, OCDDocument doc, OCDPage page) {
-        if (page.links().isEmpty()) return;
-        JxTransform flip = SvgPaint.pageFlip(page);
-        sb.append("<g data-ocd=\"links\">\n");
-        for (sugarcube.jexter.ocd.model.OCDLink lk : page.links()) {
-            sugarcube.jexter.core.JxRect r = flip.apply(lk.rect());
-            sb.append("<a href=\"");
-            if (lk.isExternal()) sb.append(attr(lk.uri()));
-            else sb.append(OCDVocab.pageLink(lk.pageIndex()));
-            sb.append('"');
-            if (!lk.isExternal() && lk.hasY()) sb.append(" data-y=\"").append(f(lk.y())).append('"');
-            sb.append("><rect x=\"").append(f(r.x())).append("\" y=\"").append(f(r.y()))
-              .append("\" width=\"").append(f(r.width())).append("\" height=\"").append(f(r.height()))
-              .append("\" style=\"fill:#000;fill-opacity:0\"/></a>\n");
-        }
-        sb.append("</g>\n");
     }
 
     /** The page's language: detected from its own text (deterministic — the round-trip stays

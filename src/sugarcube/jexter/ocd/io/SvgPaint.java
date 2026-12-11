@@ -12,11 +12,13 @@ import sugarcube.jexter.ocd.model.OCDClip;
 import sugarcube.jexter.ocd.model.OCDGroup;
 import sugarcube.jexter.ocd.model.OCDGradient;
 import sugarcube.jexter.ocd.model.OCDImage;
+import sugarcube.jexter.ocd.model.OCDLink;
 import sugarcube.jexter.ocd.model.OCDNode;
 import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDPath;
 import java.util.Map;
 import static sugarcube.jexter.core.JxNum.fmt;
+import static sugarcube.jexter.core.JxText.attr;
 
 /**
  * The SVG paint of a page node — the one place a path, an image, a clip, a group's compositing and a pen
@@ -211,6 +213,29 @@ public final class SvgPaint {
         }
         s.append(g.isLinear() ? "</linearGradient>" : "</radialGradient>");
         return s.toString();
+    }
+
+    /** The page's links as native SVG anchors: transparent hit-rects, clickable in any reader. An internal one
+     *  points at its sibling page file and carries {@code data-y}; {@code internal} false (a page standing alone,
+     *  with no sibling to lead to) writes the external ones only. A link with no target leads nowhere: never written
+     *  (it once became {@code href="page-000.xhtml"}, a page no package holds). */
+    public static void links(StringBuilder sb, OCDPage page, boolean internal) {
+        var shown = page.links().stream().filter(l -> l.rect() != null && (l.isExternal() || internal && l.hasDestination())).toList();
+        if (shown.isEmpty()) return;
+        JxTransform flip = pageFlip(page);
+        sb.append("<g data-ocd=\"links\">\n");
+        for (OCDLink lk : shown) {
+            JxRect r = flip.apply(lk.rect());
+            sb.append("<a href=\"");
+            if (lk.isExternal()) sb.append(attr(lk.uri()));
+            else sb.append(OCDVocab.pageLink(lk.pageIndex()));
+            sb.append('"');
+            if (!lk.isExternal() && lk.hasY()) sb.append(" data-y=\"").append(fmt(lk.y())).append('"');
+            sb.append("><rect x=\"").append(fmt(r.x())).append("\" y=\"").append(fmt(r.y()))
+              .append("\" width=\"").append(fmt(r.width())).append("\" height=\"").append(fmt(r.height()))
+              .append("\" style=\"fill:#000;fill-opacity:0\"/></a>\n");
+        }
+        sb.append("</g>\n");
     }
 
     public static String rgb(int argb) { return new JxColor(argb).rgbHex(); }

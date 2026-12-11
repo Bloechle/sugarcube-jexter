@@ -8,6 +8,7 @@ import sugarcube.jexter.core.JxName;
 import sugarcube.jexter.core.JxText;
 import sugarcube.jexter.core.JxRect;
 import sugarcube.jexter.core.JxTransform;
+import sugarcube.jexter.ocd.io.SvgPaint;
 import sugarcube.jexter.ocd.model.OCDAnnotation;
 import sugarcube.jexter.ocd.model.OCDFormField;
 import sugarcube.jexter.ocd.render.FieldStyle;
@@ -93,6 +94,8 @@ public final class SvgWriter {
 
         for (OCDNode node : OCDNode.inPaintOrder(page.content())) node(body, doc, page, node, styles, faces, clips, grads, fontSrc);
         if (annotations) annotations(body, page);
+        // the links over the paint: in a book (fonts linked beside the page) an internal one leads to its sibling page
+        SvgPaint.links(body, page, fontSrc == FontSrc.LINKED);
 
         var sb = new StringBuilder(body.length() + 1024);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");

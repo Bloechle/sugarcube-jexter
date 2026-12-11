@@ -94,6 +94,7 @@ final class Fixtures {
         FEATURES.put("page_mediabox_cropbox", (Whole) Fixtures::cropBox);
         FEATURES.put("doc_outline_links", (Whole) Fixtures::outlineLinks);
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
+        FEATURES.put("doc_addresses", (Whole) Fixtures::addresses);
         FEATURES.put("doc_running_heads", (Whole) Fixtures::runningHeads);
         FEATURES.put("doc_page_break", (Whole) Fixtures::pageBreak);
         FEATURES.put("doc_magazine", (Whole) Fixtures::magazine);
@@ -1085,6 +1086,18 @@ final class Fixtures {
         title.openNode();
         outline.openNode();
         d.pdf.getDocumentCatalog().setDocumentOutline(outline);
+    }
+
+    /** Addresses written in the text, for {@code detectLinks} (the CALLER gate): an e-mail and a web address ending a
+     *  sentence (its comma and full stop are not theirs), one with a scheme, and one the source already links. */
+    private static void addresses(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_addresses");
+            text(cs, d.sans(), 12, 20 * MM, H - 40 * MM, "Write to info@example.org, or read www.example.org/docs.");
+            text(cs, d.sans(), 12, 20 * MM, H - 50 * MM, "The manual is at https://example.com/manual today.");
+            text(cs, d.sans(), 12, 20 * MM, H - 60 * MM, "Already linked: https://example.net/home here.");
+        }
+        d.pdf.getPage(0).getAnnotations().add(uriLink(new PDRectangle(20 * MM, H - 61 * MM, 120 * MM, 6 * MM), "https://example.net/home"));
     }
 
     private static void outlineLinks(Doc d) throws IOException {

@@ -60,6 +60,10 @@
 //             4000-pt page, a cyclic outline and tag tree, a page selection repeating a page 3000 times —
 //             and a host whose locale writes its own digits writes the same bytes.
 //
+//   CALLER    once: what a caller states over the source — the metadata options reach the OPF of every EPUB, the
+//             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
+//             text a link (its sentence's punctuation left out), drawn in the fixed EPUB, never doubling a source link.
+//
 //   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
 //             word kept in its pixels, a picture left with no ink dropped; an engine's padded boxes give the
@@ -167,6 +171,7 @@ public final class Gates {
         reported = false;
         gate("BOUNDS",   () -> bounds(tmp));
         gate("READ",     Gates::read);
+        gate("CALLER",   () -> caller(tmp));
         System.out.println(failed == 0 ? "ALL GATES GREEN: " + checks + " checks on " + args.length + " PDFs" : failed + " GATE(S) FAILED");
         System.exit(failed == 0 ? 0 : 1);
     }
@@ -1419,6 +1424,46 @@ public final class Gates {
             }
         }
         return out.toByteArray();
+    }
+
+    // ── CALLER ───────────────────────────────────────────────────────────────────
+
+    private static List<String> caller(Path tmp) throws Exception {
+        List<String> bad = new ArrayList<>();
+        byte[] src = Files.readAllBytes(CORPUS.resolve("doc_addresses.pdf"));
+        Map<String, String> meta = Map.of("title", "A Caller Title", "authors", "Ann Author; Bob Writer",
+                "description", "What it is about", "publisher", "Sugarcube Press", "identifier", "urn:isbn:9780000000002",
+                "language", "fr", "rights", "All rights reserved");
+        for (String target : List.of("epub", "epub-reflow", "ocd")) {
+            String opf = member(Conversion.convert(src, target, meta).bytes(), ".opf");
+            for (String want : List.of(">A Caller Title</dc:title>", ">Ann Author</dc:creator>", ">Bob Writer</dc:creator>",
+                    "<dc:description>What it is about</dc:description>", "<dc:publisher>Sugarcube Press</dc:publisher>",
+                    ">urn:isbn:9780000000002</dc:identifier>", ">fr</dc:language>", "<dc:rights>All rights reserved</dc:rights>"))
+                if (!opf.contains(want)) bad.add(target + ": the OPF lacks " + want);
+        }
+        try (PDDocument pdf = Loader.loadPDF(Conversion.convert(src, "pdf", meta).bytes())) {
+            var info = pdf.getDocumentInformation();
+            if (!"A Caller Title".equals(info.getTitle()) || !"Ann Author; Bob Writer".equals(info.getAuthor())
+                    || !"What it is about".equals(info.getSubject()))
+                bad.add("pdf: /Info " + info.getTitle() + " / " + info.getAuthor() + " / " + info.getSubject());
+        }
+        if (!member(to(src, "epub"), ".opf").contains(">Fixture doc_addresses</dc:title>"))
+            bad.add("with no option, the source's title is lost");
+
+        Path linked = tmp.resolve("addresses.ocd.epub");
+        Files.write(linked, Conversion.convert(src, "ocd", Map.of("detectLinks", "true")).bytes());
+        List<String> uris = OCDReader.read(linked.toFile()).page(0).links().stream().map(l -> l.uri()).sorted().toList();
+        List<String> want = List.of("https://example.com/manual", "https://example.net/home", "https://www.example.org/docs",
+                "mailto:info@example.org");
+        if (!uris.equals(want)) bad.add("detectLinks: links " + uris + ", expected " + want);
+        if (!OCDReader.read(linked.toFile()).page(0).links().stream()
+                .allMatch(l -> l.rect() != null && l.rect().width() > 20)) bad.add("detectLinks: a link without its words' box");
+        Path plain = tmp.resolve("plain.ocd.epub");
+        Files.write(plain, to(src, "ocd"));
+        if (OCDReader.read(plain.toFile()).page(0).links().size() != 1) bad.add("without detectLinks, a link was added");
+        String page = member(Conversion.convert(src, "epub", Map.of("detectLinks", "true")).bytes(), "page-001.xhtml");
+        for (String u : want) if (!page.contains("href=\"" + u + "\"")) bad.add("fixed EPUB: no anchor to " + u);
+        return bad;
     }
 
     private static String member(byte[] zip, String suffix) throws Exception {

@@ -180,7 +180,8 @@ writer) already shows the defect, the writer is innocent.
   unmapped glyph. Anything else is real.
 - **The tracks** — links, fields, annotations, layers, outline ride outside the content tree, so a whole
   track can vanish with every paint and text gate green. `Rich.java` on `target/corpus/rich.pdf`. What
-  each target keeps: ocd and pdf keep all (pdf drops the LAYERS), fixed epub drops external links,
+  each target keeps: ocd and pdf keep all (pdf drops the LAYERS), the fixed epub and a standalone svg
+  keep the links (`SvgPaint.links`, the container's own anchors; the svg its external ones only),
   reflow/html/md keep link text only; none of them shows a
   layer switched off (LAYERS). Re-measure before promising a target.
 - **A form field is live data**: no appearance stream is imported, the renderer draws a preview — a
