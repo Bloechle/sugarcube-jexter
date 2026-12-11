@@ -45,7 +45,8 @@
 //             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
 //             a number is none; a paragraph set right under or over a figure is its <figcaption>, the text
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
-//             each entry to a mark that is in its chapter.
+//             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, and a
+//             bookmark names its title when the spacer cut a word of it, or when it lands before the page break.
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -918,6 +919,15 @@ public final class Gates {
             if (!ol.find() || ol.group(1).split("<li>", -1).length - 1 != 3 || !ol.group(1).contains("posted, leave the boat"))
                 bad.add("the three numbered items are no <ol> of three, the second with its wrapped line");
             if (!book.contains("<p>4 boats were lost")) bad.add("a paragraph that opens on a number, flush with the text, became an item");
+        }
+        if (name.startsWith("doc_front_matter")) {
+            String md = new String(to(src, "md"), StandardCharsets.UTF_8);
+            int preface = md.indexOf("A preface, before any chapter"), first = md.indexOf("1 The first keeper");
+            if (preface < 0 || first < 0 || preface > first) bad.add("the preface, under no bookmark, is read after the chapters");
+            if (book.indexOf("A preface, before any chapter") > book.indexOf("1 The first keeper</h")) bad.add("the reflow book opens on a chapter, the preface after it");
+            List<String> heads = md.lines().filter(l -> l.startsWith("#")).toList();
+            if (heads.size() != 3 || !heads.get(1).contains("2 The sec") || !heads.get(2).contains("3 The third keeper"))
+                bad.add("the bookmarks do not name their titles (a word cut in two, a destination before the page break): " + heads);
         }
         if (name.startsWith("doc_captions")) {
             var figs = java.util.regex.Pattern.compile("(?s)<figure>(.*?)</figure>").matcher(book);

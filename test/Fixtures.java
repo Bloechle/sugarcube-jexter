@@ -71,6 +71,7 @@ final class Fixtures {
         FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
         FEATURES.put("doc_lists", (Whole) Fixtures::lists);
         FEATURES.put("doc_captions", (Whole) Fixtures::captions);
+        FEATURES.put("doc_front_matter", (Whole) Fixtures::frontMatter);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
         FEATURES.put("vector_transforms", (Page) Fixtures::transforms);
@@ -462,6 +463,40 @@ final class Fixtures {
             y -= 120;
             text(cs, f, 11, x, y, "The ledger is kept in the lighthouse to this day, and visitors may read it on Sundays."); y -= 14;
         }
+    }
+
+    /**
+     * A book whose bookmarks start at its first chapter: a title page and a preface come before, under no
+     * bookmark — they open the book, they do not follow its last chapter. The second chapter's title is set in
+     * two pieces a gap apart (the spacer reads « sec ond »), and the third's bookmark lands at the foot of the
+     * page before it, as hyperref anchors one: both name their title all the same.
+     */
+    private static void frontMatter(Doc d) throws IOException {
+        String[][] pages = {
+            { "Notes from the Harbour", "A preface, before any chapter: the notes were kept by three keepers over forty years,",
+              "and this book gathers them in the order they were written, with the keepers' own words." },
+            { "1 The first keeper", "She kept the light for twelve years and wrote down every ship that passed the jetty,",
+              "the weather of each night and the name of every boat that came in after dark." },
+            { "2 The second keeper", "He wrote less, but drew the clouds: a page of the ledger for each storm he watched",
+              "come over the hills, and the hour the rain reached the harbour wall." },
+            { "3 The third keeper", "The last keeper wrote the shortest notes of all, a line a night, and closed the ledger",
+              "on the evening the light was switched over to the automatic lamp." } };
+        for (int i = 0; i < pages.length; i++)
+            try (var cs = d.page(A4)) {
+                String[] p = pages[i];
+                if (i == 2) {                                    // a display face's kerning: the spacer reads « sec ond »
+                    text(cs, d.sans(), 18, 20 * MM, H - 30 * MM, "2 The sec");
+                    text(cs, d.sans(), 18, 20 * MM + d.sans().getStringWidth("2 The sec") / 1000 * 18 + 5, H - 30 * MM, "ond keeper");
+                } else text(cs, d.sans(), 18, 20 * MM, H - 30 * MM, p[0]);
+                text(cs, d.sans(), 11, 20 * MM, H - 45 * MM, p[1]);
+                text(cs, d.sans(), 11, 20 * MM, H - 45 * MM - 14, p[2]);
+            }
+        var outline = new PDDocumentOutline();
+        outline.addLast(item("1 The first keeper", d.pdf.getPage(1), H));
+        outline.addLast(item("2 The second keeper", d.pdf.getPage(2), H));
+        outline.addLast(item("3 The third keeper", d.pdf.getPage(2), 40));   // hyperref's anchor: the foot of the page before
+        outline.openNode();
+        d.pdf.getDocumentCatalog().setDocumentOutline(outline);
     }
 
     /** A line opening on a run-in label: {@code label} in one font, the rest of the line in another, set on. */

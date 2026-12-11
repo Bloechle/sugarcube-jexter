@@ -32,7 +32,7 @@ import java.util.Map;
  * structure-projecting writer (Markdown, reflowable HTML/EPUB) walks this tree as its sole content
  * source. So after the skeleton is built, the remaining text blocks are attached in reading order as
  * {@link OCDStructNode.Type#PARAGRAPH} under the heading that precedes them (the document root before the first
- * one) — same wrapping authority as the heuristic pass ({@link StructureBuilder.Paragraphs}).
+ * one, in front of every heading) — same wrapping authority as the heuristic pass ({@link StructureBuilder.Paragraphs}).
  *
  * <p>It is the second rung of the structure-priority chain: a tagged PDF/UA tree ({@code pdf}) wins; with no
  * tags but bookmarks present, this resolves them <b>immediately</b> at import so the document still has a real
@@ -61,8 +61,11 @@ public final class BookmarkStructureBuilder {
 
         // The skeleton alone would lose the body: writers project THIS tree and nothing else.
         // Walk the blocks in reading order; an anchor block IS its heading (switch container),
-        // every other block becomes a PARAGRAPH under the heading that precedes it.
-        OCDStructNode current = root;
+        // every other block becomes a PARAGRAPH under the heading that precedes it. What comes before the
+        // first heading (a title page, a preface, the contents) opens the document: gathered apart and put
+        // in front of the skeleton — appended to the root, it came after the last chapter.
+        OCDStructNode front = new OCDStructNode(OCDStructNode.Type.DOCUMENT);
+        OCDStructNode current = front;
         StructureBuilder.Paragraphs paragraphs = new StructureBuilder.Paragraphs();
         for (List<Block> pageBlocks : byPage.values())
             for (Block b : pageBlocks) {
@@ -70,6 +73,7 @@ public final class BookmarkStructureBuilder {
                 if (h != null) { current = h; paragraphs.interrupt(b); }
                 else if (!StructureBuilder.isFurniture(b)) paragraphs.add(current, b);
             }
+        root.children().addAll(0, front.children());
         sugarcube.jexter.core.JxLog.info(BookmarkStructureBuilder.class,
                 "anchors: " + stats[0] + " exact, " + stats[1] + " fuzzy, " + stats[2] + " nearest-y");
 
@@ -85,9 +89,9 @@ public final class BookmarkStructureBuilder {
     private static void walk(OCDOutline o, int level, OCDStructNode parent, Map<Integer, List<Block>> byPage,
                              int[] stats, Map<Block, OCDStructNode> anchored) {
         OCDStructNode h = new OCDStructNode(OCDStructNode.Type.HEADING).level(OCDStructNode.headingLevel(level));
-        Block anchor = anchor(o, byPage.get(o.pageIndex()), stats);
+        Block anchor = anchor(o, byPage, stats);
         if (anchor != null) {
-            for (String nid : anchor.nodeIds) h.addRef(o.pageIndex(), nid);
+            for (String nid : anchor.nodeIds) h.addRef(anchor.page, nid);
             anchored.put(anchor, h);                       // last wins: the deepest heading on a shared anchor
         }
         parent.add(h);
@@ -95,38 +99,66 @@ public final class BookmarkStructureBuilder {
     }
 
     /** The block on the bookmark's destination page that best matches it: a title-text match (the bookmark
-     *  quotes the heading) tie-broken by proximity to the destination {@code y}; failing any text match, the
-     *  block whose top is nearest that {@code y}. {@code null} when the destination is unresolved or the page
-     *  has no blocks (the heading is still emitted, unanchored, to keep the tree shape). */
-    private static Block anchor(OCDOutline o, List<Block> blocks, int[] stats) {
-        if (blocks == null || blocks.isEmpty() || !o.hasDestination()) return null;
-        // A title with no word ("4", "1-19": a layout program numbering its spreads) names nothing: matched as
-        // text it "anchored" in any paragraph holding that digit, and that paragraph became the only heading.
+     *  quotes the heading) tie-broken by proximity to the destination {@code y}; failing that, the exact title at
+     *  the top of the NEXT page — hyperref anchors a bookmark where {@code \addcontentsline} ran, before the
+     *  page break that opens the chapter; failing any text match, the block whose top is nearest that {@code y}.
+     *  {@code null} when the destination is unresolved or the page has no blocks (the heading is still emitted,
+     *  unanchored, to keep the tree shape). The anchor's page is the block's own. */
+    private static Block anchor(OCDOutline o, Map<Integer, List<Block>> byPage, int[] stats) {
+        if (!o.hasDestination()) return null;
         String want = StructureBuilder.hasAlphaWord(o.title()) ? OutlineAligner.norm(o.title()) : "";
-        blocks = blocks.stream().filter(b -> !StructureBuilder.isFurniture(b)).toList();   // a running head quoting the title is not it
-        if (blocks.isEmpty()) return null;
-        Block best = null; double bestDist = Double.MAX_VALUE;
-        for (Block b : blocks) {                                  // 1) EXACT — the aligner made these one-block
-            if (want.isEmpty() || !OutlineAligner.norm(b.text()).equals(want)) continue;
-            double dist = o.hasY() ? Math.abs(b.bounds.maxY() - o.y()) : 0;
-            if (best == null || dist < bestDist) { best = b; bestDist = dist; }
-        }
+        List<Block> here = body(byPage.get(o.pageIndex()));
+        Block best = exact(o, here, want);                        // 1) EXACT — the aligner made these one-block
         if (best != null) { stats[0]++; return best; }
-        for (Block b : blocks) {                                  // 2) fuzzy prefix/contains, nearest-y among matches
-            String bt = OutlineAligner.norm(b.text());
-            boolean match = !want.isEmpty() && (bt.startsWith(want) || want.startsWith(bt) || bt.contains(want));
-            if (!match) continue;
-            double dist = o.hasY() ? Math.abs(b.bounds.maxY() - o.y()) : 0;
-            if (best == null || dist < bestDist) { best = b; bestDist = dist; }
-        }
+        best = fuzzy(o, here, want);                              // 2) fuzzy prefix/contains, nearest-y among matches
         if (best != null) { stats[1]++; return best; }
-        if (!o.hasY()) return null;                               // 3) nearest-y fallback
-        for (Block b : blocks) {
+        best = exact(o, body(byPage.get(o.pageIndex() + 1)), want);   // 3) the exact title, over the page break
+        if (best != null) { stats[0]++; return best; }
+        if (!o.hasY() || here.isEmpty()) return null;             // 4) nearest-y fallback
+        double bestDist = Double.MAX_VALUE;
+        for (Block b : here) {
             double d = Math.abs(b.bounds.maxY() - o.y());
             if (d < bestDist) { best = b; bestDist = d; }
         }
-        if (best != null) stats[2]++;
+        stats[2]++;
         return best;
     }
 
+    /** The page's blocks a bookmark may name: not its furniture — a running head quoting the title is not it. */
+    private static List<Block> body(List<Block> blocks) {
+        return blocks == null ? List.of() : blocks.stream().filter(b -> !StructureBuilder.isFurniture(b)).toList();
+    }
+
+    /** The block whose words ARE the title ({@link #same}), nearest the destination {@code y}; or {@code null}.
+     *  A title with no word (« 4 », « 1-19 »: a layout program numbering its spreads) names nothing: matched as
+     *  text it "anchored" in any paragraph holding that digit, and that paragraph became the only heading. */
+    private static Block exact(OCDOutline o, List<Block> blocks, String want) {
+        Block best = null; double bestDist = Double.MAX_VALUE;
+        if (want.isEmpty()) return null;
+        for (Block b : blocks) {
+            if (!same(b, want)) continue;
+            double dist = o.hasY() && b.page == o.pageIndex() ? Math.abs(b.bounds.maxY() - o.y()) : -b.bounds.maxY();   // next page: the highest
+            if (best == null || dist < bestDist) { best = b; bestDist = dist; }
+        }
+        return best;
+    }
+
+    private static Block fuzzy(OCDOutline o, List<Block> blocks, String want) {
+        Block best = null; double bestDist = Double.MAX_VALUE;
+        if (want.isEmpty()) return null;
+        for (Block b : blocks) {
+            String bt = OutlineAligner.norm(b.text());
+            if (!(bt.startsWith(want) || want.startsWith(bt) || bt.contains(want))) continue;
+            double dist = o.hasY() ? Math.abs(b.bounds.maxY() - o.y()) : 0;
+            if (best == null || dist < bestDist) { best = b; bestDist = dist; }
+        }
+        return best;
+    }
+
+    /** The bookmark's title IS the block's text: equal once collapsed, or equal ignoring white space — a word the
+     *  spacer cut in two (« Symb olverzeichnis », a display face's kerning) is still the title it reads. */
+    private static boolean same(Block b, String want) {
+        String bt = OutlineAligner.norm(b.text());
+        return bt.equals(want) || bt.replaceAll("\\s+", "").equals(want.replaceAll("\\s+", ""));
+    }
 }
