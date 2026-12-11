@@ -43,7 +43,7 @@
 //             figure raised or lowered off the line <sup> or <sub>, words under a URI link an <a> — and a
 //             paragraph set wholly in one style marks nothing, a math italic is no emphasis; items set as a list
 //             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
-//             a number is none; a paragraph set right under or over a figure is its <figcaption>, the text
+//             a number is none (and a page selected alone writes no empty list of the pages left out); a paragraph set right under or over a figure is its <figcaption>, the text
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
 //             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, a
 //             heading's own text comes before the sections nested in it, and a
@@ -939,6 +939,9 @@ public final class Gates {
             if (!ol.find() || ol.group(1).split("<li>", -1).length - 1 != 3 || !ol.group(1).contains("posted, leave the boat"))
                 bad.add("the three numbered items are no <ol> of three, the second with its wrapped line");
             if (!book.contains("<p>4 boats were lost")) bad.add("a paragraph that opens on a number, flush with the text, became an item");
+            String alone = new String(Conversion.convert(src, "html", Map.of("pages", "2")).bytes(), StandardCharsets.UTF_8);
+            var empty = java.util.regex.Pattern.compile("<(li|ul|ol|tr|table)>\\s*</\\1>").matcher(alone);
+            if (empty.find()) bad.add("page 2 alone writes the lists of page 1 as empty elements: " + empty.group());
         }
         if (name.startsWith("doc_chapters_outline")) {           // a part's own text, then its sections
             List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank()).toList();

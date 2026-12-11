@@ -354,8 +354,16 @@ public final class HtmlWriter {
         return html.isBlank() ? "" : o.marks(s) + html;
     }
 
-    /** Open {@code <tag>}, optional inline HTML (escaped, marked: {@link #inline}), render children, close. */
+    /** Open {@code <tag>}, optional inline HTML (escaped, marked: {@link #inline}), render children, close — or
+     *  nothing at all when neither holds anything: an element whose words lie on pages left out (a page
+     *  selection) or resolve to nothing came out as an empty {@code <li>}, {@code <ol>} or {@code <td>}. */
     private static void wrap(OCDStructNode s, Out o, StringBuilder sb, String tag, String inline) {
+        StringBuilder kids = new StringBuilder();
+        for (OCDStructNode c : s.children())
+            if (inline == null || !c.isInline()) render(c, o, kids);   // the inline text already holds it
+        boolean words = inline != null && !inline.isEmpty();
+        boolean cell = tag.equals("td") || tag.equals("th"), grid = tag.equals("tr") || tag.equals("table");
+        if (!words && !cell && (grid ? !shows(kids) : kids.isEmpty())) return;   // a cell may be empty: its row keeps its columns
         sb.append('<').append(tag);
         if (!s.lang().isEmpty()) sb.append(" lang=\"").append(attr(s.lang())).append('"');
         if (s.colSpan() > 1) sb.append(" colspan=\"").append(s.colSpan()).append('"');
@@ -365,10 +373,15 @@ public final class HtmlWriter {
             if (scope != null) sb.append(" scope=\"").append(scope).append('"');
         }
         sb.append(">\n");
-        if (inline != null && !inline.isEmpty()) sb.append(inline).append('\n');
-        for (OCDStructNode c : s.children())
-            if (inline == null || !c.isInline()) render(c, o, sb);   // the inline text already holds it
+        if (words) sb.append(inline).append('\n');
+        sb.append(kids);
         sb.append("</").append(tag).append(">\n");
+    }
+
+    /** Whether rendered HTML shows anything: words or a picture, not only empty elements. */
+    private static boolean shows(CharSequence html) {
+        String h = html.toString();
+        return h.contains("<img") || h.contains("<video") || h.contains("<audio") || !h.replaceAll("<[^>]*>", "").isBlank();
     }
 
     /** A table of contents: a {@code <nav>} holding the list of its entries, each a {@code <li>} with its words

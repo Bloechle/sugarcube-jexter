@@ -430,7 +430,8 @@ final class Fixtures {
     /**
      * Lists as a word processor sets them: a paragraph, three bullets indented under it with a gap after each
      * bullet, a picture under the last one (a figure goes after the list, never into it), a paragraph, three numbered items whose second wraps with its lines hanging under the text past
-     * the number, then a paragraph that only OPENS on a number, flush with the text: no item.
+     * the number, then a paragraph that only OPENS on a number, flush with the text: no item. A second page holds
+     * a paragraph alone.
      */
     private static void lists(Doc d) throws IOException {
         try (var cs = d.page(A4)) {
@@ -448,6 +449,9 @@ final class Fixtures {
             text(cs, f, 11, x + 12, y, "3."); text(cs, f, 11, x + 26, y, "bring the boat back before the light goes down."); y -= 23;
             text(cs, f, 11, x, y, "4 boats were lost last winter, none of them taken out by the rules above, and the"); y -= 13;
             text(cs, f, 11, x, y, "harbour master wrote the rules again after the storm that took them away."); y -= 15;
+        }
+        try (var cs = d.page(A4)) {                              // a page with no list: selected alone, it shows none
+            text(cs, d.sans(), 11, 20 * MM, H - 30 * MM, "The second page holds a paragraph and nothing else, as the last page of a notice does.");
         }
     }
 
