@@ -43,6 +43,11 @@ and Unicode mapping, not glyph drawing.
 | `doc_outline_links` | two pages, outline, an external URI link; the second bookmark and the internal link are NAMED destinations (`/Names /Dests` and the catalog `/Dests`, as hyperref and InDesign write them) |
 | `doc_metadata` | Info dictionary: title, author, subject, keywords |
 | `doc_addresses` | an e-mail and web addresses written in the text, one already linked by the source (CALLER: `detectLinks`, the metadata options) |
+| `doc_ruled_table` | a table ruled as pdfTeX does (each rule a filled box): its words stay text, and it reads as a TABLE (TABLES) |
+| `doc_table_grid` | a ruled grid with merged cells (« Sales » over two years, « Region » over two rows), two header rows in bold (TABLES) |
+| `doc_table_rules` | three rules, no vertical (booktabs): the header above the middle rule, columns in the white (TABLES) |
+| `doc_table_bands` | rows on alternating shaded bands, no rule, no header (TABLES) |
+| `doc_table_prose` | two columns of prose between three rules: never a table (TABLES) |
 | `doc_running_heads` | five pages under one running head and a folio: furniture stays out of every logical tree |
 | `text_tex_bold` | fonts named as TeX names them (`CMR10`, `CMBX10`, `SFBX1095`, `SFSX1440`, `CMMI10`), no `/FontWeight`: run-in bold labels, a math italic |
 | `text_inline_marks` | an oblique and a bold word in a line, an index and an exponent by text rise, a URI link over a few words; a paragraph wholly italic |

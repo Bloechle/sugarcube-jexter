@@ -107,7 +107,7 @@ plus the workflow's client steps (every `src/**/*.js` parses as a module, no tem
 
 The gates (`test/Gates.java`, one JVM, `SOURCE_DATE_EPOCH` pinned by the deck — Gates refuses to run
 without it): REPRO · ROUTE · STABLE · MODEL · TIERS · NAV · TAGS · PIXELS · FURNITURE · WORDS · AGAIN ·
-STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · FIGURES · BOOK · REFLOW · HOSTILE per document, then BOUNDS, ALIGN, READ and CALLER once,
+STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · FIGURES · BOOK · TABLES · REFLOW · HOSTILE per document, then BOUNDS, ALIGN, READ and CALLER once,
 each described in the file's header. **A change is done
 when they are green; a new defect class gets its check there.** Every check reports through the exit
 code — a gate that prints a report someone greps can be wired never to go red, and two once were.
@@ -424,8 +424,9 @@ Analysis (`ocd.analysis`)
   paragraph's own shortest wrapped line (ragged text), and a one-line block never runs on (a label, a
   number, a contents entry: two side by side were each "full"). Fixtures `doc_magazine`,
   `doc_columns_page_break`, gate FURNITURE.
-- Tables, code and formulas are deferred to a host's model pass (doc/ANALYSIS.md § 8; the engine holds no
-  model) — do not re-add a heuristic. Lists and captions are not (decided 2026-12-11, step 0 of the reflow audit):
+- Code, formulas and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
+  § 8; the engine holds no model) — do not add a heuristic for those. Lists, captions and the tables a page
+  DRAWS are not (decided 2026-12-11):
   `Lists` reads an item from geometry, `Figures` places the body's pictures and their captions by geometry
   (doc/ANALYSIS.md 6b), gates FIGURES and REFLOW.
 - **A list item is set as one, not only worded as one.** A marker alone (« 1. », « – ») opens many a paragraph:
@@ -448,6 +449,13 @@ Analysis (`ocd.analysis`)
   (`isTexMath`). A bold TeX label set on its own line is its own paragraph.
 - **Rules alone are a ruled table, never a drawing** (`GraphicClusterer.isRule`): pdfTeX paints each rule as a
   thin filled box, and the run of them looked significant enough to engulf the cells' words. Measure a change
+- **A table the page DRAWS is detected** (`Tables`, doc/ANALYSIS.md 6c, gate TABLES). Measure a change to it on
+  ICDAR 2013 (camelot-dev/camelot, `tests/files/tabula/icdar2013-dataset`: PDFs with `-reg.xml` / `-str.xml`
+  ground truth) for region precision and recall AND look at the false ones drawn on their page: a chart's
+  gridlines read as a booktabs table, a chart's bars and tags as a grid, a page frame round copy, two tables
+  framed side by side as one, a double rule as an empty column cutting a table in three — each was a guard.
+  The importer's one run per baseline spans a row's cells: `Tables.cut` splits it BEFORE the lines are built
+  (after, the second analysis would segment otherwise — gate AGAIN).
   to it on a corpus AND look at the pictures: the counts hid a chart split in 30 pieces, a figure spread
   into the next column by a white canvas rectangle, captions baked into the image, a heading banner
   swallowing its heading. Geometry there is `ink()`, never `bounds()`: a white fill is paper, a stroke

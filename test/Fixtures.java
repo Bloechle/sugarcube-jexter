@@ -95,6 +95,10 @@ final class Fixtures {
         FEATURES.put("doc_outline_links", (Whole) Fixtures::outlineLinks);
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
         FEATURES.put("doc_addresses", (Whole) Fixtures::addresses);
+        FEATURES.put("doc_table_grid", (Whole) Fixtures::tableGrid);
+        FEATURES.put("doc_table_rules", (Whole) Fixtures::tableRules);
+        FEATURES.put("doc_table_bands", (Whole) Fixtures::tableBands);
+        FEATURES.put("doc_table_prose", (Whole) Fixtures::tableProse);
         FEATURES.put("doc_running_heads", (Whole) Fixtures::runningHeads);
         FEATURES.put("doc_page_break", (Whole) Fixtures::pageBreak);
         FEATURES.put("doc_magazine", (Whole) Fixtures::magazine);
@@ -1098,6 +1102,115 @@ final class Fixtures {
             text(cs, d.sans(), 12, 20 * MM, H - 60 * MM, "Already linked: https://example.net/home here.");
         }
         d.pdf.getPage(0).getAnnotations().add(uriLink(new PDRectangle(20 * MM, H - 61 * MM, 120 * MM, 6 * MM), "https://example.net/home"));
+    }
+
+    // ── tables (the TABLES gate) ─────────────────────────────────────────────────
+    // What each must read as, cell by cell, row by row (a merged cell once, its span the gate's to check); HEADED,
+    // those whose first rows are set apart as a header (another weight, or a rule under them).
+    static final Map<String, List<List<String>>> TABLES = new LinkedHashMap<>();
+    static final Map<String, Integer> HEADED = Map.of("doc_table_grid", 2, "doc_table_rules", 1);
+    static {
+        TABLES.put("doc_table_grid", List.of(List.of("Region", "Sales"), List.of("2025", "2026"),
+                List.of("North", "120", "135"), List.of("South", "98", "110")));
+        TABLES.put("doc_table_rules", List.of(List.of("Item", "Unit", "Price"), List.of("Paper", "ream", "4.90"),
+                List.of("Toner", "piece", "62.00"), List.of("Folders", "box", "11.50")));
+        TABLES.put("doc_table_bands", List.of(List.of("Mon", "Swimming", "18:00"), List.of("Tue", "Choir", "19:30"),
+                List.of("Wed", "Football", "17:15"), List.of("Thu", "Piano", "16:45")));
+        TABLES.put("doc_table_prose", List.of());
+        TABLES.put("doc_ruled_table", List.of(List.of("Keeper", "From", "Years"), List.of("Anna", "1961", "12"),
+                List.of("Bruno", "1973", "15"), List.of("Clara", "1988", "13")));
+    }
+
+    /** A ruled grid with a merged header cell: « Sales » over the two year columns, « Region » over two rows. */
+    private static void tableGrid(Doc d) throws IOException {
+        PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), reg = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_table_grid");
+            text(cs, d.sans(), 12, 20 * MM, H - 35 * MM, "Sales by region, in units, before and after the new catalogue.");
+            float x0 = 20 * MM, top = H - 45 * MM, w = 40 * MM, h = 9 * MM;     // 3 columns, 4 rows
+            cs.setLineWidth(0.75f);
+            for (int r = 0; r <= 4; r++) {                                       // horizontals; the one under « Sales » spans the years only
+                float y = top - r * h;
+                if (r == 1) { cs.moveTo(x0 + w, y); cs.lineTo(x0 + 3 * w, y); }
+                else { cs.moveTo(x0, y); cs.lineTo(x0 + 3 * w, y); }
+            }
+            for (int c = 0; c <= 3; c++) {                                       // verticals; none between the years in the header
+                float x = x0 + c * w;
+                if (c == 2) { cs.moveTo(x, top - h); cs.lineTo(x, top - 4 * h); }
+                else { cs.moveTo(x, top); cs.lineTo(x, top - 4 * h); }
+            }
+            cs.stroke();
+            float b = 3 * MM;
+            text(cs, bold, 11, x0 + 2 * MM, top - h - b, "Region");
+            text(cs, bold, 11, x0 + w + 2 * MM, top - b - 2 * MM, "Sales");
+            text(cs, bold, 11, x0 + w + 2 * MM, top - 2 * h + b, "2025");
+            text(cs, bold, 11, x0 + 2 * w + 2 * MM, top - 2 * h + b, "2026");
+            String[][] body = { { "North", "120", "135" }, { "South", "98", "110" } };
+            for (int r = 0; r < 2; r++) for (int c = 0; c < 3; c++)
+                text(cs, reg, 11, x0 + c * w + 2 * MM, top - (r + 3) * h + b, body[r][c]);
+            text(cs, d.sans(), 12, 20 * MM, top - 4 * h - 12 * MM, "The table above is followed by this paragraph, which stays a paragraph.");
+        }
+    }
+
+    /** A table with three rules and no verticals: above, under the header, at the end (the « booktabs » style). */
+    private static void tableRules(Doc d) throws IOException {
+        PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), reg = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_table_rules");
+            text(cs, d.sans(), 12, 20 * MM, H - 35 * MM, "Office supplies ordered this month.");
+            float x0 = 20 * MM, x1 = 140 * MM, top = H - 45 * MM, line = 7 * MM;
+            String[][] rows = { { "Item", "Unit", "Price" }, { "Paper", "ream", "4.90" }, { "Toner", "piece", "62.00" }, { "Folders", "box", "11.50" } };
+            float[] xs = { x0 + 2 * MM, x0 + 50 * MM, x0 + 90 * MM };
+            cs.setLineWidth(1f);
+            cs.moveTo(x0, top); cs.lineTo(x1, top);
+            cs.moveTo(x0, top - line - 2 * MM); cs.lineTo(x1, top - line - 2 * MM);
+            cs.moveTo(x0, top - 4 * line - 4 * MM); cs.lineTo(x1, top - 4 * line - 4 * MM);
+            cs.stroke();
+            for (int r = 0; r < rows.length; r++) for (int c = 0; c < 3; c++)
+                text(cs, r == 0 ? bold : reg, 11, xs[c], top - 5 * MM - r * line - (r > 0 ? 2 * MM : 0), rows[r][c]);
+        }
+    }
+
+    /** Rows on alternating bands, no rule at all: the shaded rows' edges are the row boundaries. */
+    private static void tableBands(Doc d) throws IOException {
+        PDFont reg = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_table_bands");
+            text(cs, d.sans(), 12, 20 * MM, H - 35 * MM, "The week's activities.");
+            float x0 = 20 * MM, w = 120 * MM, top = H - 45 * MM, h = 8 * MM;
+            String[][] rows = { { "Mon", "Swimming", "18:00" }, { "Tue", "Choir", "19:30" }, { "Wed", "Football", "17:15" }, { "Thu", "Piano", "16:45" } };
+            cs.setNonStrokingColor(new Color(225, 232, 245));
+            for (int r = 0; r < rows.length; r += 2) { cs.addRect(x0, top - (r + 1) * h, w, h); cs.fill(); }
+            cs.setNonStrokingColor(Color.BLACK);
+            float[] xs = { x0 + 2 * MM, x0 + 30 * MM, x0 + 90 * MM };
+            for (int r = 0; r < rows.length; r++) for (int c = 0; c < 3; c++)
+                text(cs, reg, 11, xs[c], top - (r + 1) * h + 2.5f * MM, rows[r][c]);
+            cs.setNonStrokingColor(new Color(225, 232, 245));       // the last band closes the table: a rule under it
+            cs.addRect(x0, top - 4 * h - 0.6f, w, 0.6f); cs.fill();
+            cs.setNonStrokingColor(Color.BLACK);
+        }
+    }
+
+    /** Two columns of prose between three rules: rules and white gaps, but copy, never a table. */
+    private static void tableProse(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_table_prose");
+            float x0 = 20 * MM, x1 = 190 * MM, top = H - 40 * MM;
+            cs.setLineWidth(1f);
+            cs.moveTo(x0, top); cs.lineTo(x1, top);
+            cs.moveTo(x0, top - 8 * MM); cs.lineTo(x1, top - 8 * MM);
+            cs.moveTo(x0, top - 70 * MM); cs.lineTo(x1, top - 70 * MM);
+            cs.stroke();
+            text(cs, d.sans(), 13, x0, top - 6 * MM, "The council meeting");
+            String[] left = { "The council met on Tuesday evening to discuss the", "budget of the coming year and the repair of the",
+                    "school roof, which leaked again during the storms", "of the autumn and closed two classrooms for a week." };
+            String[] right = { "Several residents asked for a new crossing near the", "market square, where children walk to school each",
+                    "morning; the council promised a study before the", "summer and a decision at its meeting in September." };
+            for (int i = 0; i < 4; i++) {
+                text(cs, d.sans(), 10, x0, top - 16 * MM - i * 5 * MM, left[i]);
+                text(cs, d.sans(), 10, x0 + 88 * MM, top - 16 * MM - i * 5 * MM, right[i]);
+            }
+        }
     }
 
     private static void outlineLinks(Doc d) throws IOException {

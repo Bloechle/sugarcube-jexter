@@ -50,6 +50,9 @@
 //             bookmark names its title when the spacer cut a word of it, or when it lands before the page break;
 //             a table ruled with thin rules stays text, never a picture that takes its words; a tagged table
 //             of contents lists its entries, each with its words.
+//   TABLES    a table drawn with rules or bands reads cell by cell, row by row, its merged cells spanning what
+//             they span, its header row marked, and reaches Markdown and the reflow book as a table; prose
+//             between rules, a boxed paragraph, a fixture with no table: none (no TABLE on any other fixture).
 //   HOSTILE   broken and malicious variants of the container: refused with context, or read with a
 //             warning — never read in silence, never a leaked file, never an entity expansion, never a
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
@@ -168,6 +171,7 @@ public final class Gates {
             gate("LAYERS",   () -> layers(src, model));
             gate("FIGURES",  () -> figures(model, src));
             gate("BOOK",     () -> book(pdf.getName(), src));
+            gate("TABLES",   () -> tables(pdf.getName(), model, src));
             gate("REFLOW",   () -> reflow(pdf.getName(), model, src));
             gate("HOSTILE",  () -> hostile(ocd, tmp));
         }
@@ -1481,6 +1485,59 @@ public final class Gates {
             }
         }
         return out.toByteArray();
+    }
+
+    // ── TABLES ───────────────────────────────────────────────────────────────────
+
+    private static List<String> tables(String name, OCDDocument model, byte[] src) throws Exception {
+        String key = name.replaceFirst("\\.pdf$", "");
+        List<List<String>> want = Fixtures.TABLES.get(key);
+        List<String> bad = new ArrayList<>();
+        OCDIndex ix = OCDIndex.of(model);
+        List<OCDStructNode> found = new ArrayList<>();
+        collect(model.structure(), OCDStructNode.Type.TABLE, found);
+        if (want == null) {                                     // every other fixture: no table drawn, none found
+            if (!found.isEmpty() && model.structureById("pdf") == null) bad.add(found.size() + " table(s) found where none is drawn");
+            return bad;
+        }
+        if (want.isEmpty()) { if (!found.isEmpty()) bad.add("copy read as a table"); return bad; }
+        if (found.size() != 1) { bad.add(found.size() + " tables, expected 1"); return bad; }
+        List<List<String>> got = new ArrayList<>();
+        for (OCDStructNode row : found.get(0).children()) {
+            List<String> cells = new ArrayList<>();
+            for (OCDStructNode c : row.children()) cells.add(ix.text(c).strip());
+            got.add(cells);
+        }
+        if (!got.equals(want)) bad.add("read " + got + ", expected " + want);
+        int headed = Fixtures.HEADED.getOrDefault(key, 0);
+        for (int r = 0; r < found.get(0).children().size(); r++)
+            for (OCDStructNode c : found.get(0).children().get(r).children())
+                if ((c.header() == OCDStructNode.HeaderKind.COLUMN) != (r < headed)) { bad.add("row " + r + ": header " + c.header() + ", " + headed + " header row(s) expected"); break; }
+        if (key.equals("doc_table_grid")) {
+            var row0 = found.get(0).children().get(0).children();
+            if (row0.get(0).rowSpan() != 2 || row0.get(1).colSpan() != 2) bad.add("merged cells: Region rowSpan " + row0.get(0).rowSpan() + ", Sales colSpan " + row0.get(1).colSpan());
+        }
+        String md = new String(to(src, "md"), StandardCharsets.UTF_8);
+        String line = "| " + String.join(" | ", want.get(want.size() - 1)) + " |";
+        if (!md.contains(line)) bad.add("Markdown lacks the row " + line);
+        if (!member(to(src, "epub-reflow"), ".xhtml").contains("<table") && !String.join("", members(to(src, "epub-reflow"), ".xhtml")).contains("<table"))
+            bad.add("the reflow book draws no <table>");
+        return bad;
+    }
+
+    private static void collect(OCDStructNode n, OCDStructNode.Type type, List<OCDStructNode> out) {
+        if (n == null) return;
+        if (n.type() == type) out.add(n);
+        for (OCDStructNode c : n.children()) collect(c, type, out);
+    }
+
+    private static List<String> members(byte[] zip, String suffix) throws Exception {
+        List<String> out = new ArrayList<>();
+        try (var zi = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = zi.getNextEntry()) != null; )
+                if (e.getName().endsWith(suffix)) out.add(new String(zi.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        return out;
     }
 
     // ── CALLER ───────────────────────────────────────────────────────────────────

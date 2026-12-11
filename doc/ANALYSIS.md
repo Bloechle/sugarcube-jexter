@@ -39,10 +39,10 @@ At read-out, **`OCDIndex`** is a plain concatenation of run text (every space al
 the only transform is the **soft-hyphen rejoin** (the line-break hyphen stays painted, so it can only be
 resolved at read time).
 
-**Tables, code and formulas are deferred to a language model's pass, which runs in the HOST** (§ 8)
-— the geometric pass does not guess them. Figures are placed by geometry (`Figures`, 6b), with the caption
-set against each one; list items are read from geometry too (`Lists`: a marker set off its text, a hang
-or an indent). Enumerator-bold heading motifs (bold lead, long regular title)
+**Code, formulas and the tables only white space suggests are deferred to a language model's pass, which
+runs in the HOST** (§ 8) — the geometric pass does not guess them. Figures are placed by geometry (`Figures`,
+6b), with the caption set against each one; so are the tables the page draws (`Tables`, 6c); list items are
+read from geometry too (`Lists`: a marker set off its text, a hang or an indent). Enumerator-bold heading motifs (bold lead, long regular title)
 are likewise deferred to a future custom-rules re-pass; the whole-line-bold guard stays. Ambiguous numbering and unusual layouts are left to the human in
 the interactive structure editor.
 
@@ -262,9 +262,10 @@ re-segmenting), takes the blocks in the content's order (the reading order `Para
 each into an `OCDStructNode` tree.
 
 **Scope: text, titles and lists.** This pass emits **HEADING**, **PARAGRAPH**, and **LIST** of
-**ITEM**s under a `DOCUMENT` root. Figures and their captions are placed next, by geometry (`Figures`,
-6b); tables and code are *deferred to a model's pass in the host* (§ 8); the heuristic pass commits only
-what pure typography and geometry can establish.
+**ITEM**s under a `DOCUMENT` root. Tables drawn with rules or bands are placed next (`Tables`, 6c), then
+figures and their captions, by geometry (`Figures`, 6b); code and borderless tables are *deferred to a
+model's pass in the host* (§ 8); the heuristic pass commits only what pure typography and geometry can
+establish.
 
 - **List items are geometric, not lexical** (`Lists`, the one authority). A block is an item when its
   first line opens on a marker — a bullet glyph or a short enumerator, by character class
@@ -343,6 +344,36 @@ as ONE figure, where the first is read: they made 44 figures in a row for one pa
 
 The `FIGURES` gate holds it: every body picture is in a FIGURE, every `<figure>` of the reflow book
 holds its `<img>`, two captioned drawings are two figures (`doc_two_figures`).
+
+### 6c. Tables — the ones the page draws
+
+`Tables` reads only what the drawing states (the « lattice » of pdfplumber and Camelot, from the vector paint):
+
+- **A grid** — the horizontal and vertical rules (stroked sides, hairline boxes, the sides of a ruled or
+  shaded box), snapped within 3 pt to shared lines and joined, their crossings found; each smallest box
+  closed by four rules is a cell. Cells sharing a corner are one drawing, cut at every row and column no
+  worded cell covers (the white between two tables framed side by side, between a table and a framed
+  chart; a sliver under 6 pt — a double rule — is dropped, never cut at). The grid's lines are its rows and
+  columns, so a cell over several is merged (colSpan / rowSpan) — unless its words stand in several
+  columns: then those are cells whose rule is not drawn (only the header carries the verticals).
+- **Rules or bands, no vertical inside** — three horizontal rules or more sharing their ends (booktabs), or
+  rows on alternating bands: the columns are the white gaps (6 pt or more) every line leaves; the rows
+  are the bands when more than two each hold a line, else the lines.
+- **Not a table**: cells that do not tile their box, or overlap, or are mostly empty (a chart's bars and
+  tags); a grid whose words are mostly in cells of more than 25 words (a frame round copy); between rules,
+  any mark that is no rule — a bar, a curve, a picture (a chart's gridlines); a median cell of more than
+  six words (prose between rules); fewer than two rows with words.
+- **The header**: the fewest first rows set in fonts or sizes no row under them uses (no merged cell
+  crossing the line under them), or the row above a rule of its own (booktabs). CELL `header` COLUMN.
+
+**Words are cut at the columns.** The importer sets one run per baseline, so a row arrives as ONE run across
+its cells. `Tables.cut`, before `Paragrapher`, splits such a run where a column line falls between two
+glyphs (the same glyphs, the same paint, in pieces): the cells then hold their own runs, and lines, blocks
+and reading order see them as drawn. A second analysis finds them cut: a fixed point (gate AGAIN).
+`Tables.place`, after the structure is built, puts each TABLE in place of the blocks it covers — never of a
+block reaching out of it — in `outline` and `heuristic` (a tagged PDF's own tree stands); `Figures` keeps
+out of its box. Gate TABLES; measured on ICDAR 2013 (156 tables, borderless ones included): regions
+precision 0.93, recall 0.46 — the recall is the drawn tables' share, the rest is the host's (§ 8).
 
 ### 7. Reading order — `XYCut.order`
 
@@ -603,9 +634,11 @@ confidence; everything else is deferred to a model's pass in the host (§ 8) or 
 - figures — pictures the body shows, grown into zones free of body copy (`Figures`), and the caption set
   right under or over each one
 - lists — items set off by a marker, a hang or an indent (`Lists`)
+- tables — the ones the page draws: a ruled grid, or three rules / bands with columns in the white (`Tables`, 6c)
 
-**Deferred to a model's pass in the host** (§ 8) — tables, code and formulas. The heuristic pass does not
-guess these: they need a grid or a notation opinion that geometry alone cannot commit safely.
+**Deferred to a model's pass in the host** (§ 8) — code, formulas, and the tables only white space
+suggests. The heuristic pass does not guess these: they need a notation or a texture opinion that geometry
+alone cannot commit safely. A table the page DRAWS is a fact, not a guess (6c).
 
 **Deferred to the human** — ambiguous numbering (a bare "§ 4", a lone "1"), unusual layouts, anything
 not obvious. Left as plain content for the interactive structure editor.

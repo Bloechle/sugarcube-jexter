@@ -237,12 +237,12 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <h2>At a glance</h2>
   <p class="lead">Counted on 2026-12-11, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>141</b><span>Java files of our own, ZigZag's copy included (26,993 lines)</span></div>
+    <div class="fact"><b>142</b><span>Java files of our own, ZigZag's copy included (27,697 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>11</b><span>targets in <code>Conversion.Target</code></span></div>
     <div class="fact"><b>34</b><span>options in <code>ConvertOptions</code></span></div>
-    <div class="fact"><b>25</b><span>functional gates in <code>test/Gates.java</code></span></div>
+    <div class="fact"><b>26</b><span>functional gates in <code>test/Gates.java</code></span></div>
     <div class="fact"><b>3</b><span>local web apps, one port each</span></div>
     <div class="fact"><b>2</b><span>jars in <code>lib/</code>: PDFBox 3.0.7, jbig2-imageio</span></div>
   </div>
@@ -332,9 +332,9 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <table>
     <thead><tr><th>Package</th><th>Files</th><th>Lines</th><th>Owns</th><th>Imports (ours)</th></tr></thead>
     <tbody>
-      <tr><td><code>core</code></td><td>25</td><td>2,415</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
+      <tr><td><code>core</code></td><td>25</td><td>2,431</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
       <tr><td><code>ocd.model</code></td><td>30</td><td>2,696</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
-      <tr><td><code>ocd.analysis</code></td><td>21</td><td>4,466</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, figures and their captions, language</td><td>core, model</td></tr>
+      <tr><td><code>ocd.analysis</code></td><td>22</td><td>5,154</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, language</td><td>core, model</td></tr>
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,028</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
       <tr><td><code>redact</code></td><td>2</td><td>696</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
       <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
@@ -495,7 +495,7 @@ OEBPS/
     cleaning to one base, so a second run changes nothing (gate AGAIN). An option in brackets turns a stage off.</p>
   <figure>
     <svg viewBox="0 0 1000 300" role="img" aria-label="The analysis stages in order, two rows">
-      <rect class="box" x="10" y="30" width="140" height="74" rx="9"/><text class="h c" x="80" y="58">Cleaner</text><text class="s c" x="80" y="76">shared base,</text><text class="s c" x="80" y="90">blanks stripped</text>
+      <rect class="box" x="10" y="30" width="140" height="74" rx="9"/><text class="h c" x="80" y="58">Cleaner</text><text class="s c" x="80" y="76">shared base; Tables.cut:</text><text class="s c" x="80" y="90">a row's run per cell</text>
       <path class="arrow" d="M152 67 H176"/>
       <rect class="orange" x="180" y="22" width="230" height="90" rx="9"/><text class="h c" x="295" y="46">Paragrapher</text><text class="m c" x="295" y="66">Segmenter · Liner · Spacer</text><text class="s c" x="295" y="84">lines frozen, spaced, ordered (XYCut)</text><text class="s c" x="295" y="100">[structure]</text>
       <path class="arrow" d="M412 67 H436"/>
@@ -509,7 +509,7 @@ OEBPS/
       <path class="arrow" d="M162 209 H186"/>
       <rect class="purple" x="190" y="164" width="300" height="90" rx="9"/><text class="h c" x="340" y="188">build the structure [structure]</text><text class="s c" x="340" y="208">tagged → the pdf tree stands</text><text class="s c" x="340" y="224">bookmarks in the text → BookmarkStructureBuilder</text><text class="s c" x="340" y="240">else (or generateOutline) → StructureBuilder</text>
       <path class="arrow" d="M492 209 H516"/>
-      <rect class="box" x="520" y="172" width="140" height="74" rx="9"/><text class="h c" x="590" y="200">Figures</text><text class="s c" x="590" y="218">pictures → FIGURE</text><text class="s c" x="590" y="232">+ captions [structure]</text>
+      <rect class="box" x="520" y="172" width="140" height="74" rx="9"/><text class="h c" x="590" y="200">Tables · Figures</text><text class="s c" x="590" y="218">TABLE; FIGURE</text><text class="s c" x="590" y="232">+ captions [structure]</text>
       <path class="arrow" d="M662 209 H686"/>
       <rect class="box" x="690" y="172" width="140" height="74" rx="9"/><text class="h c" x="760" y="200">HeadingRoles</text><text class="s c" x="760" y="218">best structure →</text><text class="s c" x="760" y="232">page roles</text>
       <path class="arrow" d="M832 209 H856"/>
@@ -523,8 +523,8 @@ OEBPS/
 <div class="part" id="detected">
   <h2>Detected here, deferred elsewhere</h2>
   <div class="grid2">
-    <div class="card green"><h3>The engine detects</h3><p>Lines, word spaces, paragraphs (rejoined across page and column breaks), reading order, running furniture, headings (elevated and recurring, or named by the bookmarks), list items (a marker set off, a hang or an indent), figures and their captions by geometry, the language. The reflow book adds the marks the runs show (emphasis, strong, raised and lowered figures, links) and a page-list.</p></div>
-    <div class="card orange"><h3>Deferred</h3><p>Tables, code, formulas, alt text: read from a tagged PDF when it has them, otherwise left to a host's model pass (<code>doc/ANALYSIS.md</code> § 8). No language model is bound in the engine; a model's structure is written back as a structure like any other.</p></div>
+    <div class="card green"><h3>The engine detects</h3><p>Lines, word spaces, paragraphs (rejoined across page and column breaks), reading order, running furniture, headings (elevated and recurring, or named by the bookmarks), list items (a marker set off, a hang or an indent), figures and their captions by geometry, the tables the page draws (ruled grids, rules or bands), the language. The reflow book adds the marks the runs show (emphasis, strong, raised and lowered figures, links) and a page-list.</p></div>
+    <div class="card orange"><h3>Deferred</h3><p>Tables only white space suggests, code, formulas, alt text: read from a tagged PDF when it has them, otherwise left to a host's model pass (<code>doc/ANALYSIS.md</code> § 8). No language model is bound in the engine; a model's structure is written back as a structure like any other.</p></div>
   </div>
 </div>
 </section>
@@ -800,8 +800,9 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td><code>EDITED</code></td><td>a path a viewer moved reads back moved</td></tr>
       <tr><td><code>LAYERS</code></td><td>a layer switched off is painted and read by no projection</td></tr>
       <tr><td><code>FIGURES</code></td><td>every picture is a FIGURE, and the reflow book draws each one</td></tr>
+      <tr><td><code>TABLES</code></td><td>a table drawn with rules or bands reads cell by cell, spans and header rows; prose between rules is none</td></tr>
       <tr><td><code>BOOK</code></td><td>the reflow book's chapters stand, its contents reach every heading</td></tr>
-      <tr><td><code>REFLOW</code></td><td>the reflow book says what the page shows: marks, lists, captions, the page-list, the bookmarks' order, a ruled table as text, a tagged TOC's entries</td></tr>
+      <tr><td><code>REFLOW</code></td><td>the reflow book says what the page shows: marks, lists, captions, the page-list, the bookmarks' order, a ruled table never a picture, a tagged TOC's entries</td></tr>
       <tr><td><code>HOSTILE</code></td><td>broken and malicious containers refused or warned, never read in silence</td></tr>
       <tr><td><code>BOUNDS</code></td><td>once: small hostile inputs cost bounded memory; a foreign locale writes the same bytes</td></tr>
       <tr><td><code>ALIGN</code></td><td>once: the reflow bench shares a block's words among every element a model made of it</td></tr>

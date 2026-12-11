@@ -43,6 +43,7 @@ public final class Analysis {
         opts.at(sugarcube.jexter.core.JxProgress.Stage.ANALYSIS, 0, 0);   // one shot: it has no unit to count
         Cleaner.clean(doc);                                                          // clean to the shared base — idempotent, source-agnostic; mints leaf ids (IdStamper.fill) and preserves any a structure already references
         if (opts.get(ConvertOptions.STRUCTURE)) {
+            Tables.cut(doc);                                                       // a run across a table's columns → one run a cell, before lines are built
             Paragrapher.recompose(doc);                                            // frozen lines (ordered + spaced) → blocks → paragraphs + breaks — ALWAYS re-segment
             doc.textSegmented(true);
         }
@@ -52,7 +53,8 @@ public final class Analysis {
         IdStamper.fill(doc);                                                         // mint the paragraph + graphic ids created above — continues each per-kind sequence, never disturbs a referenced id
         if (opts.get(ConvertOptions.STRUCTURE)) {
             buildOutline(doc, opts, pdfTagged);
-            Figures.place(doc);                                                    // the body's pictures → FIGUREs, in reading order (not a tagged PDF's own tree)
+            var tables = Tables.place(doc);                                        // the tables drawn with rules or bands → TABLEs, in place of the blocks they cover
+            Figures.place(doc, tables);                                            // the body's pictures → FIGUREs, in reading order (not a tagged PDF's own tree); a table's rules are none
             HeadingRoles.project(doc);                                             // best structure → page-level heading roles (all three worlds)
             doc.headingsDetected(true);
         }
@@ -85,6 +87,7 @@ public final class Analysis {
      *  ids. The logical hierarchy is left untouched. Prism's <i>Restructure text</i> action. */
     public static void restructureText(OCDDocument doc, ConvertOptions opts) {
         Cleaner.clean(doc);                                                  // back to clean runs; mints leaf ids; preserves structure refs
+        Tables.cut(doc);                                                    // runs across a table's columns cut, as in run
         Paragrapher.recompose(doc);                                         // re-segment runs → paragraphs/lines
         if (opts.get(ConvertOptions.GRAPHICS)) GraphicClusterer.cluster(doc); // re-cluster vector graphics — text engulfed in a drawing segments with it, so this must run with the text layer, not be lost
         OutlineAligner.align(doc);                                          // the new paragraphs re-cut on the nav, as in run
@@ -103,7 +106,7 @@ public final class Analysis {
         clearHeadingRoles(doc);
         if (opts.get(ConvertOptions.DETECT_HEADERS)) Furniture.detect(doc);   // running heads/feet → roles (excluded from headings)
         StructureBuilder.build(doc);                                          // FontProfile recurrence → HEADING/PARAGRAPH
-        Figures.place(doc);                                                   // and the body's pictures, as in run
+        Figures.place(doc, Tables.place(doc));                                // and the tables and the body's pictures, as in run
         doc.defaultStructureId("heuristic");
         HeadingRoles.project(doc);                                            // heuristic structure → page roles
         doc.headingsDetected(true);

@@ -17,8 +17,8 @@ case: it is stated in `data-order`, only where it differs from the paint order, 
 consumer *draws in DOM order and reads in `data-order`* (see `doc/FORMAT.md` §B3).
 
 Beyond faithful presentation it
-recovers a **logical structure layer** — reading order, headings and paragraphs by
-geometry (richer roles — lists, figures, tables, captions — from tagged-PDF
+recovers a **logical structure layer** — reading order, headings, paragraphs, figures and
+the tables a page draws by geometry (richer roles — lists, captions, borderless tables — from tagged-PDF
 ingestion, or a language model's pass run by the host), accessibility text — and embeds
 **audio/video** as first-class resources. PDFBox is both the parser
 **and** the reference rasterizer, so the raster fallback and the fidelity check
@@ -47,8 +47,8 @@ PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTM
   metrics, cmap; an embeddable `.ttf`/`.otf` is recompiled on demand when a
   PDF/EPUB is written.)
 - **Structured & accessible** — a logical structure tree (reading order via
-  recursive XY-cut, **headings + paragraphs** by geometry; lists, figures, tables
-  and captions from **tagged PDF (PDF/UA)** ground truth, or from a structure a
+  recursive XY-cut, **headings, paragraphs, figures and ruled tables** by geometry; lists,
+  captions and borderless tables from **tagged PDF (PDF/UA)** ground truth, or from a structure a
   host's language model gives back), carrying alt text and language; projected to EPUB navigation +
   EPUB Accessibility 1.1 metadata.
 - **Reflowable HTML** — semantic HTML5 (headings, paragraphs, lists, tables,

@@ -26,7 +26,8 @@ import java.util.Map;
  * place in the reading order — so a reflowable book, HTML and Markdown show what the page shows.
  *
  * <p><b>Detect the obvious.</b> A picture on the page is a fact, not a guess: this pass decides nothing
- * about tables or what a figure means (a language model's, in the host: doc/ANALYSIS.md), and its caption only by
+ * about tables (the drawn ones are {@link Tables}', kept out of here by their box) or what a figure means (a language
+ * model's, in the host: doc/ANALYSIS.md), and its caption only by
  * where it is set ({@link #CAPTION_GAP}: a paragraph right under or over the picture, set for it). It only keeps out what a reader
  * of a book must not see: a picture under the text (a scan behind its OCR words, a full-bleed background),
  * one repeated on most pages (a logo, a running decoration), page furniture, a layer switched off, and
@@ -76,13 +77,15 @@ public final class Figures {
     /** A thing on the page in reading order: a block of text, or a picture. */
     private record Token(int page, OCDNode node, boolean picture) {}
 
-    /** Place the body's pictures as FIGUREs in the document's non-tagged structures. */
-    public static void place(OCDDocument doc) {
+    /** Place the body's pictures as FIGUREs in the document's non-tagged structures; {@code tables} are the boxes
+     *  of the tables {@link Tables} placed, per page index — their rules, bands and shading are no picture. */
+    public static void place(OCDDocument doc, Map<Integer, List<JxRect>> tables) {
         List<Token> tokens = new ArrayList<>();
         Map<String, Integer> where = new HashMap<>();          // page + node id → token index
         Map<String, Integer> repeats = repeats(doc);
         for (int pi = 0; pi < doc.pageCount(); pi++)
-            walk(doc, pi, doc.page(pi).content(), tokens, where, repeats, copies(doc, doc.page(pi)), new java.util.HashSet<>());
+            walk(doc, pi, doc.page(pi).content(), tokens, where, repeats, copies(doc, doc.page(pi)), new java.util.HashSet<>(),
+                 tables.getOrDefault(pi, List.of()));
         if (tokens.stream().noneMatch(Token::picture)) return;
 
         boolean placed = false;
@@ -101,10 +104,12 @@ public final class Figures {
     /** The page's text blocks and pictures in reading order. A paragraph or a graphic is one token, and
      *  every id inside it (runs, nested paragraphs) points at that token. */
     private static void walk(OCDDocument doc, int page, List<OCDNode> nodes, List<Token> tokens,
-                             Map<String, Integer> where, Map<String, Integer> repeats, Map<String, Integer> copies, java.util.Set<String> once) {
+                             Map<String, Integer> where, Map<String, Integer> repeats, Map<String, Integer> copies, java.util.Set<String> once,
+                             List<JxRect> tables) {
         OCDPage p = doc.page(page);
         for (OCDNode n : nodes) {
             if (doc.hides(n)) continue;
+            if (!(n instanceof OCDParagraph || n instanceof OCDText) && inTable(n, tables)) continue;
             if (n instanceof OCDParagraph || n instanceof OCDText) add(page, n, false, tokens, where);
             else if (n instanceof OCDGraphic g) { if (shows(p, g, repeats)) add(page, g, true, tokens, where); }
             else if (n instanceof OCDImage im) {
@@ -112,7 +117,7 @@ public final class Figures {
                 boolean tiled = copies.getOrDefault(c, 0) >= REPEATS;
                 if (shows(p, im, repeats) && (!tiled || once.add(c))) add(page, im, true, tokens, where);
             }
-            else if (n instanceof OCDGroup g) walk(doc, page, g.children(), tokens, where, repeats, copies, once);   // a wrapper: what it holds
+            else if (n instanceof OCDGroup g) walk(doc, page, g.children(), tokens, where, repeats, copies, once, tables);   // a wrapper: what it holds
         }
     }
 
@@ -134,6 +139,12 @@ public final class Figures {
         int at = tokens.size();
         tokens.add(new Token(page, n, picture));
         n.stream().forEach(d -> { if (d.id() != null) where.put(key(page, d.id()), at); });
+    }
+
+    /** A picture drawn within a table: its rules, bands or shading. */
+    private static boolean inTable(OCDNode pic, List<JxRect> tables) {
+        JxRect b = pic.ink();
+        return !b.isEmpty() && tables.stream().anyMatch(t -> t.inflate(Tables.SNAP * 2, Tables.SNAP * 2).contains(b));
     }
 
     /** A picture a reader of the book should see: big enough, not repeated page after page, not under text. */
