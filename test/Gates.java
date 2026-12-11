@@ -72,7 +72,8 @@
 //             out among every element a model made of it — three cells set on one line of the page, two
 //             paragraphs the engine kept in one block — never all to the first and nothing to the others; and a
 //             tree over ids (the aiview arms) reads back with the page's own words, an unknown id refused, and
-//             the engine's given decisions (a bookmarked book's headings) hold over the model's.
+//             the engine's given decisions (a bookmarked book's headings) hold over the model's; an answer that
+//             starts over is read from its last tree, and a run of lines (b2.1-3) is one ref.
 //
 //   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
@@ -1036,6 +1037,11 @@ public final class Gates {
             var tree = bench.getDeclaredMethod("tree", String.class, view, String.class);
             tree.setAccessible(true);
             Object read = tree.invoke(null, "tbl cols=3 head=1\n  b1.1 1|2|3\np b2.1:1-4\nh1 b9.4\n", page, "");
+            // a model that thinks aloud and starts over: its last tree is read, the first one dropped
+            Object again = tree.invoke(null, "p b2.1\nWait, the table comes first.\ntbl cols=3 head=1\n  b1.1 1|2|3\np b2.1-1\n", page, "");
+            String twice = ((String) html.invoke(again)).replaceAll("\\s+", " ");
+            if (twice.indexOf("The jetty") != twice.lastIndexOf("The jetty") || !twice.startsWith("<table>"))
+                bad.add("an answer that starts over is read twice: " + twice);
             String t = ((String) html.invoke(read)).replaceAll("\\s+", " ");
             for (String want : List.of("<th>Keeper</th><th>From</th><th>Years</th>", "<p>The jetty is long.</p>", ">Left out.</p>"))
                 if (!t.contains(want)) bad.add("the tree read back misses " + want + ": " + t);

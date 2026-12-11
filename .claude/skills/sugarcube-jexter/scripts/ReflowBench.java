@@ -558,14 +558,23 @@ public class ReflowBench {
         return new View(v.toString(), lines, byId, given, ask);
     }
 
-    /** A paragraph's runs, line by line: an OCDBreak ends a line. */
+    /** A paragraph's runs, line by line: an OCDBreak ends a line, and so does a run set on a lower baseline (the
+     *  cells of a table's column came as one block with no break: one line held the whole column). */
     static List<List<OCDText>> linesOf(List<OCDNode> nodes) {
         List<List<OCDText>> out = new ArrayList<>();
         out.add(new ArrayList<>());
         for (OCDNode n : nodes)
             n.stream().forEach(c -> {
                 if (c instanceof OCDBreak) out.add(new ArrayList<>());
-                else if (c instanceof OCDText t && t.text() != null && !t.text().isEmpty()) out.getLast().add(t);
+                else if (c instanceof OCDText t && t.text() != null && !t.text().isEmpty()) {
+                    List<OCDText> line = out.getLast();
+                    if (!line.isEmpty()) {
+                        OCDText last = line.getLast();
+                        double drop = last.transform().apply(0, 0).y() - t.transform().apply(0, 0).y();
+                        if (drop > 0.5 * Math.max(last.fontSize(), t.fontSize())) { line = new ArrayList<>(); out.add(line); }
+                    }
+                    line.add(t);
+                }
             });
         out.removeIf(List::isEmpty);
         return out;
@@ -721,7 +730,8 @@ public class ReflowBench {
             When the headings are given (bookmarks), no other block is a heading: a « Definition 12 » or a « Satz 3 » \
             opening a block is a label, inside its p.
             A line or block that is mostly maths ($…$) is a displayed formula: write it as eq with its LaTeX.
-            Answer with the tree only, one node per line, two spaces of indent per level of nesting:
+            Answer with the tree only, once, from its first node to its last: no comment, no second version.
+            One node per line, two spaces of indent per level of nesting:
               h1 … h6 <refs>        a heading
               p <refs>              a paragraph (it may run over several blocks, or be part of one)
               ul / ol               a list; its children: li <refs> (a li may hold a nested ul / ol)
@@ -731,8 +741,8 @@ public class ReflowBench {
                                     children cell <refs>
               eq <refs> $LaTeX$     a displayed formula, written in LaTeX from what you see
               code <refs> · note <refs> (a footnote) · skip <refs> (a running head, a page number, a stray mark)
-            <refs> are comma-separated, in reading order: b7 (a whole block), b7.2 (one line), b7.2:3-9 (its words 3 to 9;
-            3- to the end of the line). Use every word once at most; a word you leave out is put back by the engine.
+            <refs> are comma-separated, in reading order: b7 (a whole block), b7.2 (one line), b7.2-5 (its lines 2 to 5),
+            b7.2:3-9 (words 3 to 9 of line 2; 3- to the end of the line). Use every word once at most; a word you leave out is put back by the engine.
             Follow the order a person reads in. Emphasis is not asked: the engine takes it from the fonts.""";
 
     /** The tree prompt's fingerprint, in each answer's key: an answer is replayed only for the prompt it answered. */
@@ -749,7 +759,14 @@ public class ReflowBench {
         int[] counts = new int[3];                            // formulas kept, lines refused, words used twice
         List<Node> roots = new ArrayList<>();
         Deque<Node> stack = new ArrayDeque<>();
-        for (String raw : answer.split("\\R")) {
+        List<String> rows = new ArrayList<>(List.of(answer.split("\\R")));
+        for (int i = rows.size() - 1; i > 0; i--)             // a model that thinks aloud and starts over: its last tree
+            if (prose(rows.get(i)) && rows.subList(i + 1, rows.size()).stream().anyMatch(r -> !r.isBlank() && !prose(r))) {
+                rows = rows.subList(i + 1, rows.size());
+                counts[1]++;
+                break;
+            }
+        for (String raw : rows) {
             if (raw.isBlank()) continue;
             int depth = (raw.length() - raw.stripLeading().length()) / 2;
             String line = raw.strip();
@@ -868,7 +885,9 @@ public class ReflowBench {
         }
     }
 
-    static final Pattern REF = Pattern.compile("(b\\d+)(?:\\.(\\d+)(?::(\\d+)-(\\d*))?)?");
+    /** b7 · b7.2 · b7.2:3-9 (words; 3- to the end) · b7.2-5 or b7.2-b7.5 (lines 2 to 5, what a model writes for
+     *  a run of lines of one block). */
+    static final Pattern REF = Pattern.compile("(b\\d+)(?:\\.(\\d+)(?::(\\d+)-(\\d*)|-(?:b\\d+\\.)?(\\d+))?)?");
 
     /** One line of the answer as a node, its refs checked against the page: an unknown id, or a line that is no
      *  node, is refused (null). */
@@ -913,6 +932,13 @@ public class ReflowBench {
             if (!m.matches()) return null;
             List<ViewLine> ls = new ArrayList<>();
             if (m.group(2) == null) { for (ViewLine l : v.lines.values()) if (l.id.startsWith(m.group(1) + ".")) ls.add(l); if (ls.isEmpty() && !v.blocks.containsKey(m.group(1))) return null; }
+            else if (m.group(5) != null) {                    // a run of lines
+                for (int ln = Integer.parseInt(m.group(2)); ln <= Integer.parseInt(m.group(5)); ln++) {
+                    ViewLine l = v.lines.get(m.group(1) + "." + ln);
+                    if (l == null) return null;
+                    ls.add(l);
+                }
+            }
             else if (v.lines.containsKey(m.group(1) + "." + m.group(2))) ls.add(v.lines.get(m.group(1) + "." + m.group(2)));
             else return null;
             for (ViewLine l : ls) {
@@ -923,6 +949,14 @@ public class ReflowBench {
             }
         }
         return n;
+    }
+
+    /** A line of words, not a node: no node type, no id, first. */
+    static boolean prose(String line) {
+        String t = line.strip();
+        if (t.isEmpty()) return false;
+        String first = t.split("\\s+", 2)[0].toLowerCase(Locale.ROOT);
+        return !TREE_TYPES.contains(first) && !REF.matcher(first).matches();
     }
 
     static void use(String key, List<String> into, Map<String, Integer> used, int[] counts) {
