@@ -45,7 +45,8 @@
 //             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
 //             a number is none; a paragraph set right under or over a figure is its <figcaption>, the text
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
-//             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, and a
+//             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, a
+//             heading's own text comes before the sections nested in it, and a
 //             bookmark names its title when the spacer cut a word of it, or when it lands before the page break;
 //             a table ruled with thin rules stays text, never a picture that takes its words; a tagged table
 //             of contents lists its entries, each with its words.
@@ -922,6 +923,11 @@ public final class Gates {
             if (!ol.find() || ol.group(1).split("<li>", -1).length - 1 != 3 || !ol.group(1).contains("posted, leave the boat"))
                 bad.add("the three numbered items are no <ol> of three, the second with its wrapped line");
             if (!book.contains("<p>4 boats were lost")) bad.add("a paragraph that opens on a number, flush with the text, became an item");
+        }
+        if (name.startsWith("doc_chapters_outline")) {           // a part's own text, then its sections
+            List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank()).toList();
+            int one = md.indexOf("## 1 The first part");
+            if (one < 0 || one + 1 >= md.size() || md.get(one + 1).startsWith("#")) bad.add("the text of « 1 The first part » is read after its section 1.1");
         }
         if (name.startsWith("doc_front_matter")) {
             String md = new String(to(src, "md"), StandardCharsets.UTF_8);

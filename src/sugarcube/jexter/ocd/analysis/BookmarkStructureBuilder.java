@@ -32,7 +32,7 @@ import java.util.Map;
  * structure-projecting writer (Markdown, reflowable HTML/EPUB) walks this tree as its sole content
  * source. So after the skeleton is built, the remaining text blocks are attached in reading order as
  * {@link OCDStructNode.Type#PARAGRAPH} under the heading that precedes them (the document root before the first
- * one, in front of every heading) — same wrapping authority as the heuristic pass ({@link StructureBuilder.Paragraphs}).
+ * one), in front of the headings nested in it — same wrapping authority as the heuristic pass ({@link StructureBuilder.Paragraphs}).
  *
  * <p>It is the second rung of the structure-priority chain: a tagged PDF/UA tree ({@code pdf}) wins; with no
  * tags but bookmarks present, this resolves them <b>immediately</b> at import so the document still has a real
@@ -61,19 +61,20 @@ public final class BookmarkStructureBuilder {
 
         // The skeleton alone would lose the body: writers project THIS tree and nothing else.
         // Walk the blocks in reading order; an anchor block IS its heading (switch container),
-        // every other block becomes a PARAGRAPH under the heading that precedes it. What comes before the
-        // first heading (a title page, a preface, the contents) opens the document: gathered apart and put
-        // in front of the skeleton — appended to the root, it came after the last chapter.
-        OCDStructNode front = new OCDStructNode(OCDStructNode.Type.DOCUMENT);
-        OCDStructNode current = front;
+        // every other block becomes a PARAGRAPH under the heading that precedes it. A heading's own text comes
+        // BEFORE the headings nested in it — the skeleton holds those already, so its text is gathered apart and
+        // put in front of them; appended, the text of « 1 » followed its section « 1.1 », and what comes before
+        // the first heading (a title page, a preface) followed the last chapter.
+        Map<OCDStructNode, OCDStructNode> bodies = new IdentityHashMap<>();   // heading (or root) → its own text
+        OCDStructNode current = bodies.computeIfAbsent(root, k -> new OCDStructNode(OCDStructNode.Type.DOCUMENT));
         StructureBuilder.Paragraphs paragraphs = new StructureBuilder.Paragraphs();
         for (List<Block> pageBlocks : byPage.values())
             for (Block b : pageBlocks) {
                 OCDStructNode h = anchored.get(b);
-                if (h != null) { current = h; paragraphs.interrupt(b); }
+                if (h != null) { current = bodies.computeIfAbsent(h, k -> new OCDStructNode(OCDStructNode.Type.DOCUMENT)); paragraphs.interrupt(b); }
                 else if (!StructureBuilder.isFurniture(b)) paragraphs.add(current, b);
             }
-        root.children().addAll(0, front.children());
+        bodies.forEach((h, body) -> h.children().addAll(0, body.children()));
         sugarcube.jexter.core.JxLog.info(BookmarkStructureBuilder.class,
                 "anchors: " + stats[0] + " exact, " + stats[1] + " fuzzy, " + stats[2] + " nearest-y");
 
