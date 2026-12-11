@@ -8,7 +8,9 @@
  *            block elements name the ids they hold (data-ref), and the bench ALIGNS it on the text layer:
  *            the words are the PDF's (a model's word survives only where the text layer is a doubtful OCR
  *            word), a formula's MathML is kept only when its symbols are the page's glyphs, every block is
- *            placed once, and a page the model covers under half falls back to the engine's. That is the
+ *            placed once (its words shared out among every element the model made of it: the cells of one
+ *            line, two paragraphs of one block — gate ALIGN), and a page the model covers under half falls
+ *            back to the engine's. That is the
  *            prototype of the chain's alignment (step 3); its rules are measured here first.
  *
  * The corpus is public and fetched on the first run: py-pdf/sample-files at a pinned commit (GeoTopo, a
@@ -532,16 +534,29 @@ public class ReflowBench {
         El root = parse(modelHtml);
         Map<String, Block> byId = new LinkedHashMap<>();
         for (Block b : blocks) byId.put(b.id, b);
-        // the elements that hold text: a data-ref with no data-ref inside; each id once, the first holder wins
+        // the elements that hold text: a data-ref with no data-ref inside. A block may have several holders — the
+        // cells the model set on one line of the page, two paragraphs the engine kept in one block: its words are
+        // shared out among them (share). Given to its first holder alone, the others came out empty.
         List<El> holders = new ArrayList<>();
-        Map<String, El> holderOf = new HashMap<>();
+        Map<String, List<El>> holderOf = new LinkedHashMap<>();
         for (El e : root.all()) {
             if (!e.attrs.containsKey("data-ref") || e.all().stream().anyMatch(c -> c != e && c.attrs.containsKey("data-ref"))) continue;
             List<Block> refs = new ArrayList<>();
             for (String id : e.attrs.get("data-ref").trim().split("[\\s,]+"))
-                if (byId.containsKey(id) && !holderOf.containsKey(id)) { holderOf.put(id, e); refs.add(byId.get(id)); }
+                if (byId.containsKey(id) && !refs.contains(byId.get(id))) { holderOf.computeIfAbsent(id, k -> new ArrayList<>()).add(e); refs.add(byId.get(id)); }
             e.refs = refs;
             holders.add(e);
+        }
+        Map<El, Map<Block, List<Tok>>> shares = new IdentityHashMap<>();
+        for (var h : holderOf.entrySet()) {
+            Block b = byId.get(h.getKey());
+            List<List<Tok>> parts = share(b, h.getValue());
+            for (int i = 0; i < parts.size(); i++) shares.computeIfAbsent(h.getValue().get(i), k -> new IdentityHashMap<>()).put(b, parts.get(i));
+        }
+        for (El e : holders) {
+            List<Tok> source = new ArrayList<>();
+            for (Block b : e.refs) source.addAll(shares.getOrDefault(e, Map.of()).getOrDefault(b, List.of()));
+            e.source = source;
         }
         int total = 0, covered = 0;
         for (Block b : blocks) {
@@ -558,7 +573,7 @@ public class ReflowBench {
         int placed = 0;
         El previous = null;
         for (Block b : blocks) {
-            if (holderOf.containsKey(b.id)) { previous = holderOf.get(b.id); continue; }
+            if (holderOf.containsKey(b.id)) { previous = holderOf.get(b.id).getLast(); continue; }
             if (b.text.isEmpty()) continue;
             El p = new El("p", Map.of("data-ref", b.id, "data-src", "unplaced"));
             p.kids.add(b.text);
@@ -572,17 +587,45 @@ public class ReflowBench {
 
     record Tok(String surface, String key, double confidence) {}
 
+    /** {@code b}'s words shared out among its holders, in order: each word goes to the holder whose own word it
+     *  matches (a longest common subsequence over the holders' words, read one after the other); a word no holder
+     *  wrote goes with the word before it (the first ones with the first matched). One holder takes them all. */
+    static List<List<Tok>> share(Block b, List<El> holders) {
+        List<Tok> source = new ArrayList<>();
+        for (String w : b.text.split("\\s+")) if (!w.isEmpty()) source.add(tok(w, b.doubtful));
+        List<List<Tok>> parts = new ArrayList<>();
+        for (int i = 0; i < holders.size(); i++) parts.add(new ArrayList<>());
+        if (holders.size() == 1) { parts.get(0).addAll(source); return parts; }
+        List<String> model = new ArrayList<>();
+        List<Integer> owner = new ArrayList<>();
+        for (int h = 0; h < holders.size(); h++) {
+            List<Object> items = new ArrayList<>();
+            collectItems(holders.get(h), items);
+            for (Object o : items) if (o instanceof Tok t && !t.key.isEmpty()) { model.add(t.key); owner.add(h); }
+        }
+        List<Integer> keyed = new ArrayList<>();                     // index in source of each word with a key
+        for (int i = 0; i < source.size(); i++) if (!source.get(i).key.isEmpty()) keyed.add(i);
+        int[] match = lcsMatch(model, keyed.stream().map(i -> source.get(i).key).toList());
+        int[] to = new int[source.size()];
+        Arrays.fill(to, -1);
+        for (int m = 0; m < match.length; m++) if (match[m] >= 0) to[keyed.get(match[m])] = owner.get(m);
+        int first = 0;
+        for (int t : to) if (t >= 0) { first = t; break; }
+        for (int i = 0, last = first; i < source.size(); i++) {
+            if (to[i] < 0) to[i] = last; else last = to[i];
+            parts.get(to[i]).add(source.get(i));
+        }
+        return parts;
+    }
+
     /** The holder's words become the text layer's, in the model's structure: matched words are the layer's,
      *  the layer's words the model left out come back where they stood, the model's own words are dropped —
      *  except over a run of doubtful OCR words; a formula stays MathML when its symbols are the page's glyphs,
      *  and the flattened words it replaces go. */
     static void rebuild(El e, int[] counts) {
-        List<Tok> source = new ArrayList<>();
+        List<Tok> source = e.source;                                 // the holder's share of its blocks' words
         StringBuilder glyphs = new StringBuilder();
-        for (Block b : e.refs) {
-            for (String s : b.text.split("\\s+")) if (!s.isEmpty()) source.add(tok(s, b.doubtful));
-            glyphs.append(Normalizer.normalize(b.raw, Normalizer.Form.NFKC)).append(b.text);
-        }
+        for (Block b : e.refs) glyphs.append(Normalizer.normalize(b.raw, Normalizer.Form.NFKC)).append(b.text);
         Set<Integer> glyphSet = new HashSet<>();
         glyphs.codePoints().forEach(glyphSet::add);
         // the model's items, in order: its words, and its formulas
@@ -835,6 +878,7 @@ public class ReflowBench {
         final List<Object> kids = new ArrayList<>();
         El parent;
         List<Block> refs = List.of();
+        List<Tok> source = List.of();                                  // its share of the words of the blocks it names
 
         El(String tag, Map<String, String> attrs) { this.tag = tag; this.attrs = new LinkedHashMap<>(attrs); }
 

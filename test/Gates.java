@@ -63,6 +63,9 @@
 //   CALLER    once: what a caller states over the source — the metadata options reach the OPF of every EPUB, the
 //             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
 //             text a link (its sentence's punctuation left out), drawn in the fixed EPUB, never doubling a source link.
+//   ALIGN     once: the reflow bench's alignment (the skill's ReflowBench, compiled here) shares a block's words
+//             out among every element a model made of it — three cells set on one line of the page, two
+//             paragraphs the engine kept in one block — never all to the first and nothing to the others.
 //
 //   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
@@ -170,6 +173,7 @@ public final class Gates {
         current = "(once)";
         reported = false;
         gate("BOUNDS",   () -> bounds(tmp));
+        gate("ALIGN",    Gates::align);
         gate("READ",     Gates::read);
         gate("CALLER",   () -> caller(tmp));
         System.out.println(failed == 0 ? "ALL GATES GREEN: " + checks + " checks on " + args.length + " PDFs" : failed + " GATE(S) FAILED");
@@ -976,6 +980,38 @@ public final class Gates {
                     bad.add("the TeX font " + fam + " reads " + (bold ? "regular" : "bold") + ": its series names its weight");
             }
         return bad;
+    }
+
+    // ── ALIGN ────────────────────────────────────────────────────────────────────
+
+    private static final String BENCH = ".claude/skills/sugarcube-jexter/scripts/ReflowBench.java";
+
+    private static List<String> align() throws Exception {
+        var javac = javax.tools.ToolProvider.getSystemJavaCompiler();
+        if (javac == null) return List.of("no Java compiler in this runtime: the bench cannot be checked");
+        Path out = Files.createTempDirectory("bench");
+        var err = new ByteArrayOutputStream();
+        if (javac.run(null, null, err, "-nowarn", "-encoding", "UTF-8", "-cp", System.getProperty("java.class.path"), "-d", out.toString(), BENCH) != 0)
+            return List.of("the bench does not compile: " + err.toString(StandardCharsets.UTF_8).lines().findFirst().orElse(""));
+        try (var loader = new java.net.URLClassLoader(new java.net.URL[] { out.toUri().toURL() }, Gates.class.getClassLoader())) {
+            Class<?> bench = loader.loadClass("ReflowBench"), block = loader.loadClass("ReflowBench$Block");
+            var make = block.getDeclaredConstructors()[0];
+            make.setAccessible(true);
+            Object row = make.newInstance("b1", "text", "Keeper From Years", "Keeper From Years", new int[4], 11.0, false, false, false, Map.of());
+            Object two = make.newInstance("b2", "text", "", "The jetty is long. The lamp turns.", new int[4], 11.0, false, false, false, Map.of());
+            String model = "<table><tr><td data-ref=\"b1\">Keeper</td><td data-ref=\"b1\">From</td><td data-ref=\"b1\">Years</td></tr></table>"
+                         + "<p data-ref=\"b2\">The jetty is long.</p><p data-ref=\"b2\">The lamp turns.</p>";
+            var align = bench.getDeclaredMethod("align", String.class, List.class, String.class);
+            align.setAccessible(true);
+            Object aligned = align.invoke(null, model, List.of(row, two), "");
+            var html = aligned.getClass().getDeclaredMethod("html");
+            html.setAccessible(true);
+            String got = ((String) html.invoke(aligned)).replaceAll("\\s+", " ");
+            List<String> bad = new ArrayList<>();
+            for (String want : List.of(">Keeper</td>", ">From</td>", ">Years</td>", ">The jetty is long.</p>", ">The lamp turns.</p>"))
+                if (!got.contains(want)) bad.add("the aligned page misses " + want + ": " + got);
+            return bad;
+        }
     }
 
     // ── HOSTILE ──────────────────────────────────────────────────────────────────
