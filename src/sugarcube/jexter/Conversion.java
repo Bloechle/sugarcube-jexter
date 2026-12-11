@@ -20,6 +20,7 @@ import sugarcube.jexter.write.EpubWriter;
 import sugarcube.jexter.write.HtmlWriter;
 import sugarcube.jexter.write.MarkdownWriter;
 import sugarcube.jexter.write.PdfWriter;
+import sugarcube.jexter.write.Pictures;
 import sugarcube.jexter.write.Projection;
 import sugarcube.jexter.write.ReflowEpubWriter;
 import sugarcube.jexter.write.SvgWriter;
@@ -93,6 +94,10 @@ public final class Conversion {
             sugarcube.jexter.ocd.model.Pages.apply(doc, sugarcube.jexter.ocd.model.Pages.parse(set, doc.pageCount()));
             if (doc.pages().isEmpty()) throw new IOException("the page set leaves no page");
         }
+        // The reading targets ship pictures for reading: sized to the page, photographs as JPEG — on request, and
+        // never for the PDF or the OCD-EPUB, which keep every pixel.
+        Pictures pictures = Pictures.of(o);
+        if (pictures.any() && (t == Target.EPUB || t == Target.EPUB_REFLOW || t == Target.HTML)) pictures.fit(doc);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         o.at(JxProgress.Stage.WRITE, 0, 0, t.id);   // one shot: the writer reports its target, not a count
         t.writer.write(doc, bytes, o);

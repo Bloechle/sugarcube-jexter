@@ -376,6 +376,13 @@ Writers (`write`)
 - Invisible text is text: render mode 3 is written by every text projection (`Tr 3` in PDF, zero
   opacity in SVG); dropping it de-OCRs a scan and only `pdftotext` sees it.
 - Standalone targets (`.svg`) embed every font and image as `data:` URIs.
+- **Pictures for reading** (`write.Pictures`, options `imageMaxDpi` · `imageQuality`, both 0 = off): Conversion fits the
+  MODEL's pictures for the reading targets only (both EPUBs, HTML) — each sized to its LARGEST placement (group
+  transforms composed), a photograph (opaque, over 256 colours sampled) as JPEG, transparency and few colours kept
+  PNG, a picture replaced only by fewer bytes, renamed with every image and poster ref. The reflow book often DRAWS
+  a figure (several pictures, a chart) instead of shipping a source picture: `HtmlWriter` draws it at
+  `drawnDpi` and encodes it through `Pictures.drawn`, the same rule. Measured: a pdfLaTeX thesis with scans, fixed
+  EPUB 5.7 → 2.4 MB, reflow 4.1 → 1.7 MB at 150 dpi / 80. The PDF and the OCD-EPUB never see the setting (CALLER).
 - **Inline marks read the read-out's own words** (`OCDIndex.pieces`: each run's share, the space before it
   included, a hyphen the next run took back excluded) — joined they ARE `text(node)`; where NFKC composes
   across two runs the block is written plain. A mark is contrast with the block's own style; a link is cut

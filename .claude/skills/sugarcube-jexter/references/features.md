@@ -37,6 +37,7 @@ and Unicode mapping, not glyph drawing.
 | `image_png_alpha` | Flate RGB + `/SMask` over a coloured background |
 | `image_cmyk_jpeg` | DCTDecode, DeviceCMYK — the flavour most tools mishandle |
 | `image_1bit` | 1 bpc DeviceGray checkerboard |
+| `image_pictures` | a 1500 × 1000 lossless photograph shown 60 mm wide, a transparent picture, a 1-bit one (CALLER: `imageMaxDpi`, `imageQuality` — the photograph resized and JPEG, the other two lossless, the OCD-EPUB untouched) |
 | `page_mixed_sizes` | A4, Letter, A5 landscape: three MediaBoxes |
 | `page_rotate` | `/Rotate 90` |
 | `page_mediabox_cropbox` | CropBox inset 15 mm from the MediaBox |

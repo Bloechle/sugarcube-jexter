@@ -63,7 +63,8 @@
 //             4000-pt page, a cyclic outline and tag tree, a page selection repeating a page 3000 times —
 //             and a host whose locale writes its own digits writes the same bytes.
 //
-//   CALLER    once: what a caller states over the source — the metadata options reach the OPF of every EPUB, the
+//   CALLER    once: what a caller states over the source — the picture settings (imageMaxDpi, imageQuality: the
+//             reading books only), the metadata options reach the OPF of every EPUB, the
 //             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
 //             text a link (its sentence's punctuation left out), drawn in the fixed EPUB, never doubling a source link.
 //   ALIGN     once: the reflow bench's alignment (the skill's ReflowBench, compiled here) shares a block's words
@@ -110,6 +111,7 @@ import sugarcube.jexter.pdfimport.PdfImporter;
 import sugarcube.jexter.pdfimport.PdfRenderer;
 
 import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -558,7 +560,7 @@ public final class Gates {
             if (model.outline().isEmpty()) headingRoles(pdfTree.root(), model, bad);   // no nav to win: the tags decide
             headingWords(pdfTree.root(), OCDIndex.of(model), bad);
             int heads = headings(pdfTree.root());
-            int reached = sugarcube.jexter.write.HtmlWriter.chapters(model, null).stream().mapToInt(c -> c.headings().size()).sum();
+            int reached = sugarcube.jexter.write.HtmlWriter.chapters(model, null, sugarcube.jexter.write.Pictures.NONE).stream().mapToInt(c -> c.headings().size()).sum();
             if (reached < heads) bad.add(heads + " headings, but the reflow book's table of contents reaches " + reached);
             if (pdf.getName().equals("tagged.pdf")) {                // its callout: two loose Spans, one paragraph
                 String md = new String(to(Files.readAllBytes(pdf.toPath()), "md"), StandardCharsets.UTF_8);
@@ -1577,7 +1579,61 @@ public final class Gates {
         if (OCDReader.read(plain.toFile()).page(0).links().size() != 1) bad.add("without detectLinks, a link was added");
         String page = member(Conversion.convert(src, "epub", Map.of("detectLinks", "true")).bytes(), "page-001.xhtml");
         for (String u : want) if (!page.contains("href=\"" + u + "\"")) bad.add("fixed EPUB: no anchor to " + u);
+        bad.addAll(pictures());
         return bad;
+    }
+
+    /** imageMaxDpi / imageQuality: the photograph comes down to what 150 dpi needs at its size and goes JPEG, the
+     *  transparent and the 1-bit pictures stay PNG, every image named exists; the OCD-EPUB and the PDF keep every
+     *  pixel; with no option, the reading book ships the source's pictures. */
+    private static List<String> pictures() throws Exception {
+        List<String> bad = new ArrayList<>();
+        byte[] src = Files.readAllBytes(CORPUS.resolve("image_pictures.pdf"));
+        Map<String, String> fit = Map.of("imageMaxDpi", "150", "imageQuality", "80");
+        for (String target : List.of("epub", "epub-reflow")) {
+            Map<String, byte[]> plain = images(to(src, target)), fitted = images(Conversion.convert(src, target, fit).bytes());
+            long before = plain.values().stream().mapToLong(b -> b.length).sum(), after = fitted.values().stream().mapToLong(b -> b.length).sum();
+            if (after * 4 > before) bad.add(target + ": pictures " + before + " → " + after + " bytes, expected 4× fewer at least");
+            int jpeg = 0, png = 0;
+            for (var e : fitted.entrySet()) {
+                BufferedImage img = ImageIO.read(new java.io.ByteArrayInputStream(e.getValue()));
+                if (img == null) { bad.add(target + ": " + e.getKey() + " unreadable"); continue; }
+                if (e.getKey().endsWith(".jpg")) jpeg++; else png++;
+                // the fixed book ships the source's pictures (the photograph is 60 mm wide); the reflow one DRAWS
+                // the page's three as one figure, never wider than the page
+                double mm = target.equals("epub") && e.getKey().endsWith(".jpg") ? 60 : 210;
+                if (img.getWidth() > mm / 25.4 * 150 + 2) bad.add(target + ": " + e.getKey() + " kept " + img.getWidth() + " px for " + mm + " mm at 150 dpi");
+            }
+            if (target.equals("epub") && (jpeg != 1 || png < 2)) bad.add(target + ": " + jpeg + " JPEG and " + png + " PNG, expected the photograph alone as JPEG");
+            String text = members(Conversion.convert(src, target, fit).bytes());
+            for (String name : fitted.keySet())
+                if (!text.contains(name.substring(name.lastIndexOf('/') + 1))) bad.add(target + ": no page names " + name);
+            if (text.contains(".png\"") && fitted.keySet().stream().noneMatch(n -> n.endsWith(".png"))) bad.add(target + ": a stale .png reference");
+        }
+        Map<String, byte[]> a = images(Conversion.convert(src, "ocd", fit).bytes()), b = images(to(src, "ocd"));
+        if (!a.keySet().equals(b.keySet()) || a.keySet().stream().anyMatch(k -> !java.util.Arrays.equals(a.get(k), b.get(k))))
+            bad.add("ocd: the picture settings reached the model's container");
+        return bad;
+    }
+
+    /** The image members of a zip, by name. */
+    private static Map<String, byte[]> images(byte[] zip) throws Exception {
+        Map<String, byte[]> out = new java.util.TreeMap<>();
+        try (var zi = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = zi.getNextEntry()) != null; )
+                if (e.getName().matches("(?i).*\\.(png|jpe?g)$") && !e.getName().contains("cover")) out.put(e.getName(), zi.readAllBytes());
+        }
+        return out;
+    }
+
+    /** Every text member of a zip, joined. */
+    private static String members(byte[] zip) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        try (var zi = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = zi.getNextEntry()) != null; )
+                if (e.getName().matches(".*\\.(xhtml|html|svg|opf|css)$")) sb.append(new String(zi.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        return sb.toString();
     }
 
     private static String member(byte[] zip, String suffix) throws Exception {

@@ -57,7 +57,7 @@ public final class ReflowEpubWriter {
                 assetMime.putIfAbsent(href, mime);
                 return href;
             };
-            List<HtmlWriter.Chapter> chapters = HtmlWriter.chapters(doc, sink);
+            List<HtmlWriter.Chapter> chapters = HtmlWriter.chapters(doc, sink, Pictures.of(opt));
             if (chapters.isEmpty())
                 chapters = List.of(new HtmlWriter.Chapter("chapter-1", "Content",
                         "<p>(No extractable text content.)</p>\n"));

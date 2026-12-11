@@ -215,6 +215,22 @@ public final class ConvertOptions {
                     + "source has no link there already. The words and the page are untouched; only links are added.",
             Type.BOOL, Boolean.FALSE, Group.EXPORT);
 
+    public static final Opt<Integer> IMAGE_MAX_DPI = new Opt<>(
+            "imageMaxDpi",
+            "Picture resolution, at most (EPUB, HTML)",
+            "For the reading targets (both EPUBs, HTML): no picture keeps more pixels than this resolution "
+                    + "needs at the largest size the document shows it — a 600 dpi scan shown two inches wide "
+                    + "becomes what a screen needs. 0 keeps every picture as it is; a PDF or an OCD-EPUB always does.",
+            Type.INT, 0, Group.EXPORT);
+
+    public static final Opt<Integer> IMAGE_QUALITY = new Opt<>(
+            "imageQuality",
+            "Photograph quality, JPEG (EPUB, HTML)",
+            "For the reading targets: an opaque picture of many colours (a photograph) is written as a JPEG of "
+                    + "this quality, 1 to 100; a picture with transparency, or of few colours (a diagram, text, a "
+                    + "logo), stays lossless. A picture is only ever replaced by fewer bytes. 0 keeps the source's encoding.",
+            Type.INT, 0, Group.EXPORT);
+
     public static final Opt<Integer> PAGE = new Opt<>(
             "page",
             "Page (SVG)",
@@ -308,7 +324,7 @@ public final class ConvertOptions {
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
             GRAPHICS, GENERATE_OUTLINE, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
             TITLE, AUTHORS, DESCRIPTION, PUBLISHER, IDENTIFIER, LANGUAGE, RIGHTS,
-            NAV_PER_PAGE, DETECT_LINKS, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
+            NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
 
     /** The options that name a FILE of the machine running the engine. The command line may set them;
      *  a request may not ({@link #fromRequest}) — over HTTP that path is the server's disk, never the

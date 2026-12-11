@@ -64,10 +64,12 @@ public final class HtmlWriter {
     /** What a structure walk writes with: the document, its index, the asset sink, and the page marks — each page
      *  of the source marked once, where its first text is read (an EPUB page-list leads there). */
     private static final class Out {
-        final OCDDocument doc; final OCDIndex ix; final Assets assets;
+        final OCDDocument doc; final OCDIndex ix; final Assets assets; final Pictures pictures;
         int marked;                                        // pages 1..marked have their mark
         List<Integer> pages = new ArrayList<>();           // the pages marked into the current chapter
-        Out(OCDDocument doc, OCDIndex ix, Assets assets) { this.doc = doc; this.ix = ix; this.assets = assets; }
+        Out(OCDDocument doc, OCDIndex ix, Assets assets, Pictures pictures) {
+            this.doc = doc; this.ix = ix; this.assets = assets; this.pictures = pictures;
+        }
 
         /** The marks of every page up to the first one {@code s} reads, not marked yet: empty spans, valid in any
          *  element that holds text. */
@@ -102,15 +104,21 @@ public final class HtmlWriter {
     /** A heading of the book: its level (1..6), its words, and the {@code id} of its {@code <h>} in its chapter. */
     public record Heading(int level, String title, String anchor) {}
 
-    /** Uniform projection: a self-contained standalone HTML document (UTF-8). Whole-document
-     *  reflow — export options are accepted for contract uniformity but not consumed. */
+    /** Uniform projection: a self-contained standalone HTML document (UTF-8), its drawn figures as the picture
+     *  settings say ({@link Pictures#of}). */
     public static void write(OCDDocument doc, OutputStream out, ConvertOptions opt) throws IOException {
-        out.write(toHtml(doc).getBytes(StandardCharsets.UTF_8));
+        out.write(toHtml(doc, Pictures.of(opt)).getBytes(StandardCharsets.UTF_8));
     }
 
     // ── entry points ─────────────────────────────────────────────────────────
 
-    public static String toHtml(OCDDocument doc) {
+    /** The document as one self-contained HTML page.
+     *
+     * @param doc      the document
+     * @param pictures how its drawn figures are encoded
+     * @return the page
+     */
+    public static String toHtml(OCDDocument doc, Pictures pictures) {
         String title = doc.meta() != null && doc.meta().title() != null && !doc.meta().title().isBlank()
                 ? doc.meta().title() : "Document";
         String lang = doc.meta() != null && doc.meta().language() != null && !doc.meta().language().isBlank()
@@ -121,15 +129,21 @@ public final class HtmlWriter {
           .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n")
           .append("<title>").append(text(title)).append("</title>\n")
           .append("<style>").append(CSS).append("</style>\n</head>\n<body>\n<main>\n");
-        sb.append(body(doc, null));                              // inline assets ⇒ self-contained
+        sb.append(body(doc, null, pictures));                    // inline assets ⇒ self-contained
         sb.append("</main>\n</body>\n</html>\n");
         return sb.toString();
     }
 
     /** The {@code <body>} fragment (no {@code <html>/<head>}). {@code assets} externalizes binaries
-     *  when non-null, else they inline as data URIs (matching {@link #toHtml}). */
-    public static String body(OCDDocument doc, Assets assets) {
-        Out o = new Out(doc, OCDIndex.of(doc), assets);
+     *  when non-null, else they inline as data URIs (matching {@link #toHtml}).
+     *
+     * @param doc      the document
+     * @param assets   where binaries go, or null to inline them
+     * @param pictures how its drawn figures are encoded
+     * @return the fragment
+     */
+    public static String body(OCDDocument doc, Assets assets, Pictures pictures) {
+        Out o = new Out(doc, OCDIndex.of(doc), assets, pictures);
         var sb = new StringBuilder(16384);
         OCDStructNode root = doc.structure();
         if (root != null) { for (OCDStructNode c : OCDStructNode.flow(root.children())) render(c, o, sb); sb.append(o.rest()); }
@@ -148,13 +162,13 @@ public final class HtmlWriter {
      *  title is cut at its sections, not left whole — and a chapter too short to stand joins its neighbour.
      *  Every heading gets an anchor, so the table of contents reaches the deeper levels inside a chapter.
      *  No heading: one "Content" chapter. */
-    public static List<Chapter> chapters(OCDDocument doc, Assets assets) {
+    public static List<Chapter> chapters(OCDDocument doc, Assets assets, Pictures pictures) {
         OCDIndex ix = OCDIndex.of(doc);
-        Out o = new Out(doc, ix, assets);
+        Out o = new Out(doc, ix, assets, pictures);
         var out = new ArrayList<Chapter>();
         OCDStructNode root = doc.structure();
         if (root == null || root.children().isEmpty()) {
-            String html = body(doc, assets);
+            String html = body(doc, assets, pictures);
             List<Integer> all = new ArrayList<>();
             if (root != null) for (int p = 1; p <= doc.pageCount(); p++) all.add(p);   // body() marked every page
             if (!html.isBlank()) out.add(new Chapter("chapter-1", "Content", html, List.of(), all));
@@ -389,7 +403,7 @@ public final class HtmlWriter {
         else {
             // one image is taken as it is; anything more (pieces of a chart, a picture and its labels) is drawn
             String src = s.refs().size() == 1 ? imageSrc(s, doc, ix, assets) : null;
-            if (src == null) src = drawnSrc(s, doc, ix, assets);
+            if (src == null) src = drawnSrc(s, o);
             if (src != null) picture = "<img src=\"" + src + "\" alt=\"" + attr(alt) + "\"/>\n";
         }
         StringBuilder inside = new StringBuilder(), caption = new StringBuilder();
@@ -407,8 +421,11 @@ public final class HtmlWriter {
     static final double FIGURE_DPI = 144;    // a drawn figure's resolution: crisp on a phone, a few tens of KB
 
     /** The region a figure covers (the ink of all it references), drawn as the page paints it — its labels,
-     *  no other text — on white at {@link #FIGURE_DPI}, as a PNG; or {@code null}. */
-    private static String drawnSrc(OCDStructNode s, OCDDocument doc, OCDIndex ix, Assets assets) {
+     *  no other text — on white at {@link #FIGURE_DPI} (lower when the picture settings cap it), encoded as they
+     *  say ({@link Pictures#drawn}); or {@code null}. */
+    private static String drawnSrc(OCDStructNode s, Out o) {
+        OCDDocument doc = o.doc; OCDIndex ix = o.ix; Assets assets = o.assets;
+        double dpi = o.pictures.drawnDpi(FIGURE_DPI);
         java.util.Set<OCDNode> labels = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         sugarcube.jexter.core.JxRect box = sugarcube.jexter.core.JxRect.EMPTY;
         int page = -1;
@@ -422,17 +439,17 @@ public final class HtmlWriter {
             n.stream().forEach(labels::add);
         }
         if (page < 0 || box.isEmpty()) return null;
-        java.awt.image.BufferedImage drawn = sugarcube.jexter.ocd.render.OCDRenderer.renderRegion(doc.page(page), doc, box, FIGURE_DPI, labels::contains);
+        java.awt.image.BufferedImage drawn = sugarcube.jexter.ocd.render.OCDRenderer.renderRegion(doc.page(page), doc, box, dpi, labels::contains);
         if (drawn == null) return null;
-        int pad = (int) Math.round(FIGURE_DPI / 24);                 // a breath of paper round the drawing: 3 pt
+        int pad = (int) Math.round(dpi / 24);                        // a breath of paper round the drawing: 3 pt
         java.awt.image.BufferedImage white = new java.awt.image.BufferedImage(drawn.getWidth() + 2 * pad, drawn.getHeight() + 2 * pad, java.awt.image.BufferedImage.TYPE_INT_RGB);
         java.awt.Graphics2D g = white.createGraphics();
         try { g.setColor(java.awt.Color.WHITE); g.fillRect(0, 0, white.getWidth(), white.getHeight()); g.drawImage(drawn, pad, pad, null); }
         finally { g.dispose(); }
-        var png = new java.io.ByteArrayOutputStream();
-        try { javax.imageio.ImageIO.write(white, "png", png); } catch (IOException e) { return null; }
-        String name = "figure-" + (page + 1) + "-" + JxName.safe(first) + ".png";
-        return assets != null ? assets.ref(name, png.toByteArray(), "image/png") : dataUri("image/png", png.toByteArray());
+        Pictures.Encoded pic = o.pictures.drawn(white);
+        if (pic == null) return null;
+        String name = "figure-" + (page + 1) + "-" + JxName.safe(first) + "." + pic.ext();
+        return assets != null ? assets.ref(name, pic.data(), pic.mime()) : dataUri(pic.mime(), pic.data());
     }
 
     private static OCDMedia referencedMedia(OCDStructNode s, OCDIndex ix) {

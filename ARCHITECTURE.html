@@ -237,11 +237,11 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <h2>At a glance</h2>
   <p class="lead">Counted on 2026-12-11, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>142</b><span>Java files of our own, ZigZag's copy included (27,697 lines)</span></div>
+    <div class="fact"><b>143</b><span>Java files of our own, ZigZag's copy included (28,002 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>11</b><span>targets in <code>Conversion.Target</code></span></div>
-    <div class="fact"><b>34</b><span>options in <code>ConvertOptions</code></span></div>
+    <div class="fact"><b>36</b><span>options in <code>ConvertOptions</code></span></div>
     <div class="fact"><b>26</b><span>functional gates in <code>test/Gates.java</code></span></div>
     <div class="fact"><b>3</b><span>local web apps, one port each</span></div>
     <div class="fact"><b>2</b><span>jars in <code>lib/</code>: PDFBox 3.0.7, jbig2-imageio</span></div>
@@ -332,7 +332,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <table>
     <thead><tr><th>Package</th><th>Files</th><th>Lines</th><th>Owns</th><th>Imports (ours)</th></tr></thead>
     <tbody>
-      <tr><td><code>core</code></td><td>25</td><td>2,431</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
+      <tr><td><code>core</code></td><td>25</td><td>2,447</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
       <tr><td><code>ocd.model</code></td><td>30</td><td>2,696</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
       <tr><td><code>ocd.analysis</code></td><td>22</td><td>5,154</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, language</td><td>core, model</td></tr>
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,028</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
@@ -341,10 +341,10 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
       <tr><td><code>ocd.io</code></td><td>9</td><td>2,995</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
       <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
       <tr><td><code>pdfimport</code></td><td>15</td><td>3,692</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
-      <tr><td><code>write</code></td><td>11</td><td>2,961</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG</td><td>core, model, analysis, render, io, font</td></tr>
+      <tr><td><code>write</code></td><td>12</td><td>3,245</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures</td><td>core, model, analysis, render, io, font</td></tr>
       <tr><td><code>imageimport</code></td><td>2</td><td>722</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
       <tr><td><code>bind</code></td><td>3</td><td>274</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
-      <tr><td><code>(root)</code></td><td>2</td><td>593</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
+      <tr><td><code>(root)</code></td><td>2</td><td>598</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
       <tr><td><code>cli</code></td><td>1</td><td>75</td><td><code>Redact</code>: audit and apply, with exit codes</td><td>root, core, model, redact</td></tr>
       <tr><td><code>ui</code></td><td>1</td><td>500</td><td><code>WebApp</code>: the guarded local server every app extends</td><td>core</td></tr>
       <tr><td><code>ui.prism</code> · <code>ui.jx</code> · <code>ui.pdf</code></td><td>4</td><td>1,393</td><td>the three apps' servers (their pages are under each <code>web/</code>)</td><td>root, ui, and what each shows</td></tr>
@@ -573,7 +573,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
 
 <div class="part" id="options">
   <h2>The options</h2>
-  <p class="lead"><code>ConvertOptions</code>: 34 typed options, self-describing (key, label, help, type, default, group) and served as
+  <p class="lead"><code>ConvertOptions</code>: 36 typed options, self-describing (key, label, help, type, default, group) and served as
     one registry, so no client hardcodes an option. Two may name a file of the engine's machine (<code>LOCAL</code>):
     a request can never set them.</p>
   <div class="tablewrap" data-filter="Find an option…"><table>
@@ -588,6 +588,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td>metadata</td><td><code>title</code> · <code>authors</code> (<code>;</code>) · <code>description</code> · <code>publisher</code> · <code>identifier</code> · <code>language</code> · <code>rights</code> — over the source's, every target</td><td>—</td></tr>
       <tr><td>export</td><td><code>page</code> (svg, 0-based) · <code>pages</code> (order / keep / insert, 1-based) · <code>defaultStructure</code></td><td>0 · —</td></tr>
       <tr><td>export</td><td><code>navPerPage</code> · <code>detectLinks</code> · <code>selectable</code> · <code>redactMeta</code></td><td>false</td></tr>
+      <tr><td>export</td><td><code>imageMaxDpi</code> · <code>imageQuality</code> — the reading targets' pictures (both EPUBs, HTML): sized to their largest placement, photographs as JPEG</td><td>0 (as they are)</td></tr>
       <tr><td>export</td><td><code>redact</code> · <code>redactFill</code> · <code>match</code></td><td>—</td></tr>
       <tr><td>export · LOCAL</td><td><code>addFont</code> · <code>addFontChars</code></td><td>—</td></tr>
     </tbody>
@@ -807,7 +808,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td><code>BOUNDS</code></td><td>once: small hostile inputs cost bounded memory; a foreign locale writes the same bytes</td></tr>
       <tr><td><code>ALIGN</code></td><td>once: the reflow bench shares a block's words among every element a model made of it</td></tr>
       <tr><td><code>READ</code></td><td>once: a picture's words, both readings (invisible, redrawn)</td></tr>
-      <tr><td><code>CALLER</code></td><td>once: the metadata options reach every OPF and the PDF's /Info; written addresses become links</td></tr>
+      <tr><td><code>CALLER</code></td><td>once: the metadata options reach every OPF and the PDF's /Info; written addresses become links; the reading targets' pictures follow <code>imageMaxDpi</code> / <code>imageQuality</code>, the model keeps every pixel</td></tr>
     </tbody>
   </table></div>
 </div>

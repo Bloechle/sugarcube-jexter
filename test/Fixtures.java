@@ -89,6 +89,7 @@ final class Fixtures {
         FEATURES.put("image_png_alpha", (Page) Fixtures::pngAlpha);
         FEATURES.put("image_cmyk_jpeg", (Page) Fixtures::jpegCmyk);
         FEATURES.put("image_1bit", (Page) Fixtures::bilevel);
+        FEATURES.put("image_pictures", (Page) Fixtures::pictures);
         FEATURES.put("page_mixed_sizes", (Whole) Fixtures::mixedSizes);
         FEATURES.put("page_rotate", (Whole) Fixtures::rotate);
         FEATURES.put("page_mediabox_cropbox", (Whole) Fixtures::cropBox);
@@ -985,6 +986,24 @@ final class Fixtures {
         for (int y = 0; y < 120; y++)
             for (int x = 0; x < 120; x++) img.setRGB(x, y, (x / 12 + y / 12) % 2 == 0 ? 0xFF000000 : 0xFFFFFFFF);
         cs.drawImage(LosslessFactory.createFromImage(d.pdf, img), 20 * MM, H - 90 * MM, 45 * MM, 45 * MM);
+    }
+
+    /** What a book for reading ships: a 1500 × 1000 lossless photograph shown 60 mm wide (far past 150 dpi), a
+     *  picture with transparency and a 1-bit one — the last two stay lossless whatever the settings. */
+    private static void pictures(Doc d, PDPageContentStream cs) throws IOException {
+        BufferedImage photo = new BufferedImage(1500, 1000, BufferedImage.TYPE_INT_RGB);
+        java.util.Random rnd = new java.util.Random(7);
+        for (int y = 0; y < 1000; y++)
+            for (int x = 0; x < 1500; x++) {
+                int n = rnd.nextInt(24);
+                photo.setRGB(x, y, ((x * 255 / 1500 + n) % 256) << 16 | ((y * 255 / 1000 + n) % 256) << 8 | ((x + y) / 10 + n) % 256);
+            }
+        cs.drawImage(LosslessFactory.createFromImage(d.pdf, photo), 20 * MM, H - 250 * MM, 60 * MM, 40 * MM);
+        pngAlpha(d, cs);
+        BufferedImage bits = new BufferedImage(600, 600, BufferedImage.TYPE_BYTE_BINARY);
+        for (int y = 0; y < 600; y++)
+            for (int x = 0; x < 600; x++) bits.setRGB(x, y, (x / 30 + y / 30) % 2 == 0 ? 0xFF000000 : 0xFFFFFFFF);
+        cs.drawImage(LosslessFactory.createFromImage(d.pdf, bits), 130 * MM, H - 180 * MM, 40 * MM, 40 * MM);
     }
 
     // ── pages and documents ──────────────────────────────────────────────────────
