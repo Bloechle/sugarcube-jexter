@@ -37,7 +37,8 @@
  * pdfLaTeX textbook, 117 pages of mathematics in German; a two-column LaTeX article; a tagged PDF), the
  * engine's own overview (doc/typst/jexter.typ — a tagged Typst PDF with tables, figures and code, built
  * when `typst` is on the PATH), and a SCAN made here from two of those pages (rotated, noisy, JPEG), read
- * by the OCR engine bound from the environment (JEXTER_OCR; without one the scan is skipped; an engine that fails
+ * by the OCR engine bound from the environment (JEXTER_OCR), or with --ocr=claude by the first model through the
+ * engine's TranscriptOcr (the boxes found in the picture, the model's lines laid on them; without one the scan is skipped; an engine that fails
  * stops the conversion and the bench says why, one that reads no word leaves the scan out of the scores).
  * The arms never see the tags (ignoreTags): a tagged PDF's own tags are its truth.
  *
@@ -57,7 +58,7 @@
  *
  *   java -Xmx3g -cp "_artifacts/sugarcube-jexter.jar:lib/*" .claude/skills/sugarcube-jexter/scripts/ReflowBench.java \
  *        [--out=_artifacts/reflow-bench] [--models=claude-sonnet-5-5,claude-haiku-5-5] [--arms=engine,image,aligned,aiview,aiview-crops,formulas]
- *        [--only=geotopo,scan] [--replay] [--fresh] [--price=<in $/Mtok>,<out $/Mtok>]
+ *        [--only=geotopo,scan] [--replay] [--fresh] [--price=<in $/Mtok>,<out $/Mtok>] [--ocr=claude]
  *   (the key: ANTHROPIC_API_KEY; on Windows the classpath separator is ';')
  */
 import sugarcube.jexter.Conversion;
@@ -134,6 +135,7 @@ public class ReflowBench {
     static Set<String> arms = new LinkedHashSet<>(List.of("engine", "image", "aligned"));
     static Set<String> only = Set.of();
     static boolean replay, fresh;
+    static String ocrBy = "";                                  // --ocr=claude: the scan read by the first model, through TranscriptOcr
     static double[] price;
     static String apiKey = System.getenv("ANTHROPIC_API_KEY");
 
@@ -147,6 +149,7 @@ public class ReflowBench {
             else if (a.startsWith("--only=")) only = Set.of(v.split(","));
             else if (a.equals("--replay")) replay = true;
             else if (a.equals("--fresh")) fresh = true;
+            else if (a.startsWith("--ocr=")) ocrBy = v;
             else if (a.startsWith("--price=")) price = Arrays.stream(v.split(",")).mapToDouble(Double::parseDouble).toArray();
             else { System.err.println("unknown argument " + a); System.exit(2); }
         }
@@ -155,6 +158,10 @@ public class ReflowBench {
         log.setLevel(java.util.logging.Level.SEVERE);
         for (var h : log.getHandlers()) h.setLevel(java.util.logging.Level.SEVERE);
         if (apiKey == null && !replay) System.out.println("- no ANTHROPIC_API_KEY: the model arms use the recorded answers only");
+        if (ocrBy.equals("claude")) {                          // the engine finds the boxes, the model reads the words
+            String model = models.get(0);
+            sugarcube.jexter.core.OcrClient.bind(new sugarcube.jexter.imageimport.TranscriptOcr("claude:" + model, (img, lang) -> transcribe(model, img)));
+        } else if (!ocrBy.isEmpty()) { System.err.println("--ocr=" + ocrBy + ": only claude (else JEXTER_OCR decides)"); System.exit(2); }
         var bound = OcrEngines.bindFromEnv();
         boolean ocr = bound != null;
         if (ocr) System.out.println("- OCR engine: " + bound.engine() + " (JEXTER_OCR=" + System.getenv("JEXTER_OCR") + ")");
@@ -194,7 +201,8 @@ public class ReflowBench {
                         .flatMap(OCDPage::texts).filter(t -> t.text() != null && !t.text().isBlank()).count();
                 if (ocd != null && read == 0) System.out.println("- scan left out: " + bound.engine() + " answered, and read no word");
                 if (read > 0) {
-                    System.out.println("- scan: " + bound.engine() + " read " + read + " runs");
+                    System.out.println("- scan: " + bound.engine() + " read " + read + " runs"
+                            + (bound instanceof sugarcube.jexter.imageimport.TranscriptOcr t ? ", " + t.unplaced() + " transcript lines the picture did not take" : ""));
                     for (int i = 0; i < SCAN.length; i++)
                         items.add(new Item("scan-p" + (i + 1), ocd, i + 1, truths.get(SCAN[i][0] + ":" + SCAN[i][1])));
                 }
@@ -278,6 +286,22 @@ public class ReflowBench {
         Files.write(f.toPath(), Conversion.convert(Files.readAllBytes(src.toPath()), "ocd",
                 Map.of("ignoreTags", "true")).bytes());
         return f;
+    }
+
+    /** A page picture read by {@code model}, its printed lines (TranscriptOcr.PROMPT); recorded and replayed by the
+     *  picture's own fingerprint, like every answer. */
+    static List<String> transcribe(String model, byte[] picture) throws java.io.IOException {
+        try {
+            BufferedImage im = sugarcube.jexter.core.JxRaster.decode(picture, "the picture");
+            ByteArrayOutputStream png = new ByteArrayOutputStream();
+            ImageIO.write(im, "png", png);
+            String id = String.format("%08x", Arrays.hashCode(picture)) + String.format("%08x", sugarcube.jexter.imageimport.TranscriptOcr.PROMPT.hashCode());
+            Answer a = ask("ocr." + model + "." + id, model, sugarcube.jexter.imageimport.TranscriptOcr.PROMPT, 8000L,
+                    List.of(new Crop(null, png.toByteArray())), "The page.");
+            if (a == null) throw new java.io.IOException("no recorded transcript for this picture (run without --replay, with the key)");
+            return List.of(a.html.split("\\R"));
+        } catch (java.io.IOException e) { throw e; }
+        catch (Exception e) { throw new java.io.IOException(e.getMessage(), e); }
     }
 
     /** The scan: each source page drawn at 200 dpi in grey, turned 0.4°, given sensor noise and saved as a

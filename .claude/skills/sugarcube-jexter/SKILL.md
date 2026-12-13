@@ -437,6 +437,12 @@ Analysis (`ocd.analysis`)
   DRAWN — the runs' boxes clipped an italic M). A single flat paragraph (one baseline, one size, no rule) stays
   text; a formula cut in pieces never does (as text its pieces read apart — p106 « (i) Z ≠ » / « ∅, da M »).
   Judge a change on the bench's `geotopo` pages in Chromium, at 800 px and 390 px, light and dark.
+- A model's OCR (`imageimport.TranscriptOcr`): the engine boxes, the model reads. What the boxes cost, measured
+  on the bench's scan with a PERFECT transcript (the source PDF's own text, `--ocr=claude` replaying answers
+  written by hand): a line grouped across a 3-x-height gap welded two columns (75 % of words); cut at every
+  1.4-x-height blank it split justified lines (order 77 %); a gutter is a blank the rows above and below leave
+  CLEAR, a word space has ink over it — 98.8 % words, 100 % order on the two-column page. The maths page's
+  « transcript » from PDFBox is no model's, its 82 % says little: measure with the real model (his key).
 - Code, a formula's MathML and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
   § 8; the engine holds no model) — do not add a heuristic for those. The engine's HALF of that pass is
   `assist` (PageView, Tree, TexMath, FormulaPass): data in, data out, gate FORMULA. Its rules, paid for:

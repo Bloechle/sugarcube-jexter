@@ -110,10 +110,23 @@ public final class TranscriptOcr implements OcrClient {
                 break;
             }
         }
-        List<Line> out = new ArrayList<>();
+        // a column's gutter: a blank set at the same place in several lines (a word space never lines up so)
+        for (List<int[]> r : rows) r.sort(Comparator.comparingInt(c -> c[0]));
+        List<List<int[]>> pieces = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
-            List<int[]> r = rows.get(i);
-            r.sort(Comparator.comparingInt(c -> c[0]));
+            List<int[]> cur = new ArrayList<>();
+            int right = Integer.MIN_VALUE;
+            for (int[] c : rows.get(i)) {
+                if (!cur.isEmpty() && c[0] - right > 1.4 * mh && gutter(rows, bands, i, right, c[0], mh)) { pieces.add(cur); cur = new ArrayList<>(); }
+                cur.add(c);
+                right = Math.max(right, c[2]);
+            }
+            pieces.add(cur);
+        }
+        List<Line> out = new ArrayList<>();
+        for (List<int[]> r : pieces) {
+            int[] band = r.get(0).clone();
+            for (int[] c : r) { band[0] = Math.min(band[0], c[0]); band[1] = Math.min(band[1], c[1]); band[2] = Math.max(band[2], c[2]); band[3] = Math.max(band[3], c[3]); }
             double xh = median(r.stream().mapToDouble(c -> c[3] - c[1] + 1).toArray());
             List<JxRect> words = new ArrayList<>();
             int[] cur = null;
@@ -123,10 +136,24 @@ public final class TranscriptOcr implements OcrClient {
                 else { cur[0] = Math.min(cur[0], c[0]); cur[1] = Math.min(cur[1], c[1]); cur[2] = Math.max(cur[2], c[2]); cur[3] = Math.max(cur[3], c[3]); }
             }
             words.add(rect(cur));
-            out.add(new Line(rect(bands.get(i)), words));
+            out.add(new Line(rect(band), words));
         }
         // reading order: XY-Cut reads y up, the picture's y goes down
         return XYCut.order(out, l -> new JxRect(l.box().x(), h - l.box().maxY(), l.box().width(), l.box().height()), l -> true);
+    }
+
+    /** Whether the blank {@code x0..x1} of row {@code i} is a gutter: in the rows right above and below it (within a
+     *  few lines), more leave its middle clear than print across it, at least two. A justified line's wide space
+     *  has ink above and below it; a gutter runs down the page (a column's short last line leaves it clear too). */
+    private static boolean gutter(List<List<int[]>> rows, List<int[]> bands, int i, double x0, double x1, double mh) {
+        double m0 = x0 + (x1 - x0) / 3, m1 = x1 - (x1 - x0) / 3, cy = (bands.get(i)[1] + bands.get(i)[3]) / 2.0;
+        int clear = 0, across = 0;
+        for (int j = 0; j < rows.size(); j++) {
+            if (j == i || Math.abs((bands.get(j)[1] + bands.get(j)[3]) / 2.0 - cy) > 5 * mh) continue;
+            boolean ink = rows.get(j).stream().anyMatch(c -> c[0] < m1 && c[2] > m0);
+            if (ink) across++; else clear++;
+        }
+        return clear >= 2 && clear > across;
     }
 
     private static JxRect rect(int[] c) { return new JxRect(c[0], c[1], c[2] - c[0] + 1, c[3] - c[1] + 1); }
