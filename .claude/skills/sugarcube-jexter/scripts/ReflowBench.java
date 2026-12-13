@@ -931,6 +931,16 @@ public class ReflowBench {
         text.codePoints().forEach(present::add);
         scope.text().codePoints().forEach(present::add);       // a formula's symbols are in its MathML, its alttext the page's words
         Double symbols = t.symbols.isEmpty() ? null : t.symbols.stream().filter(present::contains).count() / (double) t.symbols.size();
+        StringBuilder lostSym = new StringBuilder();             // what a score below 100 % is made of, said by name
+        t.symbols.stream().filter(c -> !present.contains(c)).forEach(c -> lostSym.append(' ').appendCodePoint(c).append(String.format("U+%04X", c)));
+        if (!lostSym.isEmpty()) System.out.println("  - " + it.id() + " " + arm + ": symbols missing:" + lostSym);
+        if (it.id().startsWith("scan")) {                        // an OCR's words: the page's words the output does not have
+            Map<String, Integer> have = new HashMap<>();
+            for (String w : words) have.merge(w, 1, Integer::sum);
+            List<String> lost = new ArrayList<>();
+            for (String w : t.bag) if (have.merge(w, -1, Integer::sum) < 0) lost.add(w);
+            if (!lost.isEmpty()) System.out.println("  - " + it.id() + " " + arm + ": " + lost.size() + " words lost: " + String.join(" ", lost.subList(0, Math.min(40, lost.size()))));
+        }
         return new Result(it.id(), arm, model, true, t.bag.isEmpty() ? 1 : common / (double) t.bag.size(),
                 words.isEmpty() ? 0 : common / (double) words.size(), order, t.orderKind, hr, hp, tables, t.tables, symbols, maths,
                 a == null ? 0 : a.in, a == null ? 0 : a.outTokens, a == null ? 0 : a.ms, a != null && a.truncated, al,
