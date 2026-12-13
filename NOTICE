@@ -45,5 +45,10 @@ src/sugarcube/jexter/ui/shared/web/vendor/, each with its licence beside it:
   - the qry stack (qry.js, qry-web.js, qry-ui.css) — MIT, (c) Jean-Luc Bloechle (vendor/qry/LICENSE.txt);
   - fflate 0.8.2 — MIT, (c) 2023 Arjun Barrett (vendor/LICENSE-fflate.txt);
   - Poppins 600/700 (latin, latin-ext) — SIL Open Font License 1.1 (vendor/fonts/OFL.txt).
+The reflowable EPUB embeds subsets of fonts vendored under src/sugarcube/jexter/write/look/fonts/, each under
+the SIL Open Font License 1.1, its licence beside it:
+  - Literata 3.103 (Regular, Italic, Bold, BoldItalic) — (c) 2017 The Literata Project Authors (OFL-Literata.txt);
+  - Inter 4.1 (Regular, Italic, Bold, BoldItalic) — (c) 2016 The Inter Project Authors (OFL-Inter.txt);
+  - JetBrains Mono 2.305 (Regular) — (c) 2020 The JetBrains Mono Project Authors (OFL-JetBrainsMono.txt).
 The line icons in shared/web/js/icons.js are drawings from Lucide 1.17.0 — ISC licence,
 (c) Lucide Icons and Contributors (vendor/LICENSE-lucide.txt).
