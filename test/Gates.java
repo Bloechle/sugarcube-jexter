@@ -9,7 +9,7 @@
 //   TIERS     readMembers / readPage / pageCount give what read gives, page for page.
 //   NAV       every bookmark and internal link lands where PDFBox resolves it (names and GoTo included); the
 //             fixed EPUB's nav and NCX and a written PDF's outline are the source's bookmarks as written (title,
-//             nesting, page), and navPerPage reaches every page.
+//             nesting, page), and the default nav (navPerPage) reaches every page.
 //   TAGS      a tagged PDF's tree lands as the author wrote it, by STANDARD type, no content claimed twice —
 //             and a tree that marks little of the text (a layout program's skeleton, a few tagged objects)
 //             is no structure at all: the page is read as untagged.
@@ -448,7 +448,7 @@ public final class Gates {
             List<String> contents = new ArrayList<>();
             if (outline != null) for (PDOutlineItem it : outline.children()) contents(src, it, 1, contents);
             if (!contents.isEmpty()) {
-                byte[] epub = to(bytes, "epub");
+                byte[] epub = Conversion.convert(bytes, "epub", Map.of("navPerPage", "false")).bytes();
                 List<String> nav = navToc(zipMember(epub, "nav.xhtml"), "<ol>", "</ol>", "<a href=\"pages/page-(\\d+)\\.xhtml\">([^<]*)</a>");
                 List<String> ncx = navToc(zipMember(epub, "toc.ncx"), "<navPoint", "</navPoint>", "<text>([^<]*)</text></navLabel><content src=\"pages/page-(\\d+)\\.xhtml\"");
                 if (!nav.equals(contents)) bad.add("the EPUB's nav is " + nav + ", the bookmarks say " + contents);
@@ -460,7 +460,7 @@ public final class Gates {
                 }
                 if (!written.equals(contents)) bad.add("the written PDF's bookmarks are " + written + ", the source's " + contents);
             }
-            String every = zipMember(Conversion.convert(bytes, "epub", Map.of("navPerPage", "true")).bytes(), "nav.xhtml");
+            String every = zipMember(to(bytes, "epub"), "nav.xhtml");      // navPerPage is the default
             every = every.substring(every.indexOf("epub:type=\"toc\""), every.indexOf("</nav>"));
             for (int p = 1; p <= src.getNumberOfPages(); p++)
                 if (!every.contains(String.format("pages/page-%03d.xhtml\"", p))) { bad.add("navPerPage: page " + p + " has no entry"); break; }

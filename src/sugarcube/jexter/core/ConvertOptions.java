@@ -213,13 +213,13 @@ public final class ConvertOptions {
     public static final Opt<Boolean> NAV_PER_PAGE = new Opt<>(
             "navPerPage",
             "One navigation entry per page (EPUB)",
-            "Give every page an entry in the EPUB navigation: the document's own contents (its "
-                    + "bookmarks, else its headings), and a plain \"Page N\" for each page none of them "
-                    + "opens, nested under the entry before it. Off by default, because a nav is a table "
-                    + "of CONTENTS and a page with nothing to say does not belong in one — but some readers "
-                    + "navigate by page and need an entry for each. Affects the fixed-layout EPUB only; the "
-                    + "model and every other projection are untouched.",
-            Type.BOOL, Boolean.FALSE, Group.EXPORT);
+            "Give every page an entry in the fixed-layout EPUB's navigation: the document's own "
+                    + "contents (its bookmarks, else its headings), and a plain \"Page N\" for each page none "
+                    + "of them opens, nested under the entry before it — every page one tap away in a reader "
+                    + "that navigates by its table of contents. Off, the nav holds the contents alone; the "
+                    + "page-list reaches every page either way. Affects the fixed-layout EPUB only; the model "
+                    + "and every other projection are untouched.",
+            Type.BOOL, Boolean.TRUE, Group.EXPORT);
 
     public static final Opt<Boolean> DETECT_LINKS = new Opt<>(
             "detectLinks",

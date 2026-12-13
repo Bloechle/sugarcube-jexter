@@ -280,10 +280,9 @@ public final class EpubPackage {
 
     /**
      * {@code entries} with every page reachable: a page no entry opens gets a «&nbsp;Page N&nbsp;» entry,
-     * nested under the last entry before it — the navigation some readers want, one entry a page.
-     *
-     * <p>Not the default: a nav is a table of CONTENTS, and a page with nothing to say does not belong in
-     * one. A projection choice ({@code ConvertOptions.NAV_PER_PAGE}), never a fact about the document.
+     * nested under the last entry before it: every page one tap away in a reader that navigates by its
+     * table of contents, the contents' shape kept. The fixed-layout EPUB's default
+     * ({@code ConvertOptions.NAV_PER_PAGE}): a projection choice, never a fact about the document.
      */
     public static List<PageEntry> everyPage(List<PageEntry> entries, int pages) {
         java.util.Set<Integer> opened = new java.util.HashSet<>();

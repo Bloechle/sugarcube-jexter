@@ -362,8 +362,8 @@ Writers (`write`)
 - **The contents of a paged target are the author's bookmarks, as written** (`EpubPackage.contents`): the fixed EPUB's
   nav and NCX and a written PDF's outline take the source's titles, nesting and pages, never the headings read from
   the page (« Copyright » had become the page's first sentence, « Chapter 1: … » a bare « Chapter », and a
-  normalized PDF lost its bookmarks); the headings only where there are no bookmarks. `navPerPage` adds a « Page N »
-  for each page no entry opens, under the entry before it. The reflow book keeps the text's headings (BOOK). Gate NAV.
+  normalized PDF lost its bookmarks); the headings only where there are no bookmarks. `navPerPage` (ON by default)
+  adds a « Page N » for each page no entry opens, under the entry before it; the NCX carries the same list. The reflow book keeps the text's headings (BOOK). Gate NAV.
 - A heading's INLINE children are its words — already in its title: the structure writers walk only its
   block children (they wrote « 1 What jexter is » twice). Reflow chapters split below a wrapper that only
   groups (Document › Sect: one chapter « Content » before; TAGS checks the TOC reaches every heading).
