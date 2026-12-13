@@ -66,7 +66,10 @@ navigation only: they build no `outline` structure, and the heuristic takes over
 its position alone is a guess with nothing under it. A title with no word (« 4 », « 1-19 ») is never
 matched as text. Likewise a tag tree that marks less than half of the text (a skeleton written with
 tagging off, or a few objects an export happened to tag) builds no `pdf` structure: the page is read as
-untagged.
+untagged. The text of an `/Artifact` (a running head, a folio) is no element's by right and is not counted. A
+run the analysis later cuts (`Tables.cut`, at a table's column lines) stays its element's: every piece is
+referenced where the run was. The engine's own tagged PDF (`write.PdfTags`, option `tagged`) reads back
+through this path as it was written (gate UA).
 
 **The navigation is ground truth, not a lexicon.** A bookmark title is a string *quoted from the page
 itself*, so wherever the geometric segmentation disagrees with it, the navigation wins:

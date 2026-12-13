@@ -6,12 +6,11 @@ buyers pay and the product decision stay PRIVATE (account skill `repo-skills`,
 
 ## Engineering notes (binding — the gaps not to hide)
 
-- **PDF/UA writing lives in `PdfWriter`** and is the exact inverse of
-  `pdfimport/TaggedStructureBuilder`: wrap each paragraph's text in `BDC /P <</MCID n>>`
-  via `PDPageContentStream.beginMarkedContent`, build `PDStructureTreeRoot` from
-  `OCDStructNode` (`H1..H6`, `P`, `Document`), mark furniture `/Artifact`, set
-  `MarkInfo /Marked true`, `/Lang` from the model, XMP `pdfuaid:part`, and write the
-  outline from headings (already done, `PdfWriter` ≈ l.490).
+- **PDF/UA writing lives in `write/PdfTags`** (built 2026-12-13, option `tagged`), driven by
+  `PdfWriter`'s painting and read back by `pdfimport/TaggedStructureBuilder` (gate UA): every
+  painted node is an element's marked content or an artifact, the tag tree is the default
+  structure, `MarkInfo`, `/Lang`, `DisplayDocTitle`, a title and XMP `pdfuaid:part 1`. What it
+  does not cover yet: the skill, § Writers.
 - **`outline` text mode is inaccessible by construction** (glyphs painted as paths).
   PDF/UA needs the real-text mode with the recompiled OTF (`GlyfOtf`/`CffOtf`) and a
   **complete ToUnicode for every glyph** — ligatures kept as source codepoints in the

@@ -43,6 +43,7 @@ Paths under `scripts/` and `references/` are relative to this skill's folder,
 | PNG predictor rows of every image (Up/Average/Paeth → exit 1) | `scripts/predictor_rows.py` |
 | a folder of PDFs mapped before it is sampled: one CSV line a file (figures only), its family — scan, scan-ocr, form, latex, layout, office, broken… — and a summary; resumable | `scripts/PdfCorpusSurvey.java` (its header) |
 | the reflow against a model's, page by page: words lost or changed, order, headings, tables, formulas, tokens and seconds; a model's answer aligned on the text layer (the chain's step 3, prototyped) | `scripts/ReflowBench.java` (its header; answers recorded, replayed for free; arms `engine`, `image`, `aligned`, `formulas` — the engine's own `assist.FormulaPass` on the aiview arm's RECORDED answer (same question, same key: `--replay` measures it for free; it prints each refusal and keeps them in `html/<page>.formulas.<model>.refused.txt`), and `aiview` / `aiview-crops`: the AI view in, a tree over ids out, read back with the page's own words — the view of each page is kept as `html/<page>.aiview.txt`, each block marked with the engine's decision, `=` given (held by the bench) or `~` a guess; a page wholly given is not asked; a ref names a word range `b7.2:3-9` or a run of lines `b7.2-5`, an answer that starts over after a line of prose is read from its last tree, and a view line ends where a run drops to a lower baseline (a table's column had come as one line); `align()` and `tree()` are gated by ALIGN, compiled in the gate's JVM). On Jean-Luc's machine, with the model: `node nimbus-jexter.cjs --run=reflow-bench --arms=engine,aiview,aiview-crops` — the jar first, the key « jexter-bench » from the Nimbus vault (`--key` asks it once, hidden, and keeps it), every other flag passed through. The scan is read by the OCR engine `JEXTER_OCR` binds; an engine that reads no word leaves the scan OUT of the scores and the bench prints what the import said (a 0 % in every arm, the engine's own included, was once a failing engine, its warning hidden by the bench's quiet logging) |
+| a tagged PDF judged by veraPDF (PDF/UA-1), the rules failed with their clauses | the greenfield CLI from Maven Central (reachable from the sandbox; GitHub's API is not): `curl -O https://repo1.maven.org/maven2/org/verapdf/apps/greenfield-apps/1.28.2/greenfield-apps-1.28.2.jar`, then `java -cp greenfield-apps-1.28.2.jar org.verapdf.apps.GreenfieldCliWrapper --flavour ua1 --format json a.pdf b.pdf …` (`report.jobs[].validationResult.details.ruleSummaries`: clause, test, failed checks). Not in CI — gate UA holds the structure, veraPDF the standard: run it on the corpus (`--tagged=true` on every `target/corpus` PDF) after any change to `PdfTags` |
 | one gate on a few fixtures, fast (~15 s, not the 1.5 min of the whole run): a scratch `One.java` in the default package that calls `Fixtures.write` then `Gates.main` on the names asked, compiled into `target/test-classes` | not committed — write it when needed (a `java Foo.java` cannot reach the package-private `Fixtures`) |
 
 ## 1 · Setup (the sandbox ships a JRE only)
@@ -107,7 +108,7 @@ plus the workflow's client steps (every `src/**/*.js` parses as a module, no tem
 
 The gates (`test/Gates.java`, one JVM, `SOURCE_DATE_EPOCH` pinned by the deck — Gates refuses to run
 without it): REPRO · ROUTE · STABLE · MODEL · TIERS · NAV · TAGS · PIXELS · FURNITURE · WORDS · AGAIN ·
-STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · FIGURES · BOOK · TABLES · REFLOW · HOSTILE per document, then BOUNDS, ALIGN, READ and CALLER once,
+STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · FIGURES · BOOK · TABLES · REFLOW · UA · HOSTILE per document, then BOUNDS, ALIGN, FORMULA, ORDER, READ and CALLER once,
 each described in the file's header. **A change is done
 when they are green; a new defect class gets its check there.** Every check reports through the exit
 code — a gate that prints a report someone greps can be wired never to go red, and two once were.
@@ -381,6 +382,24 @@ Writers (`write`)
 - Invisible text is text: render mode 3 is written by every text projection (`Tr 3` in PDF, zero
   opacity in SVG); dropping it de-OCRs a scan and only `pdftotext` sees it.
 - Standalone targets (`.svg`) embed every font and image as `data:` URIs.
+- **A tagged PDF marks, it never repaints** (`PdfTags`, gate UA: the tagged and the untagged PDF render the
+  same pixels). Each marked-content sequence opens OUTSIDE the node's `q` and closes after its `Q`; the MCID goes
+  inline (`beginMarkedContent(name, int)`), an artifact's dictionary through `/Properties` (one shared property
+  list per kind). The parent tree names the element that HOLDS the MCID: an item's content is in its `LBody`
+  (naming the `LI` failed the parent-tree check). A leaf two unrelated elements reference (a figure's graphic
+  engulfing a list item's words) is read where the text puts it, not behind the figure's `/Alt`. A table keeps
+  every row and cell, empty or not, and a short row is completed with empty `TD` (veraPDF 7.2-42 on GeoTopo).
+  Forms in a tagged PDF: the value font is Liberation Sans embedded WHOLE (a reader filling the field may type
+  any letter; ~220 KB), the check and the dot are paths, each field gets a `/TU`. The round trip through
+  `TaggedStructureBuilder` found three import defects at once (a run `Tables.cut` split lost its tail from its
+  element; artifact glyphs counted against the tree's coverage; `/Formula` read as a figure) — read your own
+  output back before trusting either side.
+- **Not covered by the tagged PDF yet**: a glyph the compiled font can only draw by a Private Use codepoint
+  (TeX's big delimiters, extension pieces) stays an outline with no text — no `/ActualText` for it yet; a group
+  composited as one (a transparency-group form) whose leaves belong to several elements is marked as its first
+  owner's; a `Link` element holds its annotation but not the link's words (ownership is per run, a link covers part
+  of one); no `Lbl` (the marker stays in `LBody`); no `Note` fixture; the language falls back to « en », logged,
+  when none is declared or detected.
 - **Pictures for reading** (`write.Pictures`, options `imageMaxDpi` · `imageQuality`, both 0 = off): Conversion fits the
   MODEL's pictures for the reading targets only (both EPUBs, HTML) — each sized to its LARGEST placement (group
   transforms composed), a photograph (opaque, over 256 colours sampled) as JPEG, transparency and few colours kept
@@ -701,8 +720,9 @@ put the new launch line at the top of any delivery mail. `ConvertOptions` lives 
 - Projections of the model (PDF/UA writer, the redaction checker and remover, comparison) belong in
   this repo; product workflows built on the engine live outside it — never in the repo, `doc/` or here.
 - Chosen sequence: redaction checker → PDF/UA writer + veraPDF gate → a tables/figures pass in Prism.
-  Redaction as built: `references/redaction.md`. PDF/UA output is the inverse of
-  `TaggedStructureBuilder` inside `PdfWriter` and needs the real-text mode.
+  Redaction as built: `references/redaction.md`. The PDF/UA writer is built (2026-12-13, `PdfTags`, option
+  `tagged`): the fixture corpus, GeoTopo, multicolumn and py-pdf's tagged sample all pass veraPDF's PDF/UA-1
+  profile; veraPDF is run by hand (§ Already built), not in CI.
 - Page-scoped edits: `OCDReader.readPages` + `--to=patch` return only the members an edit changed —
   EVERY one of them (a purge of `meta.json` once ran on the server and was discarded).
 - Open: a source JPEG with a soft mask is decoded at import and comes back Flate (keeping the DCT bytes

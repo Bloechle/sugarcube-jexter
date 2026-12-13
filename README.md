@@ -50,7 +50,8 @@ PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTM
   recursive XY-cut, **headings, paragraphs, figures and ruled tables** by geometry; lists,
   captions and borderless tables from **tagged PDF (PDF/UA)** ground truth, or from a structure a
   host's language model gives back), carrying alt text and language; projected to EPUB navigation +
-  EPUB Accessibility 1.1 metadata.
+  EPUB Accessibility 1.1 metadata, and to a **tagged PDF (PDF/UA-1)** — the tag tree, artifacts, `/Lang`,
+  title and `pdfuaid` — that paints exactly as the untagged one (`--tagged=true`).
 - **Reflowable HTML** — semantic HTML5 (headings, paragraphs, lists, tables,
   figures, `<video>`/`<audio>`) generated from the structure tree, beyond the
   fixed-layout SVG/EPUB facsimile; in one of four looks (`look`: the book's own
@@ -159,6 +160,7 @@ java -cp "$CP" sugarcube.jexter.pdfimport.PdfImporter in.pdf 0 out.png 144
 # any ConvertOptions / export key passes through as --key=value (e.g. --page=2,
 # --selectable, --renderAnnotations=false). No args → a drop-a-file window.
 java -cp "$CP" sugarcube.jexter.Conversion in.pdf out.epub
+java -cp "$CP" sugarcube.jexter.Conversion in.pdf accessible.pdf --tagged=true   # tagged PDF, PDF/UA-1
 java -cp "$CP" sugarcube.jexter.Conversion in.pdf page.svg --page=0
 
 # Page set — the pages the output holds, stated as the RESULT (1-based): omission deletes, order
@@ -203,7 +205,7 @@ it with `node nimbus-jexter.cjs`. Everything else is the engine, all under
 | `font` | `GlyfOtf`, `CffOtf`, `JxFont` (facade + reverse cmap), `Foundry` (build an embeddable font from traced glyph outlines). |
 | `trace` | From-scratch **Potrace** raster→vector tracer (`Potrace`, `MedianCut`, `Bitmap`, `TracedShape`, `TraceOptions`, `Tracer`): a raster image → `OCDGraphic`, no PDFBox. See [doc/TRACER.md](doc/TRACER.md). |
 | *(root)* | `Conversion` — the one entry point + target registry (PDF · EPUB · EPUB-reflow · HTML · Markdown · SVG · OCD-EPUB) and CLI; `WriterCli`, its drop-a-file window. |
-| `write` | The projections, one contract (`write(doc, OutputStream, ConvertOptions)`): `PdfWriter`, `EpubWriter` (fixed-layout) + `ReflowEpubWriter` (reflowable) over the shared `ocd.io.EpubPackage`, `HtmlWriter` (reflowable), `SvgWriter`, `MarkdownWriter` (the readable view a model consumes). |
+| `write` | The projections, one contract (`write(doc, OutputStream, ConvertOptions)`): `PdfWriter` (+ `PdfTags`, its tag tree when `tagged`: PDF/UA-1), `EpubWriter` (fixed-layout) + `ReflowEpubWriter` (reflowable) over the shared `ocd.io.EpubPackage`, `HtmlWriter` (reflowable), `SvgWriter`, `MarkdownWriter` (the readable view a model consumes). |
 | `redact` | `RedactionAudit` — what is still under the boxes (the `audit` target); `Redactor` — remove it, then prove it with the audit (the `redact` option, applied before any projection). |
 | `bind` | The host bindings: `TesseractOcrClient`; `OcrEngines` binds it from the environment. No language model: that is the host's (doc/ANALYSIS.md § 8). |
 | `cli` | `Redact` — the audit/apply CLI with exit codes. |
