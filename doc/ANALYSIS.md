@@ -425,8 +425,30 @@ pass this replaced, measured while it lived:
 - **Beside, never instead.** The answer is a structure of its own (`OCDStructure.Source.MODEL`, with its
   provenance) beside the heuristic one; the reader picks.
 
-What the host's chain will be — the hard pages sorted, a model writing HTML from a page's picture and its
-exact text, aligned word by word on the model and validated — is planned outside this repository.
+What the engine gives a host for such a pass lives in `assist`, as data and nothing more:
+
+- **`PageView` — the AI view.** One line per text line, never per glyph: its id (`b7.1`, the block's next
+  lines `.2`, `.3`), its place on a 0–100 grid, its style (the book's style table, sent once per book: a
+  cached prefix), its text with the marks the engine already knows (`**bold**`, `*italic*`, `$maths font$`,
+  `^{raised}`, `_{lowered}`, `|x|` where a column gap opens), a picture or a drawing one line, the page's
+  rules one line. Each block's first line carries the engine's decision: `=h2` given (tags, bookmarks),
+  `~li` a guess. Measured on the reflow bench, the view alone does what a picture and crops do for formulas,
+  for fewer tokens: the crops gave nothing more for 15 % more input and 25 % more time.
+- **`Tree` — the answer, read back over the view's ids.** One node per line (`h1`–`h6`, `p`, lists, `fig` and
+  `cap`, `tbl` with rows as word ranges, `eq` with its LaTeX, `code`, `note`, `skip`), its leaves naming words
+  (`b7.2:3-9`). The model never writes the page's words; an unknown id is refused, a word is used once, an
+  answer that starts over is read from its last tree. The prompt is the contract, fingerprinted: a recorded
+  answer is replayed only for the prompt it answered.
+- **`FormulaPass` — the pass reduced to formulas**, the first one a host runs. It asks only the pages set in a
+  maths font, takes only the `eq` nodes, and keeps a formula only when it names whole lines, its LaTeX is
+  written as MathML (`TexMath`: a known subset, anything else refused by name), it draws the glyphs of those
+  lines and no other — both ways, nothing invented and nothing left out — and the lines sit in one
+  paragraph. A kept formula is a `FORMULA` element in a structure of source `MODEL`, cut out of its
+  paragraph, its refs the lines' runs: the reflow writes the MathML with the page's own words as its
+  alttext, so no word is lost. A refused one is said with its reason and changes nothing.
+
+What the rest of the host's chain will be — the hard pages sorted for headings, lists, tables and
+captions, aligned on the model and validated the same way — is planned outside this repository.
 
 ### Last — LanguageDetector
 

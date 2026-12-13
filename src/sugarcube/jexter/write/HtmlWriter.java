@@ -340,11 +340,20 @@ public final class HtmlWriter {
             case CAPTION   -> marked(sb, "figcaption", s, o);
             case QUOTE     -> wrap(s, o, sb, "blockquote", inline(s, o));
             case CODE      -> { String t = content(s, o.ix); if (!t.isBlank()) sb.append("<pre><code>").append(o.marks(s)).append(text(t)).append("</code></pre>\n"); }
+            case FORMULA   -> formula(s, o, sb);
             case NOTE      -> wrap(s, o, sb, "aside", inline(s, o));
             case TOC       -> toc(s, o, sb);
             case SPAN      -> marked(sb, "span", s, o);
             default        -> wrap(s, o, sb, "div", inline(s, o));
         }
+    }
+
+    /** A formula: its MathML, the page's own words as its text alternative; with no MathML, its words as a paragraph. */
+    private static void formula(OCDStructNode s, Out o, StringBuilder sb) {
+        if (s.math().isEmpty() || !s.math().startsWith("<math ")) { marked(sb, "p", s, o); return; }
+        String words = content(s, o.ix).strip();
+        if (words.isEmpty()) return;                                   // on a page left out
+        sb.append(o.marks(s)).append("<math alttext=\"").append(attr(words)).append("\"").append(s.math().substring("<math".length())).append('\n');
     }
 
     /** {@code s}'s words as HTML with their inline marks ({@link InlineMarks}), led by the marks of the pages it

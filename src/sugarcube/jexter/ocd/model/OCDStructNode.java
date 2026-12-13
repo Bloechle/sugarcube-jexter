@@ -26,7 +26,9 @@ import java.util.List;
  *
  * <p><b>Type-specific facets.</b> A node is a flat tagged record (mirroring a PDF
  * structure element): most fields apply only to one {@link Type}. {@link #level} → HEADING;
- * {@link #colSpan}/{@link #rowSpan}/{@link #header} → CELL; {@link #ordered} → LIST.
+ * {@link #colSpan}/{@link #rowSpan}/{@link #header} → CELL; {@link #ordered} → LIST; {@link #math} → FORMULA (its
+ * MathML, written by a host's model pass and kept only where the page's glyphs prove it: the refs still name the
+ * words it stands for, so its text is never lost).
  * {@link #lang}/{@link #alt} are the optional accessibility facet, valid anywhere.
  */
 public final class OCDStructNode {
@@ -34,7 +36,7 @@ public final class OCDStructNode {
     public enum Type {
         DOCUMENT, SECTION, HEADING, PARAGRAPH,
         LIST, ITEM, TABLE, ROW, CELL,
-        FIGURE, CAPTION, QUOTE, CODE, NOTE, TOC, SPAN, OTHER
+        FIGURE, CAPTION, QUOTE, CODE, FORMULA, NOTE, TOC, SPAN, OTHER
     }
 
     /** Header role of a table {@code CELL} — projects to OTSL {@code ched} (column) / {@code rhed} (row). */
@@ -52,6 +54,7 @@ public final class OCDStructNode {
     private String     text = "";                   // denormalized content — ONLY when refs cannot carry it (see class doc)
     private String     lang = "";                   // optional BCP-47 override
     private String     alt  = "";                   // optional alternate / actual text (accessibility)
+    private String     math = "";                   // FORMULA: its MathML <math> element (its LaTeX as an annotation)
     private final List<Ref>       refs     = new ArrayList<>();
     private final List<OCDStructNode> children = new ArrayList<>();
 
@@ -127,6 +130,8 @@ public final class OCDStructNode {
     public OCDStructNode  lang(String v)      { this.lang = v == null ? "" : v; return this; }
     public String     alt()               { return alt; }
     public OCDStructNode  alt(String v)       { this.alt = v == null ? "" : v; return this; }
+    public String     math()              { return math; }
+    public OCDStructNode  math(String v)      { this.math = v == null ? "" : v; return this; }
 
     public List<Ref>       refs()                       { return refs; }
     public OCDStructNode       addRef(int page, String node){ if (node != null) refs.add(new Ref(page, node)); return this; }

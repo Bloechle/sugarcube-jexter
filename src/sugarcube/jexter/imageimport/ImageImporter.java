@@ -249,6 +249,8 @@ public final class ImageImporter {
             JxLog.warn(ImageImporter.class, "OCR failed on page " + (index + 1) + " (" + ocr.engine() + ") \u2014 imported without a text layer", e);
             return null;
         }
+        if (words.isEmpty())                                                // an engine that answers nothing is said, not taken in silence
+            JxLog.warn(ImageImporter.class, "OCR read no word on page " + (index + 1) + " (" + ocr.engine() + ") \u2014 a blank page, or an engine that answered nothing");
         java.util.Map<Integer, JxRect> lines = new java.util.HashMap<>();   // engine line → its box (pixels)
         for (OcrClient.Word word : words)
             if (word.line() >= 0) lines.merge(word.line(), word.box(), JxRect::union);

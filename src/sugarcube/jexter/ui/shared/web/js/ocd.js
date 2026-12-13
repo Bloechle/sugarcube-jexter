@@ -36,7 +36,7 @@ export const pageFile = (n) => 'page-' + String(n).padStart(3, '0');
 /** THE format version this client reads and writes — the engine's `OCDVocab.VERSION`, stated once on this
  *  side. 4 since 2026-10-19 (FORMAT, Versions). A container that states another version is refused on open
  *  (`loadOcd`), never half-read. */
-export const OCD_VERSION = '4';
+export const OCD_VERSION = '5';
 const XLINK_NS = 'http://www.w3.org/1999/xlink';
 
 /** Create an SVG element with attributes (null/undefined skipped) — the one DOM minting rule. */

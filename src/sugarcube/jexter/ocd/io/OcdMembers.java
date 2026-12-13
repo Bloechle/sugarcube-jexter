@@ -223,6 +223,7 @@ public final class OcdMembers {
         if (!s.text().isEmpty())                      js.str("text", s.text());
         if (!s.lang().isEmpty())                      js.str("lang", s.lang());
         if (!s.alt().isEmpty())                       js.str("alt", s.alt());
+        if (!s.math().isEmpty())                      js.str("math", s.math());
         if (!s.refs().isEmpty()) {
             js.arr("refs");
             for (OCDStructNode.Ref r : s.refs())

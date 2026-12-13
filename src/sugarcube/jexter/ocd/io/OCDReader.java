@@ -388,6 +388,7 @@ public final class OCDReader {
         if (has(m, "text")) s.text(str(m, "text", ""));
         if (has(m, "lang")) s.lang(str(m, "lang", ""));
         if (has(m, "alt"))  s.alt(str(m, "alt", ""));
+        if (has(m, "math")) s.math(str(m, "math", ""));
         for (Object r : optArr(m, "refs")) { Map<String, Object> rm = (Map<String, Object>) r; s.addRef(OCDVocab.pageIndex(str(rm, "page", "")), str(rm, "node", "")); }
         for (Object c : optArr(m, "children")) s.add(struct((Map<String, Object>) c));
         return s;

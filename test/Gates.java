@@ -75,6 +75,13 @@
 //             the engine's given decisions (a bookmarked book's headings) hold over the model's; an answer that
 //             starts over is read from its last tree, and a run of lines (b2.1-3) is one ref.
 //
+//   FORMULA   once: a host's formula pass (assist.FormulaPass) asks only the pages set in a maths font, and keeps
+//             a model's displayed formula only where the page proves it — whole lines, LaTeX written as MathML,
+//             every glyph of the lines drawn and none invented — as a FORMULA element in a MODEL structure that
+//             keeps the lines' words (no word lost: the reflow writes them as the formula's alttext), survives a
+//             container trip, and reaches the reflow book as MathML its manifest declares; a formula inventing a
+//             symbol, leaving one out, taking part of a line or written with an unknown command is refused, said.
+//
 //   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
 //             word kept in its pixels, a picture left with no ink dropped; an engine's padded boxes give the
@@ -88,6 +95,9 @@
 //   java -cp "target/test-classes:target/classes:lib/*" Gates a.pdf …   (SOURCE_DATE_EPOCH set; `;` on Windows)
 
 import sugarcube.jexter.Conversion;
+import sugarcube.jexter.assist.FormulaPass;
+import sugarcube.jexter.assist.PageView;
+import sugarcube.jexter.assist.TexMath;
 import sugarcube.jexter.ocd.io.SvgOcdWriter;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -184,6 +194,7 @@ public final class Gates {
         reported = false;
         gate("BOUNDS",   () -> bounds(tmp));
         gate("ALIGN",    Gates::align);
+        gate("FORMULA",  () -> formula(tmp));
         gate("READ",     Gates::read);
         gate("CALLER",   () -> caller(tmp));
         System.out.println(failed == 0 ? "ALL GATES GREEN: " + checks + " checks on " + args.length + " PDFs" : failed + " GATE(S) FAILED");
@@ -1007,11 +1018,9 @@ public final class Gates {
         if (javac.run(null, null, err, "-nowarn", "-encoding", "UTF-8", "-cp", System.getProperty("java.class.path"), "-d", out.toString(), BENCH) != 0)
             return List.of("the bench does not compile: " + err.toString(StandardCharsets.UTF_8).lines().findFirst().orElse(""));
         try (var loader = new java.net.URLClassLoader(new java.net.URL[] { out.toUri().toURL() }, Gates.class.getClassLoader())) {
-            Class<?> bench = loader.loadClass("ReflowBench"), block = loader.loadClass("ReflowBench$Block");
-            var make = block.getDeclaredConstructors()[0];
-            make.setAccessible(true);
-            Object row = make.newInstance("b1", "text", "Keeper From Years", "Keeper From Years", new int[4], 11.0, false, false, false, Map.of(), List.of());
-            Object two = make.newInstance("b2", "text", "", "The jetty is long. The lamp turns.", new int[4], 11.0, false, false, false, Map.of(), List.of());
+            Class<?> bench = loader.loadClass("ReflowBench");
+            Object row = new PageView.Block("b1", "text", "Keeper From Years", "Keeper From Years", new int[4], 11.0, false, false, false, Map.of(), List.of());
+            Object two = new PageView.Block("b2", "text", "", "The jetty is long. The lamp turns.", new int[4], 11.0, false, false, false, Map.of(), List.of());
             String model = "<table><tr><td data-ref=\"b1\">Keeper</td><td data-ref=\"b1\">From</td><td data-ref=\"b1\">Years</td></tr></table>"
                          + "<p data-ref=\"b2\">The jetty is long.</p><p data-ref=\"b2\">The lamp turns.</p>";
             var align = bench.getDeclaredMethod("align", String.class, List.class, String.class);
@@ -1025,16 +1034,11 @@ public final class Gates {
                 if (!got.contains(want)) bad.add("the aligned page misses " + want + ": " + got);
             // the tree arms: a tree over ids read back with the page's own words — a row as word ranges of a line,
             // a paragraph by its line, an unknown id refused, a word left out put back
-            Class<?> viewLine = loader.loadClass("ReflowBench$ViewLine"), view = loader.loadClass("ReflowBench$View");
-            var vl = viewLine.getDeclaredConstructors()[0];
-            var vv = view.getDeclaredConstructors()[0];
-            vl.setAccessible(true);
-            vv.setAccessible(true);
-            Map<String, Object> lines = new LinkedHashMap<>();
-            lines.put("b1.1", vl.newInstance("b1.1", List.of("Keeper", "From", "Years")));
-            lines.put("b2.1", vl.newInstance("b2.1", List.of("The", "jetty", "is", "long.", "Left", "out.")));
-            Object page = vv.newInstance("", lines, Map.of(), Map.of(), true);
-            var tree = bench.getDeclaredMethod("tree", String.class, view, String.class);
+            Map<String, PageView.ViewLine> lines = new LinkedHashMap<>();
+            lines.put("b1.1", new PageView.ViewLine("b1.1", List.of("Keeper", "From", "Years"), List.of()));
+            lines.put("b2.1", new PageView.ViewLine("b2.1", List.of("The", "jetty", "is", "long.", "Left", "out."), List.of()));
+            PageView.View page = new PageView.View("", lines, Map.of(), Map.of(), true);
+            var tree = bench.getDeclaredMethod("tree", String.class, PageView.View.class, String.class);
             tree.setAccessible(true);
             Object read = tree.invoke(null, "tbl cols=3 head=1\n  b1.1 1|2|3\np b2.1:1-4\nh1 b9.4\n", page, "");
             // a model that thinks aloud and starts over: its last tree is read, the first one dropped
@@ -1049,11 +1053,87 @@ public final class Gates {
             refused.setAccessible(true);
             if ((int) refused.invoke(read) != 1) bad.add("a tree line naming an unknown id is not refused");
             // the givens hold: where the bookmarks give the headings, a heading the model makes elsewhere is a paragraph
-            Object given = vv.newInstance("", lines, Map.of(), Map.of("*", "headings"), true);
+            PageView.View given = new PageView.View("", lines, Map.of(), Map.of("*", "headings"), true);
             String g = ((String) html.invoke(tree.invoke(null, "p b1.1\nh3 b2.1\n", given, ""))).replaceAll("\\s+", " ");
             if (!g.contains("<p>The jetty is long. Left out.</p>")) bad.add("a heading the model made where the bookmarks give them all is kept: " + g);
             return bad;
         }
+    }
+
+    // ── FORMULA ──────────────────────────────────────────────────────────────────
+
+    private static List<String> formula(Path tmp) throws Exception {
+        List<String> bad = new ArrayList<>();
+        // the LaTeX subset: written, or refused by name
+        String m = TexMath.block("\\bigcup_{i\\in I} U_i = \\frac{a}{\\sqrt{b}} \\not\\in \\mathbb{R}^n").mathml();
+        for (String want : List.of("<munder><mo>⋃</mo>", "<mfrac>", "<msqrt>", "<mo>∉</mo>", "mathvariant=\"double-struck\"", "<msup>", "application/x-tex"))
+            if (!m.contains(want)) bad.add("TexMath misses " + want + ": " + m);
+        try { TexMath.block("\\foo{x}"); bad.add("an unknown command is written"); } catch (IllegalArgumentException refused) { /* expected */ }
+
+        // a page: prose, a displayed formula in a maths font (Symbol), prose
+        Path pdf = tmp.resolve("formula.pdf");
+        try (PDDocument d = new PDDocument()) {
+            PDPage p = new PDPage(org.apache.pdfbox.pdmodel.common.PDRectangle.A4);
+            d.addPage(p);
+            var sans = new org.apache.pdfbox.pdmodel.font.PDType1Font(org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA);
+            var sym = new org.apache.pdfbox.pdmodel.font.PDType1Font(org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.SYMBOL);
+            try (var cs = new org.apache.pdfbox.pdmodel.PDPageContentStream(d, p)) {
+                Object[][] lines = { { sans, 72f, 700f, "The two angles of the triangle are bound by the rule" },
+                                     { sym, 250f, 676f, "\u03B1 \u2264 \u03B2 + 1" },
+                                     { sans, 72f, 652f, "for every triangle drawn in the plane of the page." } };
+                for (Object[] l : lines) {
+                    cs.beginText(); cs.setFont((org.apache.pdfbox.pdmodel.font.PDFont) l[0], 12); cs.newLineAtOffset((Float) l[1], (Float) l[2]);
+                    cs.showText((String) l[3]); cs.endText();
+                }
+            }
+            d.save(pdf.toFile());
+        }
+        java.util.function.Function<String, Object[]> run = latex -> {
+            try {
+                OCDDocument doc = Conversion.load(pdf.toFile(), ConvertOptions.fromMap(Map.of()));
+                FormulaPass pass = new FormulaPass(doc);
+                if (!pass.pages().equals(List.of(0))) bad.add("the page set in a maths font is not the one asked: " + pass.pages());
+                String view = pass.request(0).text();
+                StringBuilder answer = new StringBuilder();
+                for (String line : view.split("\n")) {
+                    String id = line.split(" ")[0];
+                    if (!id.matches("b\\d+\\.\\d+")) continue;
+                    String part = latex.startsWith("PART ") ? ":1-1" : "";
+                    answer.append(line.contains("\u03B1") ? "eq " + id + part + " $" + latex.replace("PART ", "") + "$" : "p " + id).append('\n');
+                }
+                return new Object[] { doc, pass.apply(Map.of(0, answer.toString()), "a model") };
+            } catch (Exception e) { throw new RuntimeException(e); }
+        };
+        Object[] good = run.apply("\\alpha \\le \\beta + 1");
+        OCDDocument doc = (OCDDocument) good[0];
+        FormulaPass.Outcome o = (FormulaPass.Outcome) good[1];
+        if (o.kept() != 1) bad.add("the page's formula is not kept: " + o.refused());
+        OCDStructure model = doc.defaultStructure();
+        List<OCDStructNode> formulas = new ArrayList<>();
+        if (model != null) collect(model.root(), OCDStructNode.Type.FORMULA, formulas);
+        if (model == null || !FormulaPass.STRUCTURE.equals(model.id()) || model.source() != OCDStructure.Source.MODEL || formulas.size() != 1)
+            bad.add("no MODEL structure with one FORMULA: " + (model == null ? null : model.id()));
+        String html = new String(Conversion.convert(doc, "html", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8);
+        if (!html.contains("<mi>α</mi>") || !html.matches("(?s).*<math alttext=\"α ≤ β \\+ 1\".*")) bad.add("the reflow lacks the MathML or its words: " + html.replaceAll("(?s).*<body>|</body>.*", ""));
+        for (String w : List.of("bound by the rule", "plane of the page")) if (!html.contains(w)) bad.add("a word around the formula is lost: " + w);
+        String opf = member(Conversion.convert(doc, "epub-reflow", Map.<String, String>of()).bytes(), ".opf");
+        if (!opf.contains("properties=\"mathml\"")) bad.add("the reflow book does not declare its MathML");
+        if (!new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8).contains("$$\n\\alpha \\le \\beta + 1\n$$"))
+            bad.add("the Markdown lacks the formula's LaTeX");
+        Path c = tmp.resolve("formula.ocd.epub");
+        Files.write(c, Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes());
+        OCDDocument back = OCDReader.read(c.toFile());
+        List<OCDStructNode> again = new ArrayList<>();
+        if (back.defaultStructure() != null) collect(back.defaultStructure().root(), OCDStructNode.Type.FORMULA, again);
+        if (again.size() != 1 || formulas.isEmpty() || !again.get(0).math().equals(formulas.get(0).math()) || again.get(0).refs().size() != formulas.get(0).refs().size())
+            bad.add("the FORMULA does not survive the container");
+        // refused, each said: a symbol invented, a symbol left out, an unknown command
+        for (String[] r : new String[][] { { "\\alpha \\le \\gamma + 1", "draws what its lines do not" }, { "\\alpha \\le 1", "leaves out" },
+                                          { "\\alpha \\lesssim \\beta + 1", "not written" }, { "PART \\alpha", "part of line" } }) {
+            FormulaPass.Outcome no = (FormulaPass.Outcome) run.apply(r[0])[1];
+            if (no.kept() != 0 || no.refused().isEmpty() || !no.refused().get(0).why().contains(r[1])) bad.add(r[0] + " is not refused for « " + r[1] + " »: " + no.refused());
+        }
+        return bad;
     }
 
     // ── HOSTILE ──────────────────────────────────────────────────────────────────
@@ -1091,7 +1171,7 @@ public final class Gates {
         // A version this reader is not (FORMAT, Versions): an older one and none at all are refused like a newer one.
         String meta = member(good, "meta.json"), ver = "\"version\":\"" + OCDVocab.VERSION + "\"";
         if (!meta.contains(ver)) bad.add("meta.json states no " + ver);
-        for (String[] v : new String[][] { { "oldver", "\"version\":\"3\"" }, { "nover", "\"v\":\"\"" } }) {
+        for (String[] v : new String[][] { { "oldver", "\"version\":\"4\"" }, { "nover", "\"v\":\"\"" } }) {
             byte[] edited = meta.replace(ver, v[1]).getBytes(StandardCharsets.UTF_8);
             variants.put(v[0], rezip(good, (n, b) -> n.endsWith("meta.json") ? edited : b));
         }

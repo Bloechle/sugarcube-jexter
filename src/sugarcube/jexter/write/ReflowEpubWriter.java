@@ -149,7 +149,8 @@ public final class ReflowEpubWriter {
                     .append("\" media-type=\"").append(e.getValue()).append("\"/>\n");
         for (HtmlWriter.Chapter c : chapters) {
             manifest.append("    <item id=\"").append(safe(c.id())).append("\" href=\"").append(c.id())
-                    .append(".xhtml\" media-type=\"application/xhtml+xml\"/>\n");
+                    .append(".xhtml\" media-type=\"application/xhtml+xml\"")
+                    .append(c.html().contains("<math ") ? " properties=\"mathml\"" : "").append("/>\n");   // EPUB 3: a document with MathML says so
             spine.append("    <itemref idref=\"").append(safe(c.id())).append("\"/>\n");
         }
         String coverMeta = hasCover ? "<meta name=\"cover\" content=\"cover-image\"/>\n" : "";

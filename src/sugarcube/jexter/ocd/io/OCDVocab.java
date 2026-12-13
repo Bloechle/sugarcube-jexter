@@ -17,10 +17,9 @@ public final class OCDVocab {
     private OCDVocab() {}
 
     /** THE format version this engine writes — pages, {@code fonts.svg} and {@code ocd/meta.json} all state it,
-     *  from here. 4 since 2026-10-19: {@code meta.json} states the version and keys its cover to page 1, a radial
-     *  gradient carries its focal radius ({@code fr}) and its two extends ({@code data-extend}), and the v2/v3
-     *  tolerances (the rotation carrier, {@code data-crop}, hand-authored clips) are gone (FORMAT, Versions). */
-    public static final String VERSION = "4";
+     *  from here. 5 since 2026-12-13: a structure element may be a FORMULA carrying its MathML ({@code math},
+     *  FORMAT §A4), the displayed formulas a host's model pass reads and the page's glyphs prove (FORMAT, Versions). */
+    public static final String VERSION = "5";
 
     /** Whether this reader understands a container that states {@code v}: its own version, and no other. An
      *  older one is REFUSED like a newer one — the format is in full development and a container is reconverted

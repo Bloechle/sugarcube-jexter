@@ -1,5 +1,6 @@
 package sugarcube.jexter.write;
 
+import sugarcube.jexter.assist.TexMath;
 import sugarcube.jexter.ocd.model.OCDIndex;
 import sugarcube.jexter.core.ListMarker;
 import sugarcube.jexter.core.ConvertOptions;
@@ -70,6 +71,10 @@ public final class MarkdownWriter {
                 case NOTE  -> { String t = text(s); if (!t.isEmpty()) block("> " + t.replace("\n", "\n> ")); }
                 case CAPTION -> { String t = text(s); if (!t.isEmpty()) block(t); }   // plain, as docling writes it
                 case CODE -> { String t = text(s); if (!t.isEmpty()) block("```\n" + t + "\n```"); }
+                case FORMULA -> {                           // its LaTeX, displayed; with none, its words
+                    String tex = TexMath.tex(s.math()), t = text(s);
+                    if (!tex.isEmpty() && !t.isEmpty()) block("$$\n" + tex + "\n$$"); else if (!t.isEmpty()) block(t);
+                }
                 case LIST -> { list(s); }
                 case ITEM -> { String t = ListMarker.strip(text(s)); if (!t.isEmpty()) block("- " + t); }   // stray item
                 case FIGURE -> {
