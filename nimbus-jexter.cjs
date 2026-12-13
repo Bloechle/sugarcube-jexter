@@ -9,7 +9,8 @@
  * authority each (runAction):
  *
  *   02 BUILD (run on this machine — needs a JDK ≥ RELEASE for javac/jar; jpackage for the app-image)
- *     test     → compile src/ into SCRATCH_DIR/classes (the jar stage is left alone) and TEST_DIR/*.java
+ *     test     → compile src/ into SCRATCH_DIR/classes (the jar stage is left alone), its resources beside
+ *                them (what the jar carries, the test reads), and TEST_DIR/*.java
  *                against it into SCRATCH_DIR/test-classes, both at the CI gate, then run TEST_MAIN (a
  *                class in TEST_DIR) from the project root, with SOURCE_DATE_EPOCH pinned (the
  *                reproducible-builds clock) unless the shell already sets it. No TEST_MAIN → no test.
@@ -67,7 +68,7 @@ const cp = require('node:child_process');
 const DIR = __dirname;
 const HEADLESS = process.argv.includes('--serve');
 const RUN_ARG = (process.argv.find((a) => a.startsWith('--run=')) || '').slice(6); // headless one-shot action
-const VERSION = '1.11';   // 1.11 (2026-12-13): `reflow-bench` (--run only) — the jar, then the skill's ReflowBench with the arguments given (--arms=, --models=, --only=…); its key « jexter-bench » from the Nimbus vault, --key asks it in the terminal, hidden, and keeps it there (never an $env: in a pasted block); 1.10 (2026-10-19): BUILD_INFO — the jar carries its own identity (version, commit, build time), so a service running it can say which build it runs; 1.9 (2026-10-19): requests from another origin or host are refused (any web page could POST /run); the `test` action — compile src/ and TEST_DIR into SCRATCH_DIR, run TEST_MAIN with SOURCE_DATE_EPOCH pinned: one command for the project's functional gate on any OS, the one CI runs too; 1.8 (2026-10-15): the AI bundler is gone (the `context` action, KEEP_FILES, SKIP_FILES) — the repo is the hand-off, AGENTS.md and the skill in .claude/skills/ travel with every clone; 1.7 (2026-10-05): OUT_DIR defaults to _artifacts, the convention every deck shares (it holds the PRODUCTS, not "production"); 1.6 (2026-09-11): the deck wears the cloud deck's chrome - a hint line under every section header, ONE tooltip system (every title is rendered by the deck: keyboard-reachable, scroll-following, styled), a grouped config drawer, a focus ring on every control, and a copy that strips the console prefixes; the blue palette, the cube mark and the tooltip of nimbus-server.cjs (whose #tip font named --sans, a token that does not exist - the shorthand was invalid and the box fell back to the body font); named after its project, like nimbus-cloud.cjs. Engine, bundler and actions unchanged; 1.5 (2026-09-02): the header no longer names a JDK version — RELEASE is the project's; 1.4 (2026-09-02): audit — no project name in the tool, one glob compiler, one in/out authority for the bundle, launchers/keep/skip through cfg, OUT_DIR under the project; 1.3 (2026-09-02): build also zips the app-image as <APP_NAME>-<APP_VERSION>-<os>.zip — the distributable; 1.2 (2026-09-01): binary containers by extension (a PDF read as utf8 is corrupt); 1.1: neutral defaults, .env is the project, library jars, zip + overview.md
+const VERSION = '1.12';   // 1.12 (2026-12-13): `test` stages src/'s resources beside the classes, as the jar does — the engine reads some (the reflow book's stylesheet and fonts); 1.11 (2026-12-13): `reflow-bench` (--run only) — the jar, then the skill's ReflowBench with the arguments given (--arms=, --models=, --only=…); its key « jexter-bench » from the Nimbus vault, --key asks it in the terminal, hidden, and keeps it there (never an $env: in a pasted block); 1.10 (2026-10-19): BUILD_INFO — the jar carries its own identity (version, commit, build time), so a service running it can say which build it runs; 1.9 (2026-10-19): requests from another origin or host are refused (any web page could POST /run); the `test` action — compile src/ and TEST_DIR into SCRATCH_DIR, run TEST_MAIN with SOURCE_DATE_EPOCH pinned: one command for the project's functional gate on any OS, the one CI runs too; 1.8 (2026-10-15): the AI bundler is gone (the `context` action, KEEP_FILES, SKIP_FILES) — the repo is the hand-off, AGENTS.md and the skill in .claude/skills/ travel with every clone; 1.7 (2026-10-05): OUT_DIR defaults to _artifacts, the convention every deck shares (it holds the PRODUCTS, not "production"); 1.6 (2026-09-11): the deck wears the cloud deck's chrome - a hint line under every section header, ONE tooltip system (every title is rendered by the deck: keyboard-reachable, scroll-following, styled), a grouped config drawer, a focus ring on every control, and a copy that strips the console prefixes; the blue palette, the cube mark and the tooltip of nimbus-server.cjs (whose #tip font named --sans, a token that does not exist - the shorthand was invalid and the box fell back to the body font); named after its project, like nimbus-cloud.cjs. Engine, bundler and actions unchanged; 1.5 (2026-09-02): the header no longer names a JDK version — RELEASE is the project's; 1.4 (2026-09-02): audit — no project name in the tool, one glob compiler, one in/out authority for the bundle, launchers/keep/skip through cfg, OUT_DIR under the project; 1.3 (2026-09-02): build also zips the app-image as <APP_NAME>-<APP_VERSION>-<os>.zip — the distributable; 1.2 (2026-09-01): binary containers by extension (a PDF read as utf8 is corrupt); 1.1: neutral defaults, .env is the project, library jars, zip + overview.md
 // ── tiny .env loader (no dependency). Precedence: shell env > .env.local > .env ──
 // .env is the project's configuration and is tracked; .env.local is the machine's
 // (paths, a JDK, secrets) and is gitignored. Comments (#) and blank lines are fine.
@@ -260,11 +261,11 @@ function walkPackages(c, test) {
     return c.packages.flatMap((p) => walk(path.join(c.src, p), test));
 }
 
-/** Copy non-Java resources from src/ into the stage, preserving layout. */
-function stageResources(c, send) {
+/** Copy non-Java resources from src/ into the stage (or `dest`), preserving layout. */
+function stageResources(c, send, dest = c.stage) {
     const res = walkPackages(c, (fp) => !RESOURCE_SKIP_EXT.includes(path.extname(fp).toLowerCase()));
     for (const fp of res) {
-        const dst = path.join(c.stage, path.relative(c.src, fp));
+        const dst = path.join(dest, path.relative(c.src, fp));
         fs.mkdirSync(path.dirname(dst), { recursive: true });
         fs.copyFileSync(fp, dst);
     }
@@ -395,6 +396,7 @@ async function doTest(cfg, send) {
     const classes = path.join(c.scratch, 'classes'), tests = path.join(c.scratch, 'test-classes');
     for (const d of [classes, tests]) { rmrf(d); fs.mkdirSync(d, { recursive: true }); }
     await compile(cfg, c, send, classes); guard();
+    stageResources(c, send, classes);                  // the engine reads some (the reflow's stylesheet and fonts)
     await compile(cfg, c, send, tests, walk(path.join(c.root, cfg.TEST_DIR), (fp) => fp.endsWith('.java')), [classes]); guard();
     const env = Object.assign({}, process.env, { SOURCE_DATE_EPOCH: process.env.SOURCE_DATE_EPOCH || '1000000000' });
     const code = await sh(jdkTool('java'), ['-cp', [tests, classes, ...c.libJars].join(path.delimiter), cfg.TEST_MAIN],
