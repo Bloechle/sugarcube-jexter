@@ -30,8 +30,8 @@ public interface OcrClient {
     /**
      * Recognize the words of one image (PNG or JPEG bytes). {@code lang} is a hint in the engine's own
      * vocabulary (e.g. {@code "fra+deu"} for Tesseract); {@code null} or blank leaves the engine's default.
-     * Implementations may throw on transport or engine errors; the caller treats any throw as "no text
-     * layer" and keeps the image.
+     * Implementations throw on transport or engine errors; the importer then stops the conversion with that
+     * reason — never a page silently without its words.
      */
     List<Word> read(byte[] image, String lang) throws IOException;
 

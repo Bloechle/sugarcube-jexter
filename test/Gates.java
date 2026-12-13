@@ -89,7 +89,9 @@
 //             p. 13 read « → Y eine Abbildung. » before « Seien (X, T_X) … f : X », then the page's fragments
 //             between; an uncut region reads row by row, each row left to right.
 //
-//   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
+//   READ      once: a transcript (a host's model reading the picture) laid on the picture's own lines and words, each
+//             word on its box, a line the picture does not have counted and left out; a failing engine stops the
+//             conversion, its reason said; and a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
 //             word kept in its pixels, a picture left with no ink dropped; an engine's padded boxes give the
 //             size its snug ones give (the words are measured in the picture); the text is set, not pasted: one
@@ -1401,6 +1403,29 @@ public final class Gates {
 
         try { sugarcube.jexter.imageimport.ImageImporter.convert(picture, sugarcube.jexter.core.ConvertOptions.fromMap(Map.of("ocrText", "maybe")), sure); bad.add("ocrText=maybe was taken"); }
         catch (IllegalArgumentException refused) { /* in those words */ }
+        // a transcript laid on the picture's own lines and words: each word on its box, in order; a line the picture
+        // does not have is counted, never placed somewhere
+        BufferedImage typed = new BufferedImage(900, 300, BufferedImage.TYPE_INT_RGB);
+        var tg = typed.createGraphics();
+        tg.setColor(java.awt.Color.WHITE); tg.fillRect(0, 0, 900, 300);
+        tg.setColor(java.awt.Color.BLACK); tg.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 36));
+        tg.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        String[] typedLines = { "Keeper From Years", "The jetty is long", "and the lamp turns" };
+        for (int i = 0; i < typedLines.length; i++) tg.drawString(typedLines[i], 40, 80 + 70 * i);
+        tg.dispose();
+        var tout = new ByteArrayOutputStream();
+        ImageIO.write(typed, "png", tout);
+        var transcript = new sugarcube.jexter.imageimport.TranscriptOcr("gate", (img, lang) -> List.of("Keeper From Years", "The jetty is long", "a line it never had", "and the lamp turns"));
+        List<sugarcube.jexter.core.OcrClient.Word> laid = transcript.read(tout.toByteArray(), null);
+        String order = String.join(" ", laid.stream().map(sugarcube.jexter.core.OcrClient.Word::text).toList());
+        if (!order.equals("Keeper From Years The jetty is long and the lamp turns")) bad.add("transcript: laid as " + order);
+        if (transcript.unplaced() != 1) bad.add("transcript: a line the picture does not have was placed, or more were lost: " + transcript.unplaced());
+        var fm = new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB).createGraphics().getFontMetrics(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 36));
+        for (var wd : laid)
+            if (wd.text().equals("jetty")) {
+                double x = 40 + fm.stringWidth("The ");
+                if (Math.abs(wd.box().x() - x) > 6 || wd.confidence() < 0.8) bad.add("transcript: « jetty » not on its own box: " + wd.box() + " (" + wd.confidence() + "), drawn at " + x);
+            }
         // an engine that fails stops the conversion, its reason said: never a page silently without its words
         sugarcube.jexter.core.OcrClient down = new sugarcube.jexter.core.OcrClient() {
             @Override public List<Word> read(byte[] image, String lang) throws java.io.IOException { throw new java.io.IOException("the endpoint does not resolve"); }
