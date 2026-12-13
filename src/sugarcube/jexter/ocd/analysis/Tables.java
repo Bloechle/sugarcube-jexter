@@ -2,6 +2,7 @@ package sugarcube.jexter.ocd.analysis;
 
 import sugarcube.jexter.core.JxRect;
 import sugarcube.jexter.core.JxTransform;
+import sugarcube.jexter.ocd.model.IdStamper;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDGroup;
 import sugarcube.jexter.ocd.model.OCDImage;
@@ -102,8 +103,26 @@ public final class Tables {
                 for (Cell c : t.cells())
                     for (Piece p : c.pieces())
                         if (p.from() > 0 || p.to() < p.run().count()) cuts.computeIfAbsent(p.run(), k -> new ArrayList<>()).add(new int[] { p.from(), p.to() });
-            if (!cuts.isEmpty()) split(doc.page(pi).content(), cuts);
+            if (cuts.isEmpty()) continue;
+            Map<String, List<OCDText>> tails = new HashMap<>();                    // a cut run's id → its other pieces
+            split(doc.page(pi).content(), cuts, tails);
+            if (!tails.isEmpty() && !doc.structures().isEmpty()) {
+                IdStamper.fill(doc);                                               // the pieces' ids, for the refs below
+                for (OCDStructure st : doc.structures()) if (st.root() != null) follow(st.root(), pi, tails);
+            }
         }
+    }
+
+    /** A structure built before the cut (a tagged PDF's) referenced the whole run: it references every piece.
+     *  Only the first piece keeps the run's id — the others' words fell out of the element that marked them. */
+    private static void follow(OCDStructNode n, int page, Map<String, List<OCDText>> tails) {
+        for (int i = 0; i < n.refs().size(); i++) {
+            OCDStructNode.Ref r = n.refs().get(i);
+            List<OCDText> more = r.page() == page ? tails.get(r.nodeId()) : null;
+            if (more == null) continue;
+            for (OCDText t : more) n.refs().add(++i, new OCDStructNode.Ref(page, t.id()));
+        }
+        for (OCDStructNode c : n.children()) follow(c, page, tails);
     }
 
     /** The tables of every page, placed in the non-tagged structures; returns their boxes per page index, which
@@ -579,10 +598,10 @@ public final class Tables {
     // ── cutting the runs ────────────────────────────────────────────────────────
 
     /** Replaces each run of {@code cuts} by its pieces, in place, wherever it sits in the tree. */
-    private static void split(List<OCDNode> nodes, Map<OCDText, List<int[]>> cuts) {
+    private static void split(List<OCDNode> nodes, Map<OCDText, List<int[]>> cuts, Map<String, List<OCDText>> tails) {
         for (int i = 0; i < nodes.size(); i++) {
             OCDNode n = nodes.get(i);
-            if (n instanceof OCDGroup g) { split(g.children(), cuts); continue; }
+            if (n instanceof OCDGroup g) { split(g.children(), cuts, tails); continue; }
             if (!(n instanceof OCDText t) || !cuts.containsKey(t)) continue;
             List<int[]> ranges = new ArrayList<>(cuts.get(t));
             ranges.sort(Comparator.comparingInt(r -> r[0]));
@@ -595,6 +614,7 @@ public final class Tables {
             }
             if (at < t.count()) parts.add(part(t, at, t.count()));
             parts.get(0).id(t.id());                                               // the first keeps the run's id
+            if (t.id() != null && parts.size() > 1) tails.put(t.id(), parts.subList(1, parts.size()));
             nodes.remove(i);
             nodes.addAll(i, parts);
             i += parts.size() - 1;

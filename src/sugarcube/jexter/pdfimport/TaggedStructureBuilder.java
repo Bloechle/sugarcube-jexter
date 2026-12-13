@@ -9,6 +9,7 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDMarkedContentReference;
 import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureElement;
 import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureTreeRoot;
+import org.apache.pdfbox.pdmodel.documentinterchange.taggedpdf.PDTableAttributeObject;
 
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDNode;
@@ -53,7 +54,7 @@ public final class TaggedStructureBuilder {
         OCDStructNode rootStruct = new OCDStructNode(OCDStructNode.Type.DOCUMENT);
         for (Object kid : root.getKids())
             if (kid instanceof PDStructureElement e && t.enter(e, 1)) rootStruct.add(t.element(e, -1, false, 1));
-        if (coverage(doc, rootStruct) < MIN_COVERAGE) return false;
+        if (coverage(doc, rootStruct, mcidByPage) < MIN_COVERAGE) return false;
         doc.addStructure(new OCDStructure("pdf", "PDF (tagged)", OCDStructure.Source.PDF)
                 .by("TaggedStructureBuilder").at(JxClock.millis()).how("PDF/UA tag tree").root(rootStruct));
         return true;
@@ -62,17 +63,24 @@ public final class TaggedStructureBuilder {
     /** The least share of the document's text (in glyphs) a tag tree must mark to be its structure. */
     static final double MIN_COVERAGE = 0.5;
 
-    /** The share of the document's glyphs that the tree's elements mark (the runs they reach). A document with
-     *  no text at all (tagged figures only) has no glyph to weigh: any mark makes the tree its structure. */
-    private static double coverage(OCDDocument doc, OCDStructNode root) {
+    /** The share of the document's glyphs that the tree's elements mark (the runs they reach) — of the glyphs it
+     *  should mark: an artifact's (a running head, a folio) is no element's by right, and a tagged PDF whose pages
+     *  were mostly furniture read as a tree marking little. A document with no text at all (tagged figures only)
+     *  has no glyph to weigh: any mark makes the tree its structure. */
+    private static double coverage(OCDDocument doc, OCDStructNode root, Map<Integer, Map<Mcid, List<OCDNode>>> mcidByPage) {
         Set<String> marked = new HashSet<>();
         collect(root, marked);
         long all = 0, in = 0;
-        for (int p = 0; p < doc.pageCount(); p++)
+        for (int p = 0; p < doc.pageCount(); p++) {
+            Map<Mcid, List<OCDNode>> m = mcidByPage.get(p);
+            Set<OCDNode> artifacts = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+            if (m != null && m.get(PdfStreamEngine.ARTIFACT) != null) artifacts.addAll(m.get(PdfStreamEngine.ARTIFACT));
             for (OCDText t : doc.page(p).texts().toList()) {
+                if (artifacts.contains(t)) continue;
                 all += t.count();
                 if (marked.contains(p + "/" + t.id())) in += t.count();
             }
+        }
         return all == 0 ? (marked.isEmpty() ? 0 : 1) : (double) in / all;
     }
 
@@ -111,6 +119,7 @@ public final class TaggedStructureBuilder {
                        : e.getActualText() != null ? e.getActualText() : e.getTitle();
             if (alt != null)             s.alt(alt);
             if (e.getLanguage() != null) s.lang(e.getLanguage());
+            if (kind == OCDStructNode.Type.CELL) cell(s, e, "TH".equalsIgnoreCase(type));
             kids(s, e, pageOf(e.getPage(), pageIndex, inheritedPage), inText || TEXT_BLOCKS.contains(kind), depth);
             return s;
         }
@@ -142,6 +151,20 @@ public final class TaggedStructureBuilder {
         }
     }
 
+    /** A cell's table attributes: a header cell's scope (a TH without one heads its column), a merged cell's spans. */
+    private static void cell(OCDStructNode s, PDStructureElement e, boolean th) {
+        String scope = null;
+        var attrs = e.getAttributes();
+        for (int i = 0; i < attrs.size(); i++)
+            if (attrs.getObject(i) instanceof PDTableAttributeObject a) {
+                if (a.getScope() != null) scope = a.getScope();
+                s.colSpan(a.getColSpan()).rowSpan(a.getRowSpan());
+            }
+        if (th) s.header(PDTableAttributeObject.SCOPE_ROW.equals(scope) ? OCDStructNode.HeaderKind.ROW
+                       : PDTableAttributeObject.SCOPE_BOTH.equals(scope) ? OCDStructNode.HeaderKind.BOTH
+                       : OCDStructNode.HeaderKind.COLUMN);
+    }
+
     /** The blocks that hold words, not other blocks: inside one, grouping elements fold into spans. */
     private static final java.util.Set<OCDStructNode.Type> TEXT_BLOCKS =
             java.util.EnumSet.of(OCDStructNode.Type.HEADING, OCDStructNode.Type.PARAGRAPH, OCDStructNode.Type.CAPTION);
@@ -166,7 +189,8 @@ public final class TaggedStructureBuilder {
             case "TABLE"                                         -> OCDStructNode.Type.TABLE;
             case "TR"                                            -> OCDStructNode.Type.ROW;
             case "TH", "TD"                                      -> OCDStructNode.Type.CELL;
-            case "FIGURE", "FORMULA"                             -> OCDStructNode.Type.FIGURE;
+            case "FIGURE"                                        -> OCDStructNode.Type.FIGURE;
+            case "FORMULA"                                       -> OCDStructNode.Type.FORMULA;
             case "CAPTION"                                       -> OCDStructNode.Type.CAPTION;
             case "BLOCKQUOTE", "QUOTE"                           -> OCDStructNode.Type.QUOTE;
             case "CODE"                                          -> OCDStructNode.Type.CODE;

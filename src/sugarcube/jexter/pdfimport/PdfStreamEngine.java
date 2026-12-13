@@ -102,6 +102,9 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
     public record Mcid(COSStream stream, int id) {}
 
     private static final Mcid NO_MCID = new Mcid(null, -1);
+    /** The key the content of an {@code /Artifact} sequence is filed under: no element's, and no text a tag tree
+     *  is expected to mark (a running head, a folio, a rule). */
+    public static final Mcid ARTIFACT = new Mcid(null, -2);
     private final java.util.Deque<Mcid> mcidStack = new java.util.ArrayDeque<>();
     // the form XObjects being descended that number their own marked content, innermost first
     private final java.util.Deque<COSStream> mcidScopes = new java.util.ArrayDeque<>();
@@ -111,7 +114,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
 
     /** Innermost enclosing marked-content id, or null if the content is untagged. */
     protected Mcid currentMcid() {
-        for (Mcid m : mcidStack) if (m.id() >= 0) return m;
+        for (Mcid m : mcidStack) if (m.id() >= 0 || m == ARTIFACT) return m;
         return null;
     }
 
@@ -137,7 +140,8 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         if ("BDC".equals(op) || "BMC".equals(op)) {
             flushText();                       // commit the run under its current MCID before the context changes
             int id = mcidOf(operands);
-            mcidStack.push(id < 0 ? NO_MCID : new Mcid(mcidScopes.peek(), id));
+            boolean artifact = !operands.isEmpty() && operands.get(0) instanceof COSName n && "Artifact".equals(n.getName());
+            mcidStack.push(id >= 0 ? new Mcid(mcidScopes.peek(), id) : artifact ? ARTIFACT : NO_MCID);
             String[] layer = "BDC".equals(op) ? layerOf(operands) : null;   // optional content (/OC) only on BDC
             ocStack.push(layer != null ? layer[0] : "");                    // "" = not an OC sequence
             if (layer != null) beginLayer(layer[0], layer[1]);
