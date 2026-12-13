@@ -164,7 +164,7 @@ public class ReflowBench {
         } else if (!ocrBy.isEmpty()) { System.err.println("--ocr=" + ocrBy + ": only claude (else JEXTER_OCR decides)"); System.exit(2); }
         var bound = OcrEngines.bindFromEnv();
         boolean ocr = bound != null;
-        if (ocr) System.out.println("- OCR engine: " + bound.engine() + " (JEXTER_OCR=" + System.getenv("JEXTER_OCR") + ")");
+        if (ocr) System.out.println("- OCR engine: " + bound.engine() + (ocrBy.isEmpty() ? " (JEXTER_OCR=" + System.getenv("JEXTER_OCR") + ")" : " (--ocr=" + ocrBy + ")"));
 
         // the truth of every page any item needs, keyed "source:page"
         Map<String, Truth> truths = new HashMap<>();
