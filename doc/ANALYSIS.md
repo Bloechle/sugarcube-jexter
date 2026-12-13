@@ -442,8 +442,10 @@ What the engine gives a host for such a pass lives in `assist`, as data and noth
 - **`FormulaPass` — the pass reduced to formulas**, the first one a host runs. It asks only the pages set in a
   maths font, takes only the `eq` nodes, and keeps a formula only when it names whole lines, its LaTeX is
   written as MathML (`TexMath`: a known subset, anything else refused by name), it draws the glyphs of those
-  lines and no other — both ways, nothing invented and nothing left out — and the lines sit in one
-  paragraph. A kept formula is a `FORMULA` element in a structure of source `MODEL`, cut out of its
+  lines, as many times, and no other — both ways and counted, nothing invented and nothing left out (a term
+  dropped is seen even when its letters appear elsewhere; one symbol's writings fold to one: ⋯ and three
+  dots, ↦ and its arrow) — and the lines sit together in one paragraph or in paragraphs that follow each
+  other. A kept formula is a `FORMULA` element in a structure of source `MODEL`, cut out of its
   paragraph, its refs the lines' runs: the reflow writes the MathML with the page's own words as its
   alttext, so no word is lost. A refused one is said with its reason and changes nothing.
 

@@ -237,7 +237,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <h2>At a glance</h2>
   <p class="lead">Counted on 2026-12-13, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>148</b><span>Java files of our own, ZigZag's copy included (29,519 lines)</span></div>
+    <div class="fact"><b>148</b><span>Java files of our own, ZigZag's copy included (29,544 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>12</b><span>targets in <code>Conversion.Target</code></span></div>
@@ -344,8 +344,8 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
       <tr><td><code>pdfimport</code></td><td>15</td><td>3,692</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
       <tr><td><code>write</code></td><td>12</td><td>3,273</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures</td><td>core, model, analysis, render, io, font, assist</td></tr>
       <tr><td><code>imageimport</code></td><td>2</td><td>722</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
-      <tr><td><code>bind</code></td><td>3</td><td>274</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
-      <tr><td><code>assist</code></td><td>4</td><td>1,137</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
+      <tr><td><code>bind</code></td><td>3</td><td>279</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
+      <tr><td><code>assist</code></td><td>4</td><td>1,155</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
       <tr><td><code>(root)</code></td><td>2</td><td>601</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
       <tr><td><code>cli</code></td><td>1</td><td>75</td><td><code>Redact</code>: audit and apply, with exit codes</td><td>root, core, model, redact</td></tr>
       <tr><td><code>ui</code></td><td>1</td><td>500</td><td><code>WebApp</code>: the guarded local server every app extends</td><td>core</td></tr>

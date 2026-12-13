@@ -77,7 +77,7 @@
 //
 //   FORMULA   once: a host's formula pass (assist.FormulaPass) asks only the pages set in a maths font, and keeps
 //             a model's displayed formula only where the page proves it — whole lines, LaTeX written as MathML,
-//             every glyph of the lines drawn and none invented — as a FORMULA element in a MODEL structure that
+//             every glyph of the lines drawn as often as the page draws it, none invented — as a FORMULA element in a MODEL structure that
 //             keeps the lines' words (no word lost: the reflow writes them as the formula's alttext), survives a
 //             container trip, and reaches the reflow book as MathML its manifest declares; a formula inventing a
 //             symbol, leaving one out, taking part of a line or written with an unknown command is refused, said.
@@ -1129,7 +1129,8 @@ public final class Gates {
             bad.add("the FORMULA does not survive the container");
         // refused, each said: a symbol invented, a symbol left out, an unknown command
         for (String[] r : new String[][] { { "\\alpha \\le \\gamma + 1", "draws what its lines do not" }, { "\\alpha \\le 1", "leaves out" },
-                                          { "\\alpha \\lesssim \\beta + 1", "not written" }, { "PART \\alpha", "part of line" } }) {
+                                          { "\\alpha \\lesssim \\beta + 1", "not written" }, { "PART \\alpha", "part of line" },
+                                          { "\\alpha \\le \\beta + 1 + 1", "draws what its lines do not: 1" } }) {
             FormulaPass.Outcome no = (FormulaPass.Outcome) run.apply(r[0])[1];
             if (no.kept() != 0 || no.refused().isEmpty() || !no.refused().get(0).why().contains(r[1])) bad.add(r[0] + " is not refused for « " + r[1] + " »: " + no.refused());
         }

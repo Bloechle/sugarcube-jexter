@@ -133,6 +133,11 @@ public final class AzureOcrClient implements OcrClient {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted", e);
+        } catch (IOException e) {                   // the JDK's network errors often carry no message: say what failed, and where
+            if (e.getMessage() != null && !e.getMessage().isBlank()) throw e;
+            Throwable c = e.getCause();
+            throw new IOException("Azure unreachable at " + URI.create(endpoint).getHost() + " \u2014 " + e.getClass().getSimpleName()
+                    + (c == null ? "" : ": " + c.getClass().getSimpleName() + (c.getMessage() == null ? "" : " " + c.getMessage())), e);
         }
     }
 

@@ -164,7 +164,10 @@ public class ReflowBench {
         OCR_LOG.setLevel(java.util.logging.Level.WARNING);
         OCR_LOG.addHandler(new java.util.logging.Handler() {
             @Override public void publish(java.util.logging.LogRecord r) {
-                OCR_SAID.add(r.getMessage() + (r.getThrown() == null ? "" : ": " + r.getThrown().getMessage()));
+                StringBuilder why = new StringBuilder(r.getMessage());
+                for (Throwable t = r.getThrown(); t != null; t = t.getCause())   // the class too: a network error may say nothing else
+                    why.append(" <- ").append(t.getClass().getSimpleName()).append(t.getMessage() == null ? "" : ": " + t.getMessage());
+                OCR_SAID.add(why.toString());
             }
             @Override public void flush() { }
             @Override public void close() { }

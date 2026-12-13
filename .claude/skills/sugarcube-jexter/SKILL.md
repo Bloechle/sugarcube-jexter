@@ -437,8 +437,11 @@ Analysis (`ocd.analysis`)
   the view and the tree prompt are a CONTRACT — `Tree.FINGERPRINT` keys every recorded answer, so a change to
   `Tree.PROMPT` makes every recorded answer unreplayable (a paid run on Jean-Luc's machine), and a change to
   what `PageView` writes changes what a recorded id means: move them verbatim or pay again. A formula is kept
-  only by the page's glyphs, BOTH ways (`FormulaPass.missing`: nothing invented — a γ for a β — and nothing
-  left out — a dropped term); a fence, a radical or an accent is drawn by the page's fonts their own way, so
+  only by the page's glyphs, BOTH ways and COUNTED (`FormulaPass.missing`: nothing invented — a γ for a β —
+  and nothing left out — a dropped x_i/x_i, whose letters appear elsewhere, passed a set check and not a
+  count); a symbol's writings fold to one (`\cdots` is three dots on the page, `\mapsto` an arrow with its
+  bar apart, `\circ` the page's ◦), and a refusal names each character with its code — Windows' console
+  draws « ? » for most of them; a fence, a radical or an accent is drawn by the page's fonts their own way, so
   it counts only against leaving out (`TexMath.Formula.decorations`). A formula is cut out of a PARAGRAPH only
   (a list item, a heading, a cell: refused, said); its refs stay the lines' runs, so the reflow writes the
   page's words as its `alttext` and no word is lost. `TexMath` refuses what it does not know BY NAME — never

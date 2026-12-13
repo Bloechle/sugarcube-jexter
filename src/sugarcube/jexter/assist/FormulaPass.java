@@ -19,8 +19,8 @@ import java.util.*;
  *     every page of the book: a cached prefix), then the page's AI view ({@link PageView}).</li>
  * <li>{@link #apply(Map, String)} — the answers, a {@link Tree} each: only its {@code eq} nodes are taken, and a
  *     formula is KEPT only when it names whole lines of the page, its LaTeX is written as MathML ({@link TexMath}),
- *     it draws the characters of those lines' glyphs and no other (both ways: nothing invented, nothing left
- *     out), and those lines sit in one paragraph. A kept formula
+ *     it draws the characters of those lines' glyphs, as many times, and no other (both ways, counted: nothing
+ *     invented, nothing left out), and those lines sit together in one paragraph or in paragraphs that follow each other. A kept formula
  *     becomes a {@code FORMULA} element in a structure of its own ({@link #STRUCTURE}, source MODEL), cut out of
  *     its paragraph; it keeps the lines' runs as its refs, so no word of the page is lost — the reflow writes the
  *     MathML, and the page's words as its text alternative. Everything else is the engine's structure,
@@ -126,62 +126,66 @@ public final class FormulaPass {
             if (l.getValue() != line.words().size()) return "it takes part of line " + l.getKey();
             runs.addAll(line.runs());
             for (OCDText t : line.runs()) glyphs.append(t.text());
-            glyphs.append(String.join(" ", line.words()));
         }
         TexMath.Formula f;
         try { f = TexMath.block(eq.latex); }
         catch (IllegalArgumentException e) { return "its LaTeX is not written: " + e.getMessage(); }
         String invented = missing(f.symbols(), glyphs.toString());
         if (!invented.isEmpty()) return "it draws what its lines do not: " + invented;
-        String lost = missing(glyphs.toString(), f.symbols() + f.decorations());
+        String lost = missing(glyphs.toString(), f.symbols() + f.decorations());   // decorations: a fence, a radical, an accent the page draws as a glyph
         if (!lost.isEmpty()) return "it leaves out what its lines draw: " + lost;
 
-        // the paragraph holding the lines: the formula is cut out of it, before and after stay
+        // the paragraphs holding the lines, side by side: the formula is cut out of them, before and after stay
         Set<String> ids = new HashSet<>();
         for (OCDText t : runs) ids.add(t.id());
-        List<OCDStructNode> path = new ArrayList<>();
-        if (!find(root, pi, ids, byId, path)) return "its lines are in no element of the structure";
-        OCDStructNode holder = path.getLast();
-        if (holder.type() != OCDStructNode.Type.PARAGRAPH || !holder.children().isEmpty()) return "its lines are in a " + holder.type().name().toLowerCase(Locale.ROOT) + ", not a paragraph";
-        List<OCDStructNode.Ref> refs = new ArrayList<>();         // the paragraph's refs, down to runs where it shares one with the formula
-        for (OCDStructNode.Ref r : holder.refs()) {
-            OCDNode n = r.page() == pi ? byId.get(r.nodeId()) : null;
-            List<OCDText> texts = n == null ? List.of() : n.stream().filter(OCDText.class::isInstance).map(OCDText.class::cast).toList();
-            if (texts.stream().anyMatch(t -> ids.contains(t.id())) && !(n instanceof OCDText)) for (OCDText t : texts) refs.add(new OCDStructNode.Ref(pi, t.id()));
-            else refs.add(r);
+        List<OCDStructNode[]> holders = new ArrayList<>();                 // {parent, paragraph}, in reading order
+        holders(root, null, pi, ids, byId, holders);
+        if (holders.isEmpty()) return "its lines are in no element of the structure";
+        OCDStructNode parent = holders.get(0)[0];
+        int first = parent == null ? -1 : parent.children().indexOf(holders.get(0)[1]);
+        for (int i = 0; i < holders.size(); i++) {
+            OCDStructNode h = holders.get(i)[1];
+            if (h.type() != OCDStructNode.Type.PARAGRAPH || !h.children().isEmpty()) return "its lines are in a " + h.type().name().toLowerCase(Locale.ROOT) + ", not a paragraph";
+            if (parent == null || holders.get(i)[0] != parent || parent.children().indexOf(h) != first + i) return "its lines are in paragraphs that do not follow each other";
         }
+        List<OCDStructNode.Ref> refs = new ArrayList<>();         // the paragraphs' refs, down to runs where one is shared with the formula
+        for (OCDStructNode[] h : holders)
+            for (OCDStructNode.Ref r : h[1].refs()) {
+                OCDNode n = r.page() == pi ? byId.get(r.nodeId()) : null;
+                List<OCDText> texts = n == null ? List.of() : n.stream().filter(OCDText.class::isInstance).map(OCDText.class::cast).toList();
+                if (texts.stream().anyMatch(t -> ids.contains(t.id())) && !(n instanceof OCDText)) for (OCDText t : texts) refs.add(new OCDStructNode.Ref(pi, t.id()));
+                else refs.add(r);
+            }
         Set<String> placed = new HashSet<>();
         for (OCDStructNode.Ref r : refs) if (r.page() == pi && ids.contains(r.nodeId())) placed.add(r.nodeId());
-        if (!placed.containsAll(ids)) return "its lines are not all in one paragraph";
-        OCDStructNode before = new OCDStructNode(OCDStructNode.Type.PARAGRAPH), formula = new OCDStructNode(OCDStructNode.Type.FORMULA).math(f.mathml()),
-                after = new OCDStructNode(OCDStructNode.Type.PARAGRAPH);
+        if (!placed.containsAll(ids)) return "its lines are not all in the structure's paragraphs";
+        OCDStructNode before = new OCDStructNode(OCDStructNode.Type.PARAGRAPH).lang(holders.get(0)[1].lang()),
+                formula = new OCDStructNode(OCDStructNode.Type.FORMULA).math(f.mathml()),
+                after = new OCDStructNode(OCDStructNode.Type.PARAGRAPH).lang(holders.getLast()[1].lang());
         for (OCDStructNode.Ref r : refs) {
             boolean in = r.page() == pi && ids.contains(r.nodeId());
-            (in ? formula : formula.refs().isEmpty() ? before : after).refs().add(r);
+            OCDNode n = r.page() == pi ? byId.get(r.nodeId()) : null;
+            boolean blank = n != null && OCDIndex.text(n).isBlank();         // a run with no word (no line holds it): it goes where it stands
+            if (in && !after.refs().isEmpty()) return "its lines are not together: words of the page sit between them";
+            (in || blank && !formula.refs().isEmpty() && after.refs().isEmpty() ? formula : formula.refs().isEmpty() ? before : after).refs().add(r);
         }
-        if (path.size() < 2) return "its lines are the structure's root";
-        OCDStructNode parent = path.get(path.size() - 2);
-        int at = parent.children().indexOf(holder);
-        parent.children().remove(at);
+        for (int i = 0; i < holders.size(); i++) parent.children().remove(first);
         List<OCDStructNode> in = new ArrayList<>();
-        if (!before.refs().isEmpty()) in.add(before.lang(holder.lang()));
+        if (!before.refs().isEmpty()) in.add(before);
         in.add(formula);
-        if (!after.refs().isEmpty()) in.add(after.lang(holder.lang()));
-        parent.children().addAll(at, in);
+        if (!after.refs().isEmpty()) in.add(after);
+        parent.children().addAll(first, in);
         return null;
     }
 
-    /** The path from {@code n} down to the element holding the first of {@code ids}. */
-    private static boolean find(OCDStructNode n, int pi, Set<String> ids, Map<String, OCDNode> byId, List<OCDStructNode> path) {
-        path.add(n);
+    /** Every element (with its parent) whose own refs reach one of {@code ids}, in reading order. */
+    private static void holders(OCDStructNode n, OCDStructNode parent, int pi, Set<String> ids, Map<String, OCDNode> byId, List<OCDStructNode[]> out) {
         for (OCDStructNode.Ref r : n.refs()) {
             if (r.page() != pi) continue;
             OCDNode node = byId.get(r.nodeId());
-            if (node != null && node.stream().anyMatch(x -> x instanceof OCDText t && ids.contains(t.id()))) return true;
+            if (node != null && node.stream().anyMatch(x -> x instanceof OCDText t && ids.contains(t.id()))) { out.add(new OCDStructNode[] { parent, n }); break; }
         }
-        for (OCDStructNode c : n.children()) if (find(c, pi, ids, byId, path)) return true;
-        path.removeLast();
-        return false;
+        for (OCDStructNode c : n.children()) holders(c, n, pi, ids, byId, out);
     }
 
     // ── the symbols a formula draws, against the page's glyphs ───────────────────────────────────────────
@@ -189,27 +193,41 @@ public final class FormulaPass {
     /** Drawn by every formula, whatever its glyphs say: punctuation and the fences a font maps its own way. */
     private static final String FREE = "()[]{},.;:=+-/|!";
 
-    /** The characters of {@code drawn} that {@code page} does not have, folded so one symbol's two
-     *  codepoints count as one (· ⋅, | ∣, ε ϵ…), and an overlaid slash composes its base (≠ from = and the slash). */
+    /** What {@code drawn} draws more often than {@code page} does, each character with its code and how many
+     *  more — counted, so a term left out is seen even when its letters appear elsewhere in the formula. Both
+     *  are folded so one symbol's writings count as one (· ⋅ ⋯, … and dots, ∘ ◦, ↦ and its arrow, | ∣, ε ϵ…),
+     *  and TeX's overlaid slash, painted before its base, composes with it (≠ from the slash and =). */
     static String missing(String drawn, String page) {
-        Set<Integer> have = new HashSet<>();
-        String p = Normalizer.normalize(page, Normalizer.Form.NFKC);
-        p.codePoints().map(FormulaPass::fold).forEach(have::add);
-        if (p.indexOf('̸') >= 0)
-            for (int c : new HashSet<>(have)) {
-                String composed = Normalizer.normalize(new String(Character.toChars(c)) + "̸", Normalizer.Form.NFC);
-                if (composed.codePointCount(0, composed.length()) == 1) have.add(fold(composed.codePointAt(0)));
-            }
+        Map<Integer, Integer> have = counts(page), need = counts(drawn);
         StringBuilder out = new StringBuilder();
-        Normalizer.normalize(drawn, Normalizer.Form.NFKC).codePoints().map(FormulaPass::fold).distinct().forEach(c -> {
-            if (!Character.isWhitespace(c) && Character.getType(c) != Character.NON_SPACING_MARK && FREE.indexOf(c) < 0 && !have.contains(c)) out.appendCodePoint(c);
+        need.forEach((c, n) -> {
+            int more = n - have.getOrDefault(c, 0);
+            if (more > 0) out.append(out.isEmpty() ? "" : ", ").appendCodePoint(c).append(String.format(" (U+%04X)", c))   // the code too: a console may not draw it
+                    .append(more > 1 ? " x" + more : "");
         });
         return out.toString();
+    }
+
+    private static Map<Integer, Integer> counts(String s) {
+        String t = Normalizer.normalize(s.replaceAll("\u0338\\s*(\\S)", "$1\u0338"), Normalizer.Form.NFKC)
+                .replace("⋯", "···");                                     // \cdots: three dots on the page (NFKC already spells …)
+        Map<Integer, Integer> out = new TreeMap<>();
+        t.codePoints().map(FormulaPass::fold).forEach(c -> {
+            if (!Character.isWhitespace(c) && Character.getType(c) != Character.NON_SPACING_MARK && FREE.indexOf(c) < 0) out.merge(c, 1, Integer::sum);
+        });
+        return out;
     }
 
     private static int fold(int c) {
         return switch (c) {
             case '⋅', '∙' -> '·';
+            case '…', '⋮', '⋱' -> '.';
+            case '∘' -> '◦';
+            case '↦', '⟼', '⟶' -> '→';                              // one arrow, drawn at another length or with its bar apart
+            case '⟹' -> '⇒';
+            case '⟸' -> '⇐';
+            case '⟺' -> '⇔';
+            case '⟵' -> '←';
             case '−', '–' -> '-';
             case '∣' -> '|';
             case '∥' -> '‖';
