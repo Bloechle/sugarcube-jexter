@@ -71,11 +71,12 @@ public final class HtmlWriter {
     /** What a structure walk writes with: the document, its index, the asset sink, and the page marks — each page
      *  of the source marked once, where its first text is read (an EPUB page-list leads there). */
     private static final class Out {
-        final OCDDocument doc; final OCDIndex ix; final Assets assets; final Pictures pictures;
+        final OCDDocument doc; final OCDIndex ix; final Assets assets; final Pictures pictures; final BookIdentity id;
         int marked;                                        // pages 1..marked have their mark
         List<Integer> pages = new ArrayList<>();           // the pages marked into the current chapter
-        Out(OCDDocument doc, OCDIndex ix, Assets assets, Pictures pictures) {
-            this.doc = doc; this.ix = ix; this.assets = assets; this.pictures = pictures;
+        boolean opens = true, lead;                        // the next paragraph opens (the chapter, after a heading…), as its standfirst
+        Out(OCDDocument doc, OCDIndex ix, Assets assets, Pictures pictures, BookIdentity id) {
+            this.doc = doc; this.ix = ix; this.assets = assets; this.pictures = pictures; this.id = id;
         }
 
         /** The marks of every page up to the first one {@code s} reads, not marked yet: empty spans, valid in any
@@ -114,29 +115,31 @@ public final class HtmlWriter {
     /** Uniform projection: a self-contained standalone HTML document (UTF-8), its drawn figures as the picture
      *  settings say ({@link Pictures#of}). */
     public static void write(OCDDocument doc, OutputStream out, ConvertOptions opt) throws IOException {
-        out.write(toHtml(doc, Pictures.of(opt)).getBytes(StandardCharsets.UTF_8));
+        out.write(toHtml(doc, Pictures.of(opt), Look.of(opt.get(ConvertOptions.LOOK))).getBytes(StandardCharsets.UTF_8));
     }
 
     // ── entry points ─────────────────────────────────────────────────────────
 
-    /** The document as one self-contained HTML page.
+    /** The document as one self-contained HTML page, in {@code look} over the book's own identity ({@link Look},
+     *  the reflow book's sheet; no font is embedded, the stacks fall back on the reader's).
      *
      * @param doc      the document
      * @param pictures how its drawn figures are encoded
+     * @param look     how it looks
      * @return the page
      */
-    public static String toHtml(OCDDocument doc, Pictures pictures) {
+    public static String toHtml(OCDDocument doc, Pictures pictures, Look look) {
         String title = doc.meta() != null && doc.meta().title() != null && !doc.meta().title().isBlank()
                 ? doc.meta().title() : "Document";
-        String lang = doc.meta() != null && doc.meta().language() != null && !doc.meta().language().isBlank()
-                ? doc.meta().language() : "en";
+        String lang = attr(EpubPackage.lang(doc));
+        BookIdentity id = BookIdentity.of(doc, OCDIndex.of(doc));
         var sb = new StringBuilder(16384);
-        sb.append("<!DOCTYPE html>\n<html lang=\"").append(attr(lang)).append("\">\n<head>\n")
+        sb.append("<!DOCTYPE html>\n<html lang=\"").append(lang).append("\" xml:lang=\"").append(lang).append('"').append(look.attributes(id)).append(">\n<head>\n")
           .append("<meta charset=\"utf-8\"/>\n")
           .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>\n")
           .append("<title>").append(text(title)).append("</title>\n")
-          .append("<style>").append(CSS).append("</style>\n</head>\n<body>\n<main>\n");
-        sb.append(body(doc, null, pictures));                    // inline assets ⇒ self-contained
+          .append("<style>\n").append(Look.css(id, List.of())).append("</style>\n</head>\n<body>\n<main>\n");
+        sb.append(body(doc, null, pictures, id));                // inline assets ⇒ self-contained
         sb.append("</main>\n</body>\n</html>\n");
         return sb.toString();
     }
@@ -150,7 +153,11 @@ public final class HtmlWriter {
      * @return the fragment
      */
     public static String body(OCDDocument doc, Assets assets, Pictures pictures) {
-        Out o = new Out(doc, OCDIndex.of(doc), assets, pictures);
+        return body(doc, assets, pictures, BookIdentity.of(doc, OCDIndex.of(doc)));
+    }
+
+    private static String body(OCDDocument doc, Assets assets, Pictures pictures, BookIdentity id) {
+        Out o = new Out(doc, OCDIndex.of(doc), assets, pictures, id);
         var sb = new StringBuilder(16384);
         OCDStructNode root = doc.structure();
         if (root != null) { for (OCDStructNode c : OCDStructNode.flow(root.children())) render(c, o, sb); sb.append(o.rest()); }
@@ -170,12 +177,25 @@ public final class HtmlWriter {
      *  Every heading gets an anchor, so the table of contents reaches the deeper levels inside a chapter.
      *  No heading: one "Content" chapter. */
     public static List<Chapter> chapters(OCDDocument doc, Assets assets, Pictures pictures) {
+        return chapters(doc, assets, pictures, BookIdentity.of(doc, OCDIndex.of(doc)));
+    }
+
+    /** {@link #chapters(OCDDocument, Assets, Pictures)} for a book whose identity is already measured: each figure
+     *  is sized against its column by it ({@link BookIdentity#fit}).
+     *
+     * @param doc      the document
+     * @param assets   where binaries go, or null to inline them
+     * @param pictures how its drawn figures are encoded
+     * @param id       its identity
+     * @return the chapters
+     */
+    public static List<Chapter> chapters(OCDDocument doc, Assets assets, Pictures pictures, BookIdentity id) {
         OCDIndex ix = OCDIndex.of(doc);
-        Out o = new Out(doc, ix, assets, pictures);
+        Out o = new Out(doc, ix, assets, pictures, id);
         var out = new ArrayList<Chapter>();
         OCDStructNode root = doc.structure();
         if (root == null || root.children().isEmpty()) {
-            String html = body(doc, assets, pictures);
+            String html = body(doc, assets, pictures, id);
             List<Integer> all = new ArrayList<>();
             if (root != null) for (int p = 1; p <= doc.pageCount(); p++) all.add(p);   // body() marked every page
             if (!html.isBlank()) out.add(new Chapter("chapter-1", "Content", html, List.of(), all));
@@ -203,6 +223,8 @@ public final class HtmlWriter {
             var heads = new ArrayList<Heading>();
             String title = null, at = null;                          // its title: the chapter-level heading
             int most = -1, here = 0;                                  // with the most to read under it
+            o.opens = true;
+            o.lead = false;
             for (Unit u : part) {
                 if (u.title == null) {
                     here += weight(List.of(u), ix);
@@ -211,6 +233,8 @@ public final class HtmlWriter {
                 }
                 String anchor = "h" + (++anchors);
                 int lv = u.node.headingLevel();
+                o.lead = html.isEmpty();                              // the chapter opens on it: the paragraph after it is its standfirst
+                o.opens = true;
                 html.append("<h").append(lv).append(" id=\"").append(anchor).append("\">").append(o.marks(u.node)).append(text(u.title)).append("</h").append(lv).append(">\n");
                 heads.add(new Heading(lv, u.title, anchor));
                 if (lv <= cut || at == null) {
@@ -337,7 +361,7 @@ public final class HtmlWriter {
                 for (OCDStructNode c : OCDStructNode.flow(s.children())) render(c, o, sb);
                 sb.append("</section>\n");
             }
-            case PARAGRAPH -> marked(sb, "p", s, o);
+            case PARAGRAPH -> paragraph(s, o, sb);
             case LIST      -> wrap(s, o, sb, s.ordered() ? "ol" : "ul", null);
             case ITEM      -> wrap(s, o, sb, "li", inline(s, o));
             case TABLE     -> wrap(s, o, sb, "table", null);
@@ -353,6 +377,22 @@ public final class HtmlWriter {
             case SPAN      -> marked(sb, "span", s, o);
             default        -> wrap(s, o, sb, "div", inline(s, o));
         }
+        switch (s.type()) {                                         // what the next paragraph comes after
+            case HEADING, FIGURE, TABLE, LIST, QUOTE, FORMULA -> { o.opens = true; o.lead = false; }
+            case CODE, NOTE, TOC, SPAN, OTHER -> { o.opens = false; o.lead = false; }
+            default -> { }
+        }
+    }
+
+    /** A paragraph; the one that opens — the chapter, or after a heading, a figure, a table, a list, a quote or a
+     *  displayed formula — is an {@code opener} (set flush where paragraphs are indented: a class, not a sibling
+     *  selector, which a reading system's injected spans break), and the one right after the heading that opens a
+     *  chapter its {@code lead} too. */
+    private static void paragraph(OCDStructNode s, Out o, StringBuilder sb) {
+        String html = inline(s, o);
+        if (html.isBlank()) return;
+        sb.append(o.opens ? o.lead ? "<p class=\"opener lead\">" : "<p class=\"opener\">" : "<p>").append(html).append("</p>\n");
+        o.opens = o.lead = false;                                   // a paragraph left out (its page not selected) opens nothing
     }
 
     /** A formula: its MathML when a model's pass gave one, else the page's drawing of it ({@link #formulaSvg}), the
@@ -365,7 +405,7 @@ public final class HtmlWriter {
             return;
         }
         String svg = formulaSvg(s, o, words);
-        if (svg == null) { marked(sb, "p", s, o); return; }
+        if (svg == null) { paragraph(s, o, sb); return; }
         sb.append(o.marks(s)).append(svg).append('\n');
     }
 
@@ -429,7 +469,7 @@ public final class HtmlWriter {
              .append("\" d=\"").append(new sugarcube.jexter.core.JxPath(flip.createTransformedShape(strokes.get(i))).toSvg()).append("\"/>");
         if (d.isEmpty()) return null;
         double w = box.width() + 2 * pad, h = box.height() + 2 * pad;
-        return "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"formula\" role=\"img\" aria-label=\"" + attr(words) + "\" viewBox=\"0 0 "
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"formula\" role=\"math\" aria-label=\"" + attr(words) + "\" viewBox=\"0 0 "
                 + sugarcube.jexter.core.JxNum.fmt(w) + " " + sugarcube.jexter.core.JxNum.fmt(h) + "\" style=\"width:" + sugarcube.jexter.core.JxNum.fmt(FORMULA_SCALE * w / size) + "em\" fill=\"currentColor\">"
                 + d + "</svg>";
     }
@@ -526,7 +566,8 @@ public final class HtmlWriter {
                 if (!html.isBlank()) caption.append(caption.isEmpty() ? "" : "<br/>").append(html);
             } else render(c, o, inside);
         if (picture.isEmpty() && inside.isEmpty() && caption.isEmpty()) return;
-        sb.append("<figure>\n").append(o.marks(s)).append(picture).append(inside);
+        String fit = o.id.fit(s);
+        sb.append(fit == null ? "<figure>\n" : "<figure class=\"" + fit + "\">\n").append(o.marks(s)).append(picture).append(inside);
         if (!caption.isEmpty()) sb.append("<figcaption>").append(caption).append("</figcaption>\n");
         sb.append("</figure>\n");
     }
@@ -655,28 +696,8 @@ public final class HtmlWriter {
                              .forEach(t -> sb.append("<p>").append(text(t.text())).append("</p>\n"));
     }
 
-    // ── escaping ────────────────────────────────────────────────────────────────
-
-    // Delegated, not re-implemented: JxText is THE XML-escaping rule for hand-built output, and it
-    // does more than the three replacements this file used to carry — it also keeps XML-invalid
-    // characters out, which a CID font with no usable ToUnicode produces by the handful (U+0000,
-    // U+FFFF). Two escapers mean two behaviours the day one of them learns something.
-
-    static final String CSS =
-        "html{font:1rem/1.65 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1a1a1a}" +
-        "body{margin:0}" +
-        "main{max-width:42rem;margin:3rem auto;padding:0 1.25rem}" +
-        "h1,h2,h3,h4,h5,h6{line-height:1.25;margin:2em 0 .6em;font-weight:650}" +
-        "h1{font-size:1.9rem}h2{font-size:1.5rem}h3{font-size:1.25rem}" +
-        "p{margin:0 0 1em}" +
-        "ul,ol{list-style:none;margin:0 0 1em;padding-left:1.5em}li{margin:0 0 .3em}" +   // the item keeps the page's own marker
-        "figure{margin:1.6em 0;text-align:center}" +
-        "figure img{max-width:100%;height:auto}" +
-        "figcaption{margin-top:.5em;font-size:.9rem;color:#666}" +
-        "svg.formula{display:block;margin:1em auto;max-width:100%;height:auto}" +   // its width in em, set on it: the page's size
-        "blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid #ddd;color:#444}" +
-        "pre{background:#f5f5f5;padding:1em;overflow:auto;border-radius:6px}" +
-        "table{border-collapse:collapse;margin:1.2em 0}td{border:1px solid #ccc;padding:.4em .7em}" +
-        "nav.toc{font-size:.95rem}nav.toc ol{padding-left:0}" +
-        "aside{border-left:3px solid #cfe;padding-left:1em;color:#445}";
+    // Escaping is delegated, not re-implemented: JxText is THE XML-escaping rule for hand-built output, and it
+    // does more than three replacements — it also keeps XML-invalid characters out, which a CID font with no
+    // usable ToUnicode produces by the handful (U+0000, U+FFFF). Two escapers mean two behaviours the day one
+    // of them learns something.
 }

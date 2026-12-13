@@ -117,6 +117,7 @@ final class Fixtures {
         FEATURES.put("doc_sections", (Whole) Fixtures::sections);
         FEATURES.put("doc_chapters", (Whole) Fixtures::chapters);
         FEATURES.put("doc_chapters_outline", (Whole) Fixtures::chaptersOutline);
+        FEATURES.put("doc_look_book", (Whole) Fixtures::lookBook);
         FEATURES.put("rich", (Whole) Fixtures::rich);
         FEATURES.put("tagged", (Whole) Fixtures::tagged);
         FEATURES.put("tagged_empty", (Whole) Fixtures::taggedEmpty);
@@ -1091,6 +1092,66 @@ final class Fixtures {
                 }
             }
         } finally { cs.close(); }
+    }
+
+    /**
+     * A book set as a novel is: a serif face (Times), every line but a paragraph's last justified to the column
+     * (word spacing), paragraphs opened by a first-line indent with no space between them, chapter headings
+     * centred over the column in one colour (a mid blue that reads on white and on a night blue) at 16 pt over
+     * 11 pt body; a small picture set in the middle of the column, a picture across all of it. What the reflow's
+     * « original » look measures: serif, scale 1.45, accent, indent, justify, headings centred; figures small and wide.
+     */
+    private static void lookBook(Doc d) throws IOException {
+        PDFont roman = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), bold = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
+        String[] words = ("keeper harbour lantern ledger evening winter jetty storm boat tide window rope shutter gull "
+                + "beacon cliff morning harbourmaster pier signal anchor island weather north candle supper chart "
+                + "breakwater stair kettle compass lamp oil wick glass rain voyage mooring sail net harvest orchard "
+                + "chapel bell meadow river stone bridge market violin copper basket feather ribbon marble saddle "
+                + "ember valley tunnel shadow walnut glacier thunder mirror forest pepper silver castle letter").split(" ");
+        String[] heads = { "1 The Keeper's Year", "2 The Winter Ledger", "3 The Last Lamp" };
+        float x = 25 * MM, width = A4.getWidth() - 50 * MM, size = 11, lead = 14, indent = 1.5f * size;
+        int w = 7;
+        for (int page = 0; page < heads.length; page++)
+            try (var cs = d.page(A4)) {
+                float y = H - 35 * MM;
+                cs.setNonStrokingColor(new Color(0x2F, 0x6D, 0xB5));
+                text(cs, bold, 16, x + (width - bold.getStringWidth(heads[page]) / 1000 * 16) / 2, y, heads[page]);
+                cs.setNonStrokingColor(Color.BLACK);
+                y -= 30;
+                for (int para = 0; para < 3; para++) {
+                    for (int line = 0; line < 5; line++, y -= lead) {
+                        float left = line == 0 ? indent : 0, room = width - left;
+                        List<String> set = new ArrayList<>();
+                        while (true) {                                 // every line its own words: no two pages alike
+                            String next = words[(w >>> 8) % words.length];   // a congruential draw: no line repeats another
+                            String tried = String.join(" ", set) + (set.isEmpty() ? "" : " ") + next;
+                            if (!set.isEmpty() && roman.getStringWidth(tried) / 1000 * size > room) break;
+                            set.add(next);
+                            w = w * 1103515245 + 12345 & 0x7fffffff;
+                        }
+                        String s = String.join(" ", set) + (line == 4 ? "." : "");
+                        if (line == 4) s = s.substring(0, s.length() / 2).strip() + ".";
+                        float natural = roman.getStringWidth(s) / 1000 * size;
+                        cs.beginText();
+                        cs.setFont(roman, size);
+                        if (line < 4) cs.setWordSpacing((room - natural) / (set.size() - 1));
+                        cs.newLineAtOffset(x + left, y);
+                        cs.showText(s);
+                        cs.setWordSpacing(0);
+                        cs.endText();
+                    }
+                    if (page == 1 && para == 1) {                  // a small picture, centred: a quarter of the column
+                        y -= 6;
+                        cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(120, 90), 0.88f), x + width * 3 / 8, y - 90, width / 4, 90);
+                        y -= 104;
+                    }
+                    if (page == 2 && para == 1) {                  // a picture across the column
+                        y -= 6;
+                        cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(400, 120), 0.88f), x, y - 120, width, 120);
+                        y -= 134;
+                    }
+                }
+            }
     }
 
     /** {@link #chapters} with its bookmarks, nested as the book is: the title holds the parts, a part its

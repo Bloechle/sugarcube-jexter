@@ -245,6 +245,18 @@ public final class ConvertOptions {
                     + "logo), stays lossless. A picture is only ever replaced by fewer bytes. 0 keeps the source's encoding.",
             Type.INT, 0, Group.EXPORT);
 
+    public static final Opt<String> LOOK = new Opt<>(
+            "look",
+            "Look (reflowable EPUB, HTML)",
+            "How the reflowable book reads, over one markup: \"original\" (the book's own identity, measured on its "
+                    + "pages: its face's class, its heading scale and colour, indented or spaced paragraphs, justified or "
+                    + "not), \"book\" (a novel's page: Literata, justified, indented), \"clean\" (a screen's: Inter, ragged, "
+                    + "spaced) or \"editorial\" (a magazine's: Literata under Inter headings, a standfirst, wide figures). "
+                    + "The reflowable EPUB embeds the fonts its look reads in, cut down to the book's characters; the reading "
+                    + "system keeps the text's size, the margins and the paper. Every look is in the stylesheet: a reader "
+                    + "switches by the root's data-jx-look.",
+            Type.STRING, "original", Group.EXPORT);
+
     public static final Opt<Integer> PAGE = new Opt<>(
             "page",
             "Page (SVG)",
@@ -338,7 +350,7 @@ public final class ConvertOptions {
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
             GRAPHICS, GENERATE_OUTLINE, STYLE_ROLES, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
             TITLE, AUTHORS, DESCRIPTION, PUBLISHER, IDENTIFIER, LANGUAGE, RIGHTS,
-            NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
+            NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, LOOK, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
 
     /** The options that name a FILE of the machine running the engine. The command line may set them;
      *  a request may not ({@link #fromRequest}) — over HTTP that path is the server's disk, never the

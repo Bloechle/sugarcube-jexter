@@ -51,7 +51,12 @@
 //             heading's own text comes before the sections nested in it, and a
 //             bookmark names its title when the spacer cut a word of it, or when it lands before the page break;
 //             a table ruled with thin rules stays text, never a picture that takes its words; a tagged table
-//             of contents lists its entries, each with its words.
+//             of contents lists its entries, each with its words. And its look: the reading system keeps size,
+//             measure, margins and paper (the sheet sets none of them, no !important, no inline style), every
+//             chapter is a chapter section under a root naming its look, language, paragraphs and alignment, the
+//             fonts it embeds are declared, faced and load, the package says what it offers a reader and that it
+//             embeds fonts; a novel's identity (doc_look_book) and a sans book's (doc_chapters) are measured as set,
+//             its figures sized against their column, each look embeds its own faces, an unknown look is refused.
 //   TABLES    a table drawn with rules or bands reads cell by cell, row by row, its merged cells spanning what
 //             they span, its header row marked, and reaches Markdown and the reflow book as a table; prose
 //             between rules, a boxed paragraph, a fixture with no table: none (no TABLE on any other fixture).
@@ -961,7 +966,7 @@ public final class Gates {
         while (href.find()) targets.add(href.group(1));
         var heading = java.util.regex.Pattern.compile("<h[1-6] id=\"([^\"]+)\">");
         for (var f : files.entrySet()) {
-            String body = f.getValue().substring(f.getValue().indexOf("<main>"));
+            String body = f.getValue().substring(f.getValue().indexOf("<body>"));
             String rest = body.replaceAll("(?s)<h[1-6][^>]*>.*?</h[1-6]>", "");
             int text = rest.replaceAll("<[^>]*>", "").strip().length();
             boolean picture = rest.contains("<img") || rest.contains("<table") || rest.contains("<video") || rest.contains("<audio");
@@ -1031,7 +1036,7 @@ public final class Gates {
             if (!ul.find() || ul.group(1).split("<li>", -1).length - 1 != 3) bad.add("the three bullets are no <ul> of three items");
             if (!ol.find() || ol.group(1).split("<li>", -1).length - 1 != 3 || !ol.group(1).contains("posted, leave the boat"))
                 bad.add("the three numbered items are no <ol> of three, the second with its wrapped line");
-            if (!book.contains("<p>4 boats were lost")) bad.add("a paragraph that opens on a number, flush with the text, became an item");
+            if (!opens(book, "4 boats were lost")) bad.add("a paragraph that opens on a number, flush with the text, became an item");
             String alone = new String(Conversion.convert(src, "html", Map.of("pages", "2")).bytes(), StandardCharsets.UTF_8);
             var empty = java.util.regex.Pattern.compile("<(li|ul|ol|tr|table)>\\s*</\\1>").matcher(alone);
             if (empty.find()) bad.add("page 2 alone writes the lists of page 1 as empty elements: " + empty.group());
@@ -1062,19 +1067,20 @@ public final class Gates {
             for (String w : List.of("Keeper", "Bruno", "1988", "15")) if (!md.contains(w)) { bad.add("the table's words are not read: " + w); break; }
         }
         if (name.startsWith("doc_captions")) {
-            var figs = java.util.regex.Pattern.compile("(?s)<figure>(.*?)</figure>").matcher(book);
+            var figs = java.util.regex.Pattern.compile("(?s)<figure[^>]*>(.*?)</figure>").matcher(book);
             List<String> caps = new ArrayList<>();
             while (figs.find()) { var c = java.util.regex.Pattern.compile("(?s)<figcaption>(.*?)</figcaption>").matcher(figs.group(1)); caps.add(c.find() ? c.group(1) : ""); }
             if (caps.size() != 2 || !caps.get(0).startsWith("The harbour at dawn") || !caps.get(0).endsWith("at their moorings."))
                 bad.add("the caption under the first picture is not its <figcaption>: " + caps);
             if (caps.size() != 2 || !caps.get(1).startsWith("The ledger, open")) bad.add("the caption over the second picture is not its <figcaption>: " + caps);
-            if (!book.contains("<p>Further down, the text goes on")) bad.add("the text further down was taken as a caption");
+            if (!opens(book, "Further down, the text goes on")) bad.add("the text further down was taken as a caption");
         }
-        var fig = java.util.regex.Pattern.compile("(?s)<figure>(.*?)</figure>").matcher(book);   // HTML gives a figure one caption
+        var fig = java.util.regex.Pattern.compile("(?s)<figure[^>]*>(.*?)</figure>").matcher(book);   // HTML gives a figure one caption
         while (fig.find()) if (fig.group(1).split("<figcaption>", -1).length > 2) { bad.add("a <figure> holds more than one <figcaption>"); break; }
         var list = java.util.regex.Pattern.compile("(?s)<(ul|ol)>(.*?)</\\1>").matcher(book);   // a list holds items, and items only
         while (list.find())
             if (!list.group(2).replaceAll("(?s)<li>.*?</li>", "").isBlank()) { bad.add("a <" + list.group(1) + "> holds what is no <li>: " + list.group(2).replaceAll("(?s)<li>.*?</li>", "").strip().lines().findFirst().orElse("")); break; }
+        bad.addAll(look(name, model, src, epub));
         if (name.startsWith("text_tex_bold"))
             for (OCDFont f : model.fonts().values()) {
                 String fam = f.family() == null ? "" : f.family();
@@ -1082,6 +1088,118 @@ public final class Gates {
                 if (fam.matches(".*(CMR10|CMBX10|SFBX1095|SFSX1440|CMMI10)") && f.isBold() != bold)
                     bad.add("the TeX font " + fam + " reads " + (bold ? "regular" : "bold") + ": its series names its weight");
             }
+        return bad;
+    }
+
+    /** Whether {@code html} holds a paragraph that opens on {@code words}, whatever its class (an opener). */
+    private static boolean opens(String html, String words) {
+        return java.util.regex.Pattern.compile("<p( class=\"[^\"]*\")?>" + java.util.regex.Pattern.quote(words)).matcher(html).find();
+    }
+
+    /** Every member of a zip, by name. */
+    private static Map<String, byte[]> entries(byte[] zip) throws Exception {
+        Map<String, byte[]> out = new TreeMap<>();
+        try (ZipInputStream z = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; ) out.put(e.getName(), z.readAllBytes());
+        }
+        return out;
+    }
+
+    /** The fonts a reflow book embeds, by file name, each checked: declared font/ttf, given an @font-face, a TrueType
+     *  that loads and maps a letter. */
+    private static List<String> embedded(Map<String, byte[]> m, List<String> bad) throws Exception {
+        String opf = new String(m.getOrDefault("OEBPS/content.opf", new byte[0]), StandardCharsets.UTF_8);
+        String css = new String(m.getOrDefault("OEBPS/style.css", new byte[0]), StandardCharsets.UTF_8);
+        List<String> out = new ArrayList<>();
+        for (var e : m.entrySet()) {
+            if (!e.getKey().startsWith("OEBPS/fonts/")) continue;
+            String href = e.getKey().substring("OEBPS/".length());
+            out.add(href.substring("fonts/".length()));
+            if (!opf.contains("href=\"" + href + "\" media-type=\"font/ttf\"")) bad.add(href + " is not declared font/ttf");
+            if (!css.contains("url(\"" + href + "\")")) bad.add(href + " has no @font-face");
+            try (var ttf = new org.apache.fontbox.ttf.TTFParser().parse(new org.apache.pdfbox.io.RandomAccessReadBuffer(e.getValue()))) {
+                if (ttf.getUnicodeCmapLookup().getGlyphId('e') <= 0) bad.add(href + " does not draw an « e »");
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The reflow book's look, part of REFLOW: on every book, the reading system keeps the text's size, the measure,
+     * the margins and the paper (no !important, no px or pt font size, nothing of the kind on html or body, no style
+     * but a drawn formula's); every chapter is a chapter section under a root that names its look, its language,
+     * its paragraphs and its alignment; the fonts it embeds are declared, given a face, and load; the package says
+     * what it offers a reader (reading order, no WCAG claim it cannot make, the source of its page numbers) and
+     * that it embeds fonts; its landmarks lead to its contents and its text. On the book set as a novel
+     * (doc_look_book) the identity is measured — serif, scale 1.45, its blue, indented, justified, headings
+     * centred — its figures sized small and wide, and each look embeds its own faces; on doc_chapters, sans, no
+     * accent, spaced, ragged, flush; an unknown look is refused by name.
+     */
+    private static List<String> look(String name, OCDDocument model, byte[] src, byte[] epub) throws Exception {
+        List<String> bad = new ArrayList<>();
+        Map<String, byte[]> m = entries(epub);
+        String css = new String(m.getOrDefault("OEBPS/style.css", new byte[0]), StandardCharsets.UTF_8);
+        String opf = new String(m.getOrDefault("OEBPS/content.opf", new byte[0]), StandardCharsets.UTF_8);
+        String nav = new String(m.getOrDefault("OEBPS/nav.xhtml", new byte[0]), StandardCharsets.UTF_8);
+        String rules = css.replaceAll("(?s)/\\*.*?\\*/", "");
+        if (rules.contains("!important")) bad.add("the stylesheet says !important");
+        if (java.util.regex.Pattern.compile("font-size:\\s*[\\d.]+(px|pt)").matcher(rules).find()) bad.add("the stylesheet sets a font size in px or pt");
+        var root = java.util.regex.Pattern.compile("(?:^|[}\\s,])(html|body)\\s*\\{([^}]*)\\}").matcher(rules);
+        while (root.find()) {
+            String owned = root.group(1).equals("html") ? "width|max-width|margin|background|color|font-size" : "width|max-width|margin|background|color";
+            if (java.util.regex.Pattern.compile("(^|;)\\s*(" + owned + ")[a-z-]*\\s*:").matcher(root.group(2)).find())
+                bad.add("the stylesheet sets what the reading system owns on " + root.group(1) + ": " + root.group(2));
+        }
+        for (var e : m.entrySet()) {
+            if (!e.getKey().matches("OEBPS/chapter-\\d+\\.xhtml")) continue;
+            String ch = new String(e.getValue(), StandardCharsets.UTF_8);
+            if (!ch.matches("(?s).*<html [^>]*lang=\"[^\"]+\" xml:lang=\"[^\"]+\" data-jx-look=\"original\" data-par=\"(indent|space)\" data-align=\"(justify|start)\">.*"))
+                { bad.add(e.getKey() + ": its root names no language, look, paragraphs or alignment"); break; }
+            if (!ch.contains("<body>\n<section epub:type=\"chapter\" role=\"doc-chapter\">")) { bad.add(e.getKey() + " is no chapter section"); break; }
+            var styled = java.util.regex.Pattern.compile("<(?!svg\\b)[a-z][a-z0-9]*\\b[^>]*\\sstyle=").matcher(ch);
+            if (styled.find()) { bad.add(e.getKey() + " styles an element inline: " + styled.group()); break; }
+        }
+        List<String> fonts = embedded(m, bad);
+        if (!fonts.isEmpty() && !(opf.contains("ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/")
+                && opf.contains("<meta property=\"ibooks:specified-fonts\">true</meta>"))) bad.add("the package does not say it embeds fonts");
+        for (String want : List.of("<meta property=\"schema:accessibilityFeature\">readingOrder</meta>", "<meta property=\"schema:accessibilityHazard\">none</meta>",
+                                   "<meta property=\"schema:accessModeSufficient\">"))
+            if (!opf.contains(want)) bad.add("the package does not say " + want);
+        if (opf.contains("conformsTo")) bad.add("the package claims a conformance a conversion cannot judge");
+        if (nav.contains("epub:type=\"page-list\"") && !opf.contains("<meta property=\"pageBreakSource\">")) bad.add("the page-list's source is not named");
+        if (!nav.contains("<a epub:type=\"toc\" href=\"nav.xhtml#toc\">") || !nav.contains("epub:type=\"bodymatter\"")) bad.add("the landmarks do not lead to the contents and the text");
+
+        String measured = sugarcube.jexter.write.BookIdentity.of(model, OCDIndex.of(model)).toString();
+        if (name.startsWith("doc_look_book")) {
+            String id = measured;
+            if (!id.equals("serif, scale 1.45, accent #2f6db5, indent, justify, headings centred")) bad.add("the novel's identity is measured " + id);
+            for (String want : List.of("--jx-stack:var(--jx-serif)", "--jx-scale:1.45", "--jx-accent:#2f6db5", "--jx-head-align:center"))
+                if (!css.contains(want)) bad.add("the book's sheet misses " + want);
+            String book = zipText(epub);
+            if (!book.contains("data-par=\"indent\" data-align=\"justify\"")) bad.add("the chapters do not say indent and justify");
+            if (!book.matches("(?s).*</h1>\n<p class=\"opener lead\">.*")) bad.add("the paragraph that follows a chapter's heading is no opener");
+            if (!book.contains("<figure class=\"small\">") || !book.contains("<figure class=\"wide\">")) bad.add("the figures are not sized small and wide against their column");
+            if (!fonts.equals(List.of("Literata-Bold.ttf", "Literata-Regular.ttf"))) bad.add("the original look of a serif book embeds " + fonts);
+            Map<String, List<String>> faces = Map.of("book", List.of("Literata-Bold.ttf", "Literata-Regular.ttf"),
+                    "clean", List.of("Inter-Bold.ttf", "Inter-Regular.ttf"), "editorial", List.of("Inter-Bold.ttf", "Literata-Regular.ttf"));
+            for (var f : new TreeMap<>(faces).entrySet()) {
+                Map<String, byte[]> other = entries(Conversion.convert(src, "epub-reflow", Map.of("look", f.getKey())).bytes());
+                List<String> got = embedded(other, bad);
+                if (!got.equals(f.getValue())) bad.add("the " + f.getKey() + " look embeds " + got + ", not " + f.getValue());
+                if (!new String(other.get("OEBPS/chapter-1.xhtml"), StandardCharsets.UTF_8).contains("data-jx-look=\"" + f.getKey() + "\"")) bad.add("the " + f.getKey() + " look is not named on the root");
+            }
+            try { Conversion.convert(src, "epub-reflow", Map.of("look", "fancy")); bad.add("an unknown look is written"); }
+            catch (Exception refused) { if (!String.valueOf(refused.getMessage()).contains("unknown look \"fancy\"")) bad.add("an unknown look is refused without its name: " + refused); }
+            String html = new String(Conversion.convert(src, "html", Map.of("look", "book")).bytes(), StandardCharsets.UTF_8);
+            if (!html.contains("data-jx-look=\"book\"") || !html.contains(":root[data-jx-look=book]") || html.contains("@font-face"))
+                bad.add("the HTML page does not carry the look's sheet, or embeds a font");
+        }
+        if (name.equals("doc_chapters.pdf")) {
+            String id = measured;
+            if (!id.startsWith("sans, ") || !id.endsWith("accent none, space, start, headings start")) bad.add("a sans book set ragged with spaced paragraphs is measured " + id);
+            if (css.contains("--jx-accent:")) bad.add("a book with no accent has one");
+            if (!fonts.equals(List.of("Inter-Bold.ttf", "Inter-Regular.ttf"))) bad.add("the original look of a sans book embeds " + fonts);
+        }
         return bad;
     }
 
@@ -1175,7 +1293,7 @@ public final class Gates {
         String drawn = new String(Conversion.convert(plain, "html", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8);
         if (!drawn.matches("(?s).*<svg [^>]*class=\"formula\"[^>]*aria-label=\"α ≤ β2 \\+ 1\".*<path d=\"M.*") || !drawn.contains("plane of the page"))
             bad.add("the analysis's formula is not drawn with its words: " + drawn.replaceAll("(?s).*<body>|</body>.*", "").replaceAll("<path[^>]*>", ""));
-        if (!drawn.contains("<p>γ ≥ δ + 2</p>")) bad.add("a formula on one baseline, in one size, is not left as its text");
+        if (!opens(drawn, "γ ≥ δ + 2</p>")) bad.add("a formula on one baseline, in one size, is not left as its text");
         if (!member(Conversion.convert(plain, "epub-reflow", Map.<String, String>of()).bytes(), ".opf").contains("properties=\"svg\""))
             bad.add("the reflow book does not declare its drawn formula");
         java.util.function.Function<String, Object[]> run = latex -> {

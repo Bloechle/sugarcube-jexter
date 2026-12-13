@@ -120,7 +120,30 @@ public final class EpubPackage {
     /** Full {@code nav.xhtml}: a TOC plus landmarks; {@code pageListInner} (may be empty) is a
      *  {@code page-list} nav. {@code start} is the bodymatter/cover href. */
     public static String navDoc(String title, String tocInner, String start, String pageListInner) {
-        String pageList = pageListInner == null || pageListInner.isBlank() ? "" : """
+        return nav(title, tocInner, """
+                    <li><a epub:type="cover" href="%s">Cover</a></li>
+                    <li><a epub:type="bodymatter" href="%s">Start of Content</a></li>
+                """.formatted(start, start), pageListInner);
+    }
+
+    /** The reflowable book's {@code nav.xhtml}: its landmarks are its table of contents and where its text starts
+     *  ({@code start}, its first chapter) — it has no cover page to lead to, only a cover image.
+     *
+     * @param title         the book's title
+     * @param tocInner      the table of contents' items
+     * @param start         the first chapter's href
+     * @param pageListInner the page-list's items, or blank for none
+     * @return the navigation document
+     */
+    public static String reflowNav(String title, String tocInner, String start, String pageListInner) {
+        return nav(title, tocInner, """
+                    <li><a epub:type="toc" href="nav.xhtml#toc">Table of Contents</a></li>
+                    <li><a epub:type="bodymatter" href="%s">Start of Content</a></li>
+                """.formatted(start), pageListInner);
+    }
+
+    private static String nav(String title, String tocInner, String landmarks, String pageListInner) {
+        String pageList =pageListInner == null || pageListInner.isBlank() ? "" : """
                 <nav epub:type="page-list" role="doc-pagelist" id="page-list" hidden="hidden">
                   <ol>
                 %s  </ol>
@@ -138,13 +161,11 @@ public final class EpubPackage {
                 </nav>
                 <nav epub:type="landmarks" aria-label="Guide" hidden="hidden">
                   <ol>
-                    <li><a epub:type="cover" href="%s">Cover</a></li>
-                    <li><a epub:type="bodymatter" href="%s">Start of Content</a></li>
-                  </ol>
+                %s  </ol>
                 </nav>
                 %s</body>
                 </html>
-                """.formatted(JxText.text(title), JxText.text(title), tocInner, start, start, pageList);
+                """.formatted(JxText.text(title), JxText.text(title), tocInner, landmarks, pageList);
     }
 
     /** One entry of a table of contents: a heading level, its words, its target. */
@@ -401,7 +422,7 @@ public final class EpubPackage {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" \
-                prefix="rendition: http://www.idpf.org/vocab/rendition/#">
+                prefix="rendition: http://www.idpf.org/vocab/rendition/#%s">
                 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                 <dc:identifier id="pub-id">%s</dc:identifier>
                 <dc:title>%s</dc:title>
@@ -413,7 +434,7 @@ public final class EpubPackage {
                 <spine toc="ncx">
                 %s</spine>
                 </package>
-                """.formatted(uid, JxText.text(title), JxText.text(lang), modified, rendition, metaExtra, manifest, spine);
+                """.formatted(prePaginated ? "" : " " + IBOOKS, uid, JxText.text(title), JxText.text(lang), modified, rendition, metaExtra, manifest, spine);
     }
 
     // ── metadata (Dublin Core + accessibility) ──────────────────────────────────
@@ -490,6 +511,44 @@ public final class EpubPackage {
         return sb.toString();
     }
 
+    /** Apple's vocabulary: a reflowable book that embeds fonts says so ({@code ibooks:specified-fonts}), or Books
+     *  sets it in its own. Declared on every reflowable package. */
+    public static final String IBOOKS = "ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/";
+
+    /**
+     * EPUB Accessibility 1.1 discovery metadata of the REFLOWABLE book (the fixed-layout flavours keep
+     * {@link #accessibilityMeta}). What it claims is what the writer made: text in reading order under its headings
+     * and table of contents, the source's pages marked and listed (their source named, {@code pageBreakSource}),
+     * a stylesheet that leaves size, measure and colours to the reader; a picture's text alternative only when every
+     * picture has one. No {@code dcterms:conformsTo}: WCAG conformance is a judgement on the content — every
+     * picture described, the headings right — that a conversion cannot make for its source.
+     *
+     * @param figures    the book shows pictures
+     * @param described  every picture has a text alternative
+     * @param pageList   its navigation carries a page-list
+     * @param math       it holds MathML
+     * @param pageSource what its page numbers are the pages of: an ISBN, else the source document's title and id
+     * @return the {@code <meta>} lines
+     */
+    public static String reflowAccessibility(boolean figures, boolean described, boolean pageList, boolean math, String pageSource) {
+        var sb = new StringBuilder();
+        java.util.function.BiConsumer<String, String> meta = (k, v) -> sb.append("<meta property=\"").append(k).append("\">").append(JxText.text(v)).append("</meta>\n");
+        meta.accept("schema:accessMode", "textual");
+        if (figures) meta.accept("schema:accessMode", "visual");
+        if (!figures || described) meta.accept("schema:accessModeSufficient", "textual");
+        if (figures) meta.accept("schema:accessModeSufficient", "textual,visual");
+        for (String f : List.of("structuralNavigation", "tableOfContents", "readingOrder", "displayTransformability")) meta.accept("schema:accessibilityFeature", f);
+        if (pageList) { meta.accept("schema:accessibilityFeature", "pageNavigation"); meta.accept("schema:accessibilityFeature", "pageBreakMarkers"); }
+        if (figures && described) meta.accept("schema:accessibilityFeature", "alternativeText");
+        if (math) meta.accept("schema:accessibilityFeature", "MathML");
+        meta.accept("schema:accessibilityHazard", "none");
+        meta.accept("schema:accessibilitySummary", "A reflowable book in the reading order of its source, navigable by its headings and its "
+                + "table of contents" + (pageList ? ", each page of the source marked and listed" : "") + "; its type size, margins and "
+                + "colours are the reader's." + (figures ? described ? " Every picture has a text alternative." : " Some pictures have no text alternative." : ""));
+        if (pageList) meta.accept("pageBreakSource", pageSource);
+        return sb.toString();
+    }
+
     private static boolean hasAlt(OCDStructNode s) {
         if (s == null) return false;
         if (!s.alt().isBlank()) return true;
@@ -529,6 +588,7 @@ public final class EpubPackage {
             case "txt"         -> "text/plain";
             case "css"         -> "text/css";
             case "otf"         -> "font/otf";
+            case "ttf"         -> "font/ttf";
             case "icc"         -> "application/vnd.iccprofile";
             default            -> "application/octet-stream";
         };

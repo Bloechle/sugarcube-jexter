@@ -53,7 +53,9 @@ PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTM
   EPUB Accessibility 1.1 metadata.
 - **Reflowable HTML** — semantic HTML5 (headings, paragraphs, lists, tables,
   figures, `<video>`/`<audio>`) generated from the structure tree, beyond the
-  fixed-layout SVG/EPUB facsimile.
+  fixed-layout SVG/EPUB facsimile; in one of four looks (`look`: the book's own
+  identity measured on its pages, or `book`, `clean`, `editorial`), the reflowable
+  EPUB embedding the OFL fonts its look reads in, cut down to its characters.
 - **Embedded media** — audio (mp3) and video (mp4) as first-class resources and
   content nodes, with manifest dimensions/duration/size/hash.
 - **Font compilers** — `GlyfOtf` (TrueType/glyf, embeddable by PDFBox and

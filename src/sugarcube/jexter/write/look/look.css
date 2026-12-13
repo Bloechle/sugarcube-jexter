@@ -1,0 +1,81 @@
+/* jexter reflow: one base, four looks (:root[data-jx-look]). The reading system owns size, measure, margins and
+   paper: no font size on html, no width, margin, background or colour on html or body, no px font size, no
+   !important. The book's measured identity (--jx-stack, --jx-scale, --jx-accent, --jx-head-align) comes first. */
+:root{
+  --jx-serif:"Literata","Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+  --jx-sans:"Inter","Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --jx-mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+}
+body{font-family:var(--jx-stack,var(--jx-sans));line-height:1.5}
+main{display:block;max-width:36em;margin:2.5em auto;padding:0 1.25em}
+
+h1,h2,h3,h4,h5,h6{font-family:var(--jx-head-stack,inherit);font-weight:bold;line-height:1.25;text-align:var(--jx-head-align,start);
+  margin:1.6em 0 .6em;-webkit-hyphens:manual;hyphens:manual;page-break-after:avoid;break-after:avoid}
+h1{font-size:calc((2 * var(--jx-scale,1.25) - 1) * 1em)}
+h2{font-size:calc(var(--jx-scale,1.25) * 1em)}
+h3{font-size:calc((var(--jx-scale,1.25) + 1) * .5em)}
+h4,h5,h6{font-size:1em}
+
+p{margin:0;orphans:2;widows:2;-webkit-hyphens:auto;hyphens:auto}
+[data-par=indent] p{text-indent:1em}
+[data-par=indent] p.opener{text-indent:0}
+[data-par=space] p{text-indent:0;margin-top:.75em;margin-bottom:.75em}
+[data-align=justify] p{text-align:justify}
+[data-align=start] p{text-align:start}
+
+ul,ol{list-style:none;/* an item keeps the page's own marker */margin:.75em 0;padding-left:1.5em}
+li{margin:.2em 0}
+nav.toc ol{padding-left:0}
+
+figure{margin:1.2em 0;text-align:center;page-break-inside:avoid;break-inside:avoid}
+img,svg{max-width:100%}
+img{height:auto}
+figure img{display:block;margin:0 auto}
+figure.small{max-width:60%;margin-left:auto;margin-right:auto}
+figcaption{font-size:.9em;text-align:center;margin-top:.5em;-webkit-hyphens:manual;hyphens:manual}
+svg.formula{display:block;margin:1em auto;height:auto}
+
+table{border-collapse:collapse;margin:1em auto;-webkit-hyphens:manual;hyphens:manual}
+th,td{border:thin solid;border-color:color-mix(in srgb,currentColor 35%,transparent);padding:.3em .6em;text-align:start;vertical-align:top}
+blockquote{margin:1em 1.5em}
+pre,code{font-family:var(--jx-mono)}
+pre{font-size:.9em;white-space:pre-wrap;-webkit-hyphens:manual;hyphens:manual}
+aside{font-size:.9em;margin:1em 0}
+hr{width:30%;margin:1.5em auto;border:0;border-top:thin solid}
+
+/* original: the book's own identity, its headings in its accent */
+:root[data-jx-look=original] h1,:root[data-jx-look=original] h2,:root[data-jx-look=original] h3,
+:root[data-jx-look=original] h4,:root[data-jx-look=original] h5,:root[data-jx-look=original] h6{color:var(--jx-accent,inherit)}
+
+/* book: a novel's page */
+:root[data-jx-look=book]{--jx-stack:var(--jx-serif);--jx-head-stack:var(--jx-serif);--jx-scale:1.3;--jx-head-align:center}
+:root[data-jx-look=book] p{text-indent:1em;margin:0;text-align:justify;-webkit-hyphens:auto;hyphens:auto;font-variant-numeric:oldstyle-nums}
+:root[data-jx-look=book] p.opener{text-indent:0}
+:root[data-jx-look=book] h1,:root[data-jx-look=book] h2{font-weight:normal;font-variant:small-caps;letter-spacing:.05em}
+:root[data-jx-look=book] figcaption{font-style:italic;font-size:.85em;text-align:center}
+:root[data-jx-look=book] blockquote{margin:1em 2em;padding:0;border:0}
+:root[data-jx-look=book] th,:root[data-jx-look=book] td{border:0}
+:root[data-jx-look=book] table{border-top:thin solid;border-bottom:thin solid}
+:root[data-jx-look=book] th[scope=col]{border-bottom:thin solid}
+
+/* clean: a screen's page */
+:root[data-jx-look=clean]{--jx-stack:var(--jx-sans);--jx-head-stack:var(--jx-sans);--jx-scale:1.25;--jx-head-align:start}
+:root[data-jx-look=clean] p{text-indent:0;margin:.8em 0;text-align:start;-webkit-hyphens:manual;hyphens:manual}
+:root[data-jx-look=clean] h1,:root[data-jx-look=clean] h2,:root[data-jx-look=clean] h3,
+:root[data-jx-look=clean] h4,:root[data-jx-look=clean] h5,:root[data-jx-look=clean] h6{font-weight:650}
+:root[data-jx-look=clean] figcaption{font-style:normal;color:color-mix(in srgb,currentColor 65%,transparent)}
+:root[data-jx-look=clean] blockquote{margin:1em 0;padding-left:1em;border-left:3px solid;border-left-color:var(--jx-accent,currentColor)}
+:root[data-jx-look=clean] tr:nth-child(even) td{background:color-mix(in srgb,currentColor 6%,transparent)}
+:root[data-jx-look=clean] table{font-variant-numeric:tabular-nums lining-nums}
+
+/* editorial: a magazine's page */
+:root[data-jx-look=editorial]{--jx-stack:var(--jx-serif);--jx-head-stack:var(--jx-sans);--jx-scale:1.45;--jx-head-align:start}
+:root[data-jx-look=editorial] p{text-indent:0;margin:1.2em 0;text-align:start}
+:root[data-jx-look=editorial] p.lead{font-size:1.15em}
+:root[data-jx-look=editorial] h1,:root[data-jx-look=editorial] h2,:root[data-jx-look=editorial] h3,
+:root[data-jx-look=editorial] h4,:root[data-jx-look=editorial] h5,:root[data-jx-look=editorial] h6{font-weight:700;text-wrap:balance}
+:root[data-jx-look=editorial] blockquote{font-style:italic;font-size:1.15em;margin:1.5em 1em;padding:0;border:0}
+:root[data-jx-look=editorial] figure.wide{max-width:none;margin-left:0;margin-right:0}
+:root[data-jx-look=editorial] figure.wide img{width:100%}
+:root[data-jx-look=editorial] figcaption{font-family:var(--jx-sans);font-size:.8em;text-align:start}
+:root[data-jx-look=editorial] a{color:var(--jx-accent,inherit)}

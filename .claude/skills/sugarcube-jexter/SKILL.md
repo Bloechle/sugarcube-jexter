@@ -398,8 +398,21 @@ Writers (`write`)
 - **A tagged TOCI is an ITEM**: mapped to TOC, its own words were dropped and the book showed empty nested
   `<nav>`s. A TOC is one `<nav class="toc">` with an `<ol>` of its entries.
 - epubcheck 0/0/0 on all THREE flavours (`ocd`, `epub`, `epub-reflow`) —
-  `https://github.com/w3c/epubcheck/releases/download/v5.1.0/epubcheck-5.1.0.zip`. NCX navPoints sharing a
+  `https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip` (5.1.0 agrees). NCX navPoints sharing a
   page share their `playOrder` (`EpubPackage`).
+- **The reflow's look** (`BookIdentity`, `Look`, `write/look/`): one markup, one sheet, four looks under
+  `:root[data-jx-look]`; the reading system owns size, measure, margins and paper (REFLOW checks the sheet). Traps paid for:
+  FontBox's `TTFSubsetter` keeps GSUB/GPOS/GDEF WHOLE by default — tables naming glyph ids the subset renumbers, so a
+  ligature or a kern lands on the wrong glyph: pass the table list (`Look.Font.KEEP`; kerning is lost, measured 20–35 KB a
+  face for a book's characters). A run's last glyph may be a BLANK the source set at the line's end: an edge taken from it
+  read a justified column as ragged (`BookIdentity.extent` skips blanks). The landmarks' `toc` entry leads into
+  `nav.xhtml`, which must then be a spine item (`linear="no"`, last) or epubcheck says RSC-011; `pageBreakSource` is a
+  bare `<meta property>` — `a11y:pageBreakSource` is OPF-027. The deck's `test` stages `src/`'s resources beside the
+  classes (deck 1.12): a class that reads a resource fails on a classpath of bare classes. An indented book set with no
+  space between paragraphs reaches the reflow as long blocks (the segmenter does not cut at an indent): the identity
+  reads the indents line by line, column by column, for that reason — the blocks themselves are the analysis's open
+  item. Judge a look on the bench's `geotopo` and `multicolumn` and on `doc_look_book`, in Chromium at 800 and 390 px
+  (`google-chrome --headless --screenshot --window-size=800,1000 file:///…/OEBPS/chapter-2.xhtml`).
 
 Analysis (`ocd.analysis`)
 - `Liner`, `XYCut`, `Spacer` are INSIDE `Paragrapher`, not stages; `BlockSignals` and `AnalysisStages`

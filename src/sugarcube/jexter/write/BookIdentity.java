@@ -1,0 +1,408 @@
+package sugarcube.jexter.write;
+
+import sugarcube.jexter.core.JxRect;
+import sugarcube.jexter.ocd.model.OCDDocument;
+import sugarcube.jexter.ocd.model.OCDFont;
+import sugarcube.jexter.ocd.model.OCDGlyph;
+import sugarcube.jexter.ocd.model.OCDIndex;
+import sugarcube.jexter.ocd.model.OCDNode;
+import sugarcube.jexter.ocd.model.OCDPath;
+import sugarcube.jexter.ocd.model.OCDStructNode;
+import sugarcube.jexter.ocd.model.OCDText;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * The typographic identity of a book, MEASURED on its pages — what the « original » look of the reflow book
+ * keeps of the source when the reading system owns size, measure, margins and paper: the body face's class
+ * (serif, sans, mono), the heading scale, an accent colour, the paragraph model (a first-line indent or a space
+ * between paragraphs), the body text's alignment and the headings'. Each is read from the geometry and the paint
+ * of the body PARAGRAPHs and the HEADINGs of the structure the writers read; what cannot be measured keeps its
+ * default (sans, 1.25, no accent, space, ragged, headings flush).
+ *
+ * <p>It also says how wide a figure is against the text column it stands in ({@link #fit}), so the reflow can set a
+ * small drawing at a fraction of the measure and a wide one across all of it.
+ */
+public final class BookIdentity {
+
+    /** The class of the body face, which picks the reflow's font stack. */
+    public enum Face { SERIF, SANS, MONO }
+
+    /** The heading scale's bounds: a title set four times the body is not a reading size. */
+    static final double MIN_SCALE = 1.1, MAX_SCALE = 1.6, DEFAULT_SCALE = 1.25;
+    /** A figure narrower than this share of its column is small, wider than {@link #WIDE} is wide. */
+    static final double SMALL = 0.55, WIDE = 0.90;
+    /** The two papers an accent must read on, 3:1 at least (WCAG's ratio for large text): white, and a night blue. */
+    static final int LIGHT = 0xFFFFFF, DARK = 0x151C2E;
+
+    private final Face face;
+    private final double scale;
+    private final int accent;             // 0xRRGGBB, or -1: none
+    private final boolean indent, justify, headCentred;
+    private final Map<Integer, List<JxRect>> columns;   // page → the boxes of its body paragraphs
+    private final double column;          // the median body paragraph's width: a figure's column when its page has none
+    private final OCDIndex ix;
+
+    private BookIdentity(Face face, double scale, int accent, boolean indent, boolean justify, boolean headCentred,
+                         Map<Integer, List<JxRect>> columns, double column, OCDIndex ix) {
+        this.face = face; this.scale = scale; this.accent = accent; this.indent = indent; this.justify = justify;
+        this.headCentred = headCentred; this.columns = columns; this.column = column; this.ix = ix;
+    }
+
+    /** @return the body face's class */
+    public Face face()            { return face; }
+    /** @return the median ratio of the first two heading levels' size to the body's, within [1.1, 1.6] */
+    public double scale()         { return scale; }
+    /** @return whether an accent colour was found that reads on light and dark paper */
+    public boolean hasAccent()    { return accent >= 0; }
+    /** @return the accent as {@code #rrggbb}, or {@code null} */
+    public String accent()        { return accent < 0 ? null : String.format(Locale.ROOT, "#%06x", accent); }
+    /** @return whether a paragraph opens with a first-line indent and no space (else a space and no indent) */
+    public boolean indent()       { return indent; }
+    /** @return whether the body text is justified (else set flush at its start) */
+    public boolean justify()      { return justify; }
+    /** @return whether the headings are centred over their column */
+    public boolean headCentred()  { return headCentred; }
+
+    @Override public String toString() {
+        return face.name().toLowerCase(Locale.ROOT) + ", scale " + String.format(Locale.ROOT, "%.2f", scale)
+                + ", accent " + (hasAccent() ? accent() : "none") + ", " + (indent ? "indent" : "space") + ", "
+                + (justify ? "justify" : "start") + ", headings " + (headCentred ? "centred" : "start");
+    }
+
+    /**
+     * A figure's width against its column: {@code "small"} under 55 % of it, {@code "wide"} over 90 %, else
+     * {@code null}. The column is the body text beside it on its page (the paragraphs it overlaps across, else
+     * every paragraph of the page), or the book's median paragraph when its page holds none.
+     *
+     * @param figure a FIGURE of the structure
+     * @return its class, or {@code null}
+     */
+    public String fit(OCDStructNode figure) {
+        JxRect ink = JxRect.EMPTY;
+        int page = -1;
+        for (OCDStructNode.Ref r : figure.refs()) {
+            OCDNode n = ix.node(r.page(), r.nodeId());
+            if (n == null || page >= 0 && r.page() != page) continue;
+            page = r.page();
+            ink = ink.union(n.ink());
+        }
+        if (page < 0 || ink.isEmpty()) return null;
+        JxRect col = column(page, ink);
+        double width = col == null ? column : col.width();
+        if (width <= 0) return null;
+        double share = ink.width() / width;
+        return share < SMALL ? "small" : share > WIDE ? "wide" : null;
+    }
+
+    /** The column beside {@code box} on {@code page}: the body paragraphs it overlaps across, else all of them. */
+    private JxRect column(int page, JxRect box) {
+        List<JxRect> body = columns.getOrDefault(page, List.of());
+        JxRect over = JxRect.EMPTY, all = JxRect.EMPTY;
+        for (JxRect b : body) {
+            all = all.union(b);
+            if (b.x() < box.right() && box.x() < b.right()) over = over.union(b);
+        }
+        return !over.isEmpty() ? over : !all.isEmpty() ? all : null;
+    }
+
+    // ── the measure ──────────────────────────────────────────────────────────────
+
+    /** One visual line of a block: its ink's left and right edges, its baseline, its dominant size. */
+    private record Line(int page, double left, double right, double base, double size) {}
+
+    /** A block of the structure as it is set: its lines, the glyphs it paints by font, size and colour. */
+    private static final class Block {
+        final OCDStructNode node;
+        final List<Line> lines = new ArrayList<>();
+        final Map<String, Integer> fonts = new HashMap<>();
+        final Map<Double, Integer> sizes = new HashMap<>();
+        final Map<Integer, Integer> colours = new HashMap<>();
+        Block(OCDStructNode node) { this.node = node; }
+
+        /** Its lines on the page it starts on. */
+        List<Line> first() {
+            List<Line> out = new ArrayList<>();
+            for (Line l : lines) if (l.page == lines.get(0).page) out.add(l);
+            return out;
+        }
+
+        JxRect box() {
+            List<Line> f = first();
+            double l = Double.MAX_VALUE, r = -Double.MAX_VALUE, lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
+            for (Line x : f) { l = Math.min(l, x.left); r = Math.max(r, x.right); lo = Math.min(lo, x.base); hi = Math.max(hi, x.base + x.size); }
+            return new JxRect(l, lo, r - l, hi - lo);
+        }
+
+        int glyphs() { int n = 0; for (int v : fonts.values()) n += v; return n; }
+    }
+
+    /**
+     * Measure the identity of {@code doc}.
+     *
+     * @param doc the document
+     * @param ix  its index
+     * @return its identity, defaults where nothing could be measured
+     */
+    public static BookIdentity of(OCDDocument doc, OCDIndex ix) {
+        List<Block> body = new ArrayList<>(), heads = new ArrayList<>();
+        if (doc.structure() != null) walk(doc.structure(), doc, ix, body, heads);
+
+        Map<String, Integer> fonts = new HashMap<>();
+        Map<Double, Integer> sizes = new HashMap<>();
+        for (Block b : body) { b.fonts.forEach((k, v) -> fonts.merge(k, v, Integer::sum)); b.sizes.forEach((k, v) -> sizes.merge(k, v, Integer::sum)); }
+        if (fonts.isEmpty())                                   // no body text in a structure: every run the pages show
+            for (int p = 0; p < doc.pageCount(); p++)
+                doc.page(p).texts().filter(t -> !t.isInvisible() && t.fontId() != null && ix.shows(t)).forEach(t -> fonts.merge(t.fontId(), t.count(), Integer::sum));
+        Face face = face(doc.findFont(most(fonts)));
+        double em = sizes.isEmpty() ? 0 : most(sizes);
+
+        double scale = DEFAULT_SCALE;
+        if (em > 0) {
+            List<Double> ratios = new ArrayList<>();
+            for (Block h : heads) if (h.node.headingLevel() <= 2 && !h.sizes.isEmpty()) ratios.add(most(h.sizes) / em);
+            if (ratios.isEmpty()) for (Block h : heads) if (!h.sizes.isEmpty()) ratios.add(most(h.sizes) / em);
+            if (!ratios.isEmpty()) scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, median(ratios)));
+        }
+
+        Map<Integer, List<JxRect>> columns = new HashMap<>();
+        List<Double> widths = new ArrayList<>();
+        for (Block b : body) {
+            if (b.lines.isEmpty()) continue;
+            JxRect box = b.box();
+            columns.computeIfAbsent(b.lines.get(0).page, k -> new ArrayList<>()).add(box);
+            widths.add(box.width());
+        }
+        Setting set = setting(body, em);
+        return new BookIdentity(face, scale, accent(doc, heads), set.indent(), set.justify(),
+                centred(heads, columns, em), columns, widths.isEmpty() ? 0 : median(widths), ix);
+    }
+
+    /** The body paragraphs and the headings of the tree, in reading order; what a figure, a table, a list, a
+     *  note or a contents list holds is set its own way and says nothing of the body. */
+    private static void walk(OCDStructNode s, OCDDocument doc, OCDIndex ix, List<Block> body, List<Block> heads) {
+        for (OCDStructNode c : OCDStructNode.flow(s.children())) {
+            switch (c.type()) {
+                case PARAGRAPH -> body.add(block(c, doc, ix));
+                case HEADING   -> { heads.add(block(c, doc, ix)); walk(c, doc, ix, body, heads); }
+                case FIGURE, TABLE, LIST, NOTE, TOC, CAPTION, FORMULA, CODE, QUOTE -> { }
+                default        -> { if (!c.isInline()) walk(c, doc, ix, body, heads); }
+            }
+        }
+    }
+
+    /** The lines of what {@code s} references, as they are set: a run on another baseline, or set back to the
+     *  left, opens a line. Upright text only: a turned run has no left or right on the page. */
+    private static Block block(OCDStructNode s, OCDDocument doc, OCDIndex ix) {
+        Block b = new Block(s);
+        Line cur = null;
+        for (OCDStructNode.Ref r : refs(s)) {
+            OCDNode n = ix.node(r.page(), r.nodeId());
+            if (n == null || !ix.shows(n)) continue;
+            for (OCDNode x : n.stream().toList()) {
+                if (!(x instanceof OCDText t) || t.isInvisible() || t.glyphs().isEmpty() || t.fontId() == null
+                        || t.transform().quarterTurns() != 0) continue;
+                double[] x01 = extent(t, doc.findFont(t.fontId()));
+                if (x01 == null) continue;
+                int g = t.count();
+                b.fonts.merge(t.fontId(), g, Integer::sum);
+                b.sizes.merge(Math.round(t.fontSize() * 2) / 2.0, g, Integer::sum);
+                b.colours.merge(t.fill() & 0xFFFFFF, g, Integer::sum);
+                double base = t.transform().apply(0, 0).y(), size = t.fontSize();
+                boolean same = cur != null && cur.page == r.page() && Math.abs(base - cur.base) < 0.6 * Math.max(size, cur.size)
+                        && x01[0] > cur.left - size;
+                if (same) { cur = new Line(cur.page, Math.min(cur.left, x01[0]), Math.max(cur.right, x01[1]), cur.size >= size ? cur.base : base, Math.max(cur.size, size)); b.lines.set(b.lines.size() - 1, cur); }
+                else { cur = new Line(r.page(), x01[0], x01[1], base, size); b.lines.add(cur); }
+            }
+        }
+        return b;
+    }
+
+    /** A node's refs and its inline children's, in order. */
+    private static List<OCDStructNode.Ref> refs(OCDStructNode s) {
+        List<OCDStructNode.Ref> out = new ArrayList<>(s.refs());
+        for (OCDStructNode c : s.children()) if (c.isInline()) out.addAll(refs(c));
+        return out;
+    }
+
+    /** The page x of a run's first inked glyph's origin and of its last one's advance (its font's, else half an em);
+     *  {@code null} when it inks nothing — a blank the source set at a line's end is no edge. */
+    private static double[] extent(OCDText t, OCDFont font) {
+        double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE, adv = 0.5;
+        for (OCDText.Glyph g : t.glyphs()) {
+            OCDGlyph fg = font == null ? null : font.glyph(g.gid());
+            if (g.isBlank() || fg != null && fg.isSpace()) continue;
+            lo = Math.min(lo, g.x());
+            if (g.x() >= hi) { hi = g.x(); adv = fg != null && fg.advance() > 0 ? fg.advance() : 0.5; }
+        }
+        return lo > hi ? null : new double[] { t.transform().apply(lo, 0).x(), t.transform().apply(hi + adv * t.fontSize(), 0).x() };
+    }
+
+    /** The class of a face, by the tokens of its name (a TeX name says its family: cmr, cmss, cmtt…), then by what
+     *  the font itself says (its fixed pitch, the descriptor's serif flag). */
+    static Face face(OCDFont f) {
+        if (f == null) return Face.SANS;
+        String n = ((f.name() == null ? "" : f.name()) + " " + (f.family() == null ? "" : f.family()))
+                .toLowerCase(Locale.ROOT).replaceAll("\\b[a-z]{6}\\+", "");
+        if (n.matches(".*(mono|courier|cmtt|lmtt|sftt|typewriter|consol|menlo).*") || f.isMono()) return Face.MONO;
+        if (n.matches(".*(sans|helvet|arial|verdana|calibri|segoe|roboto|inter|frutiger|futura|gill|myriad|cmss|lmss|sfss|lato|tahoma|trebuchet|avenir|univers|grotesk|poppins|montserrat).*")) return Face.SANS;
+        if (n.matches(".*(serif|times|roman|georgia|garamond|minion|palatino|bookman|cmr|cmti|cmbx|cmsl|lmr|sfrm|sfti|sfbx|ecrm|nimbusrom|termes|pagella|charter|cambria|baskerville|caslon|utopia|literata|bodoni|didot|sabon|plantin|century|constantia).*")) return Face.SERIF;
+        return f.isSerif() ? Face.SERIF : Face.SANS;
+    }
+
+    /** How the body is set: its paragraphs' first lines indented or not, its lines justified or not. */
+    private record Setting(boolean indent, boolean justify) {}
+
+    /**
+     * The body read line by line in the columns it runs in, whatever paragraphs the analysis cut (a book set with
+     * indents and no space reaches it as long blocks, a paragraph to each indent). A paragraph starts where a
+     * block does, after a line that stops short of the column's right edge, or after a wider space; its first
+     * line is indented when it starts half an em to five ems in from the column's left edge.
+     *
+     * <ul>
+     *   <li><b>indent</b>: most paragraphs of two lines or more open indented, and a space wider than the lines'
+     *       (1.3 times) is not what parts them — at three boundaries in four at least: a page stretched to its
+     *       foot (TeX's flush bottom) spaces a few paragraphs set with indents;</li>
+     *   <li><b>justify</b>: 60 % at least of the lines that do not end a paragraph (one followed by an indent or a
+     *       space, or a column's last) reach both edges of their column, within a third of an em — a ragged
+     *       column's lines stop at every distance from its edge.</li>
+     * </ul>
+     */
+    private static Setting setting(List<Block> body, double em) {
+        if (em <= 0) return new Setting(false, false);
+        int starts = 0, indented = 0, lines = 0, flush = 0;
+        List<Double> pitch = new ArrayList<>(), parted = new ArrayList<>();   // line to line; paragraph to paragraph
+        Line before = null;                                                   // the last line of the block before
+        for (Block b : body) {
+            boolean opens = true;
+            for (List<Line> seg : segments(b.lines)) {
+                double left = Double.MAX_VALUE;
+                List<Double> rights = new ArrayList<>(), steps = new ArrayList<>();
+                for (int i = 0; i < seg.size(); i++) {
+                    left = Math.min(left, seg.get(i).left);
+                    rights.add(seg.get(i).right);
+                    if (i > 0) steps.add(seg.get(i - 1).base - seg.get(i).base);
+                }
+                double right = median(rights), step = steps.isEmpty() ? 0 : median(steps);
+                pitch.addAll(steps);
+                if (opens && before != null && before.page == seg.get(0).page && before.base > seg.get(0).base
+                        && before.left < seg.get(0).right && seg.get(0).left < before.right)
+                    parted.add(before.base - seg.get(0).base);
+                for (int i = 0; i < seg.size(); i++) {
+                    Line l = seg.get(i), next = i + 1 < seg.size() ? seg.get(i + 1) : null;
+                    double in = l.left - left;
+                    boolean spaced = i > 0 && step > 0 && seg.get(i - 1).base - l.base > 1.3 * step;
+                    boolean start = i == 0 ? opens : spaced || seg.get(i - 1).right < right - 1.5 * em;
+                    if (i > 0 && start) parted.add(seg.get(i - 1).base - l.base);
+                    if (start && next != null) { starts++; if (in >= 0.5 * em && in <= 5 * em) indented++; }
+                    boolean ends = next == null || next.left - left >= 0.5 * em || step > 0 && l.base - next.base > 1.3 * step;
+                    if (!ends) { lines++; if (Math.abs(l.right - right) <= em / 3 && (i == 0 || Math.abs(in) <= em / 3)) flush++; }
+                }
+                opens = false;
+            }
+            if (!b.lines.isEmpty()) before = b.lines.get(b.lines.size() - 1);
+        }
+        double line = pitch.isEmpty() ? 0 : median(pitch);
+        int wide = 0;
+        for (double g : parted) if (line > 0 && g > 1.3 * line) wide++;
+        boolean spaced = !parted.isEmpty() && wide >= 0.75 * parted.size();
+        return new Setting(starts >= 2 && 2 * indented >= starts && !spaced, lines >= 3 && flush >= 0.6 * lines);
+    }
+
+    /** A block's lines cut where they leave a column: onto another page, up into the next column, or beside it. */
+    private static List<List<Line>> segments(List<Line> lines) {
+        List<List<Line>> out = new ArrayList<>();
+        Line prev = null;
+        for (Line l : lines) {
+            boolean goesOn = prev != null && prev.page == l.page && l.base < prev.base - 0.5 * l.size
+                    && l.left < prev.right && prev.left < l.right;
+            if (!goesOn) out.add(new ArrayList<>());
+            out.get(out.size() - 1).add(l);
+            prev = l;
+        }
+        return out;
+    }
+
+    /** Most headings stand in the middle of the column beside them, clear of its left edge. */
+    private static boolean centred(List<Block> heads, Map<Integer, List<JxRect>> columns, double em) {
+        if (em <= 0) return false;
+        int seen = 0, centred = 0;
+        for (Block h : heads) {
+            if (h.lines.isEmpty()) continue;
+            Line l = h.lines.get(0);
+            JxRect col = JxRect.EMPTY, all = JxRect.EMPTY;
+            for (JxRect b : columns.getOrDefault(l.page, List.of())) { all = all.union(b); if (b.x() < l.right && l.left < b.right()) col = col.union(b); }
+            if (col.isEmpty()) col = all;
+            if (col.isEmpty()) continue;
+            seen++;
+            double mid = (l.left + l.right) / 2;
+            if (Math.abs(mid - col.cx()) <= Math.max(0.04 * col.width(), 0.5 * em) && l.left - col.x() >= 1.5 * em) centred++;
+        }
+        return seen > 0 && 2 * centred > seen;
+    }
+
+    /** The headings' own colour when it is one (not black, not a grey) and paints a third of their glyphs at least,
+     *  else the colour of the page's rules (thin, long, horizontal); kept only if it reads on both papers. */
+    private static int accent(OCDDocument doc, List<Block> heads) {
+        Map<Integer, Integer> colours = new HashMap<>();
+        int all = 0;
+        for (Block h : heads) { h.colours.forEach((k, v) -> colours.merge(k, v, Integer::sum)); all += h.glyphs(); }
+        colours.keySet().removeIf(c -> !chromatic(c));
+        Integer c = colours.isEmpty() ? null : most(colours);
+        if (c != null && 3 * colours.get(c) < all) c = null;
+        if (c == null) {
+            Map<Integer, Integer> rules = new HashMap<>();
+            for (int p = 0; p < doc.pageCount(); p++)
+                doc.page(p).nodes().forEach(n -> {
+                    if (!(n instanceof OCDPath path)) return;
+                    JxRect ink = path.ink();
+                    if (ink.isEmpty() || ink.height() > 3 || ink.width() < 36) return;
+                    int rgb = (path.isStroked() ? path.stroke() : path.fill()) & 0xFFFFFF;
+                    if (chromatic(rgb)) rules.merge(rgb, (int) ink.width(), Integer::sum);
+                });
+            c = rules.isEmpty() ? null : most(rules);
+        }
+        return c != null && contrast(c, LIGHT) >= 3 && contrast(c, DARK) >= 3 ? c : -1;
+    }
+
+    /** A colour, not black and not a grey: its channels apart by a sixth of their range at least. */
+    private static boolean chromatic(int rgb) {
+        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+        return Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) >= 43;
+    }
+
+    /** WCAG's contrast ratio of two sRGB colours. */
+    static double contrast(int a, int b) {
+        double la = luminance(a), lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    private static double luminance(int rgb) {
+        double l = 0;
+        double[] w = { 0.2126, 0.7152, 0.0722 };
+        for (int i = 0; i < 3; i++) {
+            double c = (rgb >> (16 - 8 * i) & 255) / 255.0;
+            l += w[i] * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        }
+        return l;
+    }
+
+    /** The key with the largest count; ties to the first in key order, so a measure never depends on hashing. */
+    private static <K extends Comparable<K>> K most(Map<K, Integer> m) {
+        K best = null;
+        for (Map.Entry<K, Integer> e : new TreeMap<>(m).entrySet()) if (best == null || e.getValue() > m.get(best)) best = e.getKey();
+        return best;
+    }
+
+    private static double median(List<Double> v) {
+        List<Double> s = new ArrayList<>(v);
+        s.sort(null);
+        int n = s.size();
+        return n % 2 == 1 ? s.get(n / 2) : (s.get(n / 2 - 1) + s.get(n / 2)) / 2;
+    }
+}
