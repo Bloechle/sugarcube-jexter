@@ -1329,7 +1329,7 @@ public final class Gates {
         String copied = pdfText(pdf.toByteArray());
         for (String w : text) if (!copied.contains(w)) bad.add("redrawn: \"" + w + "\" cannot be copied from the PDF (" + copied.strip() + ")");
 
-        // an engine that pads its boxes (Azure's are taller than the letters): the words are measured in the
+        // an engine that pads its boxes (some engines' boxes are taller than the letters): the words are measured in the
         // picture, so they come out the size the snug boxes give, not set at the padding (where all were refused)
         List<sugarcube.jexter.core.OcrClient.Word> padded = new ArrayList<>();
         for (var w : read.apply(new double[]{0.99, 0.95, 0.9, 0.97})) padded.add(new sugarcube.jexter.core.OcrClient.Word(

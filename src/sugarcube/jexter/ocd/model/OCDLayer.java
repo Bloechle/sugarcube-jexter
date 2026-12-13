@@ -18,7 +18,7 @@ public final class OCDLayer {
     private int     order;            // stacking / panel order
     private Recognition recognition;  // what made this layer's text, when it was read from the picture; null = not a recognition
 
-    /** How a recognition layer's text was obtained: the OCR {@code engine} that read it (e.g. {@code azure-read}),
+    /** How a recognition layer's text was obtained: the OCR {@code engine} that read it (e.g. {@code tesseract}),
      *  and the {@code prep} the picture went through before the engine saw it ({@code null} = the picture as
      *  stored; {@code zigzag-gray}, {@code zigzag-gray-despeckle}). Two readings that differ in either are two layers.
      *  FORMAT §B4b. */

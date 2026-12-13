@@ -86,7 +86,7 @@ book, not a model).
   "analysis": {                            // only when analysis ran
     "textSegmented": true, "headingsDetected": true },
   "layers": [ { "id", "name", "visible", "order",       // PDF OCGs and authored layers, when any
-                "ocr": { "engine": "azure-read",          // ocr: a recognition layer only (§B4b)
+                "ocr": { "engine": "tesseract",           // ocr: a recognition layer only (§B4b)
                          "prep": "zigzag-gray" } } ],     //   prep: what the picture went through first
   "outputIntent": {                        // the source's first /OutputIntents entry, when any
     "subtype": "GTS_PDFX", "conditionId": "FOGRA27", "condition": "…",
@@ -678,7 +678,7 @@ is invented for it — the page, the layer, the run and the paragraph all keep t
 
 ```json
 "layers": [ { "id": "ocr", "name": "Recognized text", "visible": true, "order": 0,
-              "ocr": { "engine": "azure-read" } } ]
+              "ocr": { "engine": "tesseract" } } ]
 ```
 
 - **The picture is the page's base stratum**, stored byte for byte. The reading never touches it.

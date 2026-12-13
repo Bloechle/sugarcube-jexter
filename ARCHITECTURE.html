@@ -237,7 +237,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <h2>At a glance</h2>
   <p class="lead">Counted on 2026-12-13, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>149</b><span>Java files of our own, ZigZag's copy included (29,847 lines)</span></div>
+    <div class="fact"><b>149</b><span>Java files of our own, ZigZag's copy included (29,932 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>12</b><span>targets in <code>Conversion.Target</code></span></div>
@@ -343,8 +343,8 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
       <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
       <tr><td><code>pdfimport</code></td><td>15</td><td>3,692</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
       <tr><td><code>write</code></td><td>12</td><td>3,371</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures</td><td>core, model, analysis, render, io, font, assist</td></tr>
-      <tr><td><code>imageimport</code></td><td>2</td><td>724</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
-      <tr><td><code>bind</code></td><td>3</td><td>279</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
+      <tr><td><code>imageimport</code></td><td>3</td><td>969</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text; <code>TranscriptOcr</code> lays a model's transcript on the picture's words</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
+      <tr><td><code>bind</code></td><td>2</td><td>119</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
       <tr><td><code>assist</code></td><td>4</td><td>1,165</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
       <tr><td><code>(root)</code></td><td>2</td><td>601</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
       <tr><td><code>cli</code></td><td>1</td><td>75</td><td><code>Redact</code>: audit and apply, with exit codes</td><td>root, core, model, redact</td></tr>
@@ -704,7 +704,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
   <h2>A scan or a photo</h2>
   <ol class="rules">
     <li><code>ImageImporter</code> takes a PNG, a JPEG, a multi-page TIFF or a page set (a ZIP of pictures, <code>pages.json</code> their order): one page a frame, the frame stored byte for byte and painted full-page.</li>
-    <li>The OCR engine the host bound (<code>OcrEngines.bindFromEnv()</code>: Azure or Tesseract, never named by a request) reads the picture — prepared by ZigZag when <code>ocrPrep</code> asks.</li>
+    <li>The OCR engine the host bound (<code>OcrEngines.bindFromEnv()</code>: Tesseract, or the host's own — a model's transcript laid on the picture's words by <code>TranscriptOcr</code> — never named by a request) reads the picture — prepared by ZigZag when <code>ocrPrep</code> asks.</li>
     <li>Its words land in a <b>recognition layer</b> as invisible runs filling their boxes, each with its confidence; the layer names the engine and the preparation.</li>
     <li><code>ocrText=redrawn</code>: each word read with confidence ≥ 0.8 is erased from the picture and set as real text (<code>Redraw</code>); a doubtful word keeps its pixels.</li>
     <li>Then the same <code>Analysis.run</code> as any document, which builds the layer's paragraphs inside it.</li>
@@ -760,7 +760,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
     <div class="card"><h3>XML and text are clean</h3><p>Every parse goes through <code>JxXml.secureBuilder()</code> (no DOCTYPE); text entering the model is sanitized (<code>JxText.sanitize</code>); the input kind is sniffed from its bytes.</p></div>
     <div class="card"><h3>Links and passengers</h3><p>A link keeps only <code>http</code>, <code>https</code> or <code>mailto</code> (<code>OCDLink.uri</code>); a file riding in a container is data under a clean path (<code>OCDVocab.isPassenger</code>).</p></div>
     <div class="card"><h3>Static files stay in the web root</h3><p>Served only when their real path lies inside it; a download is named by <code>WebApp.disposition</code> (RFC 5987).</p></div>
-    <div class="card"><h3>Secrets stay outside</h3><p>The OCR engine's endpoint and key come from the host's environment (<code>JEXTER_AZURE_OCR_*</code>), never from the repository or a request.</p></div>
+    <div class="card"><h3>Secrets stay outside</h3><p>An OCR engine's settings, and a model's key, come from the host's environment, never from the repository or a request.</p></div>
   </div>
 </div>
 </section>

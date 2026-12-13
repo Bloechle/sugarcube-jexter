@@ -190,7 +190,7 @@ public class ReflowBench {
             for (int p : s.pages) items.add(new Item(s.name + "-p" + p, ocd, p, truths.get(s.name + ":" + p)));
         }
         if (only.isEmpty() || only.contains("scan")) {
-            if (!ocr) System.out.println("- scan skipped: no OCR engine bound (JEXTER_OCR=tesseract|azure)");
+            if (!ocr) System.out.println("- scan skipped: no OCR engine bound (JEXTER_OCR=tesseract, or --ocr=claude)");
             else if (!pdfs.keySet().containsAll(Arrays.stream(SCAN).map(x -> x[0]).toList())) System.out.println("- scan skipped: its sources are missing");
             else {
                 File zip = makeScan(pdfs);
