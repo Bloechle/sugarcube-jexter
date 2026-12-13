@@ -81,10 +81,29 @@ public final class SvgWriter {
     }
 
     public static String render(OCDDocument doc, OCDPage page, boolean annotations) {
-        return render(doc, page, annotations, FontSrc.LINKED);
+        return render(doc, page, annotations, FontSrc.LINKED, false);
     }
 
     public static String render(OCDDocument doc, OCDPage page, boolean annotations, FontSrc fontSrc) {
+        return render(doc, page, annotations, fontSrc, false);
+    }
+
+    /** The page as a FACSIMILE, the picture of an accessible fixed-layout page ({@link EpubWriter}): the same paint,
+     *  byte for byte, but hidden from assistive technology ({@code aria-hidden}, never focusable) and without its
+     *  links — the page's {@link TextLayer} carries its words and its links, in reading order, and a focusable link
+     *  inside a hidden picture is a link no one can reach. The links paint nothing: the pixels are the page's.
+     *
+     * @param doc         the document
+     * @param page        the page
+     * @param annotations draw the page's annotations
+     * @return the {@code <svg>} element, its fonts linked beside the page
+     */
+    public static String facsimile(OCDDocument doc, OCDPage page, boolean annotations) {
+        return render(doc, page, annotations, FontSrc.LINKED, true)
+                .replaceFirst("(?s)^<\\?xml[^>]*\\?>\\s*", "");
+    }
+
+    private static String render(OCDDocument doc, OCDPage page, boolean annotations, FontSrc fontSrc, boolean facsimile) {
         double w = page.displayWidth(), h = page.displayHeight();         // visual size (rotation-swapped) → viewBox
         var styles = new LinkedHashMap<String, String>();   // css decl  -> class name
         var faces  = new LinkedHashMap<String, String>();   // font family -> @font-face
@@ -95,11 +114,12 @@ public final class SvgWriter {
         for (OCDNode node : OCDNode.inPaintOrder(page.content())) node(body, doc, page, node, styles, faces, clips, grads, fontSrc);
         if (annotations) annotations(body, page);
         // the links over the paint: in a book (fonts linked beside the page) an internal one leads to its sibling page
-        SvgPaint.links(body, page, fontSrc == FontSrc.LINKED);
+        if (!facsimile) SvgPaint.links(body, page, fontSrc == FontSrc.LINKED);
 
         var sb = new StringBuilder(body.length() + 1024);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" ")
+          .append(facsimile ? "aria-hidden=\"true\" focusable=\"false\" " : "")
           .append("viewBox=\"").append(viewBox(page)).append("\" ")
           .append("width=\"").append(fmt(w)).append("\" height=\"").append(fmt(h)).append("\">\n");
         sb.append("<style>\n");
@@ -220,7 +240,7 @@ public final class SvgWriter {
      *  family with the right glyph positions: letters adrift in their own advances, the disfigurement that
      *  looks like a bug in the engine. The generic comes from the FONT, never from a guess — the producer's
      *  own {@code /Flags} classification — so the miss stays a near miss. */
-    private static String stack(OCDDocument doc, String fam, String fontId) {
+    static String stack(OCDDocument doc, String fam, String fontId) {
         OCDFont df = doc.findFont(fontId);
         String generic = df == null ? "sans-serif" : df.isMono() ? "monospace" : df.isSerif() ? "serif" : "sans-serif";
         return fam + "," + generic;
@@ -368,6 +388,22 @@ public final class SvgWriter {
         return page.rotation() != 0
                 ? "0 0 " + fmt(page.displayWidth()) + ' ' + fmt(page.displayHeight())
                 : fmt(win.x()) + ' ' + fmt(win.y()) + ' ' + fmt(win.width()) + ' ' + fmt(win.height());
+    }
+
+    /** Page space → the page's CSS pixels, the frame the root {@code <svg>} is laid out in: the page flip, then the
+     *  {@link #viewBox} window (upright) or the {@link #rotation} carrier — the same three steps the written page
+     *  takes, as one transform, for what is laid over it ({@link TextLayer}). */
+    static JxTransform view(OCDPage page) {
+        JxRect win = page.svgWindow();
+        JxTransform shift = new JxTransform(1, 0, 0, 1, -win.x(), -win.y());
+        double cw = win.width(), ch = win.height();
+        JxTransform turn = switch (page.rotation()) {
+            case 90  -> new JxTransform(0, 1, -1, 0, ch, 0);
+            case 180 -> new JxTransform(-1, 0, 0, -1, cw, ch);
+            case 270 -> new JxTransform(0, -1, 1, 0, 0, cw);
+            default  -> new JxTransform(1, 0, 0, 1, 0, 0);
+        };
+        return turn.concat(shift).concat(pageFlip(page));
     }
 
     /** The rotation carrier's transform, or {@code null} for an upright page. Content is laid out in
