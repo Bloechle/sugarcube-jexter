@@ -1415,7 +1415,7 @@ public final class Gates {
         tg.dispose();
         var tout = new ByteArrayOutputStream();
         ImageIO.write(typed, "png", tout);
-        var transcript = new sugarcube.jexter.imageimport.TranscriptOcr("gate", (img, lang) -> List.of("Keeper From Years", "The jetty is long", "a line it never had", "and the lamp turns"));
+        var transcript = new sugarcube.jexter.imageimport.TranscriptOcr("gate", (img, lang) -> List.of("Keeper From Years", "The jetty is long", "Fig. 3", "and the lamp turns"));
         List<sugarcube.jexter.core.OcrClient.Word> laid = transcript.read(tout.toByteArray(), null);
         String order = String.join(" ", laid.stream().map(sugarcube.jexter.core.OcrClient.Word::text).toList());
         if (!order.equals("Keeper From Years The jetty is long and the lamp turns")) bad.add("transcript: laid as " + order);
