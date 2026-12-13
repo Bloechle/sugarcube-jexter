@@ -405,6 +405,13 @@ Writers (`write`)
   owner's; a `Link` element holds its annotation but not the link's words (ownership is per run, a link covers part
   of one); no `Lbl` (the marker stays in `LBody`); no `Note` fixture; the language falls back to « en », logged,
   when none is declared or detected.
+- **A picture is stored once** (`OCDDocument.storeImage`, content-addressed by its bytes): a logo or a background
+  drawn on every page was one resource per placement (a course: 324 images for 46 pictures, 4.2 MB for 0.6). A node is
+  changed by a FRESH resource, never in place (the redactor's way), so a shared one is never altered under another page.
+  Every raster the engine encodes goes through `JxRaster.png`: paletted when it holds 256 colours or fewer (a PDF's
+  indexed photograph decoded to 24-bit took twice its source's bytes). Under `imageQuality`, few colours alone do not
+  make a GRAPHIC (`Pictures.graphic`: flat areas too, or 64 colours at most): a photograph reduced to 256 colours is a
+  photograph and goes JPEG (a report's full-page pictures, 1.2 MB of PNG each). Fixture `image_shared`, gate CALLER.
 - **Pictures for reading** (`write.Pictures`, options `imageMaxDpi` · `imageQuality`, both 0 = off): Conversion fits the
   MODEL's pictures for the reading targets only (both EPUBs, HTML) — each sized to its LARGEST placement (group
   transforms composed), a photograph (opaque, over 256 colours sampled) as JPEG, transparency and few colours kept

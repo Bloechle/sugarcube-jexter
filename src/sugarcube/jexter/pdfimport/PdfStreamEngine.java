@@ -44,7 +44,6 @@ import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDPath;
 import sugarcube.jexter.ocd.model.OCDText;
 
-import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Shape;
@@ -55,7 +54,6 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -468,11 +466,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
 
     /** A raster stored once as a PNG resource; its ref. */
     protected String storePng(BufferedImage img) throws IOException {
-        String ref = doc.newImageRef("png");
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        ImageIO.write(img, "png", buf);
-        doc.addImage(ref, buf.toByteArray());
-        return ref;
+        return doc.storeImage("png", sugarcube.jexter.core.JxRaster.png(img));
     }
 
     /** A raster as the image node that paints it over {@code box} (page space, Y-up; the image is top-down). */
@@ -573,8 +567,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
             pw = pdImage.getWidth();
             ph = pdImage.getHeight();
             if (pw <= 0 || ph <= 0) return;
-            ref = doc.newImageRef("jpg");
-            doc.addImage(ref, jpeg);
+            ref = doc.storeImage("jpg", jpeg);
         } else {
             // PDF states the size in the dictionary, and a few bytes of deflate can back 40000 × 40000 pixels: PDFBox
             // buffers the whole decoded stream before a pixel is drawn, so the size is checked BEFORE decoding.

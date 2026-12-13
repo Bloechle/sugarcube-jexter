@@ -90,6 +90,7 @@ final class Fixtures {
         FEATURES.put("image_cmyk_jpeg", (Page) Fixtures::jpegCmyk);
         FEATURES.put("image_1bit", (Page) Fixtures::bilevel);
         FEATURES.put("image_pictures", (Page) Fixtures::pictures);
+        FEATURES.put("image_shared", (Whole) Fixtures::sharedImages);
         FEATURES.put("page_mixed_sizes", (Whole) Fixtures::mixedSizes);
         FEATURES.put("page_rotate", (Whole) Fixtures::rotate);
         FEATURES.put("page_mediabox_cropbox", (Whole) Fixtures::cropBox);
@@ -1010,6 +1011,36 @@ final class Fixtures {
         for (int y = 0; y < 600; y++)
             for (int x = 0; x < 600; x++) bits.setRGB(x, y, (x / 30 + y / 30) % 2 == 0 ? 0xFF000000 : 0xFFFFFFFF);
         cs.drawImage(LosslessFactory.createFromImage(d.pdf, bits), 130 * MM, H - 180 * MM, 40 * MM, 40 * MM);
+    }
+
+    /** A logo drawn on every page and twice on the first, as one XObject, then once more as a SECOND XObject holding
+     *  the same pixels (a layout program embedding the same file twice), beside two other pictures: a graphic of
+     *  four flat colours, and a photograph a layout program reduced to 200 colours (busy, no flat area). */
+    private static void sharedImages(Doc d) throws IOException {
+        BufferedImage logo = new BufferedImage(120, 60, BufferedImage.TYPE_INT_RGB), stripes = new BufferedImage(120, 60, BufferedImage.TYPE_INT_RGB),
+                      reduced = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
+        int[] four = { 0x1F4E79, 0xF2C14E, 0xE5E5E5, 0xC0392B };
+        java.util.Random rnd = new java.util.Random(11);
+        for (int y = 0; y < 60; y++)
+            for (int x = 0; x < 120; x++) { logo.setRGB(x, y, (x * 2) << 16 | (y * 4) << 8 | 160); stripes.setRGB(x, y, four[(x / 30 + y / 30) % 4]); }
+        for (int y = 0; y < 400; y++)
+            for (int x = 0; x < 600; x++) {
+                int k = Math.min(199, Math.max(0, (x + y) * 200 / 1000 + rnd.nextInt(21) - 10));   // 200 levels, grained
+                reduced.setRGB(x, y, (k + 40) << 16 | (k / 2 + 60) << 8 | (220 - k));
+            }
+        var once = LosslessFactory.createFromImage(d.pdf, logo);
+        for (int p = 1; p <= 2; p++)
+            try (var cs = d.page(A4)) {
+                d.header(cs, "image_shared");
+                text(cs, d.sans(), 12, 20 * MM, H - 40 * MM, "Page " + p + " of a report that carries its logo on every page.");
+                cs.drawImage(once, 20 * MM, H - 80 * MM, 40 * MM, 20 * MM);
+                if (p == 1) cs.drawImage(once, 120 * MM, H - 80 * MM, 40 * MM, 20 * MM);
+                if (p == 2) {
+                    cs.drawImage(LosslessFactory.createFromImage(d.pdf, logo), 120 * MM, H - 80 * MM, 40 * MM, 20 * MM);
+                    cs.drawImage(LosslessFactory.createFromImage(d.pdf, stripes), 20 * MM, H - 120 * MM, 40 * MM, 20 * MM);
+                    cs.drawImage(LosslessFactory.createFromImage(d.pdf, reduced), 20 * MM, H - 230 * MM, 150 * MM, 100 * MM);
+                }
+            }
     }
 
     // ── pages and documents ──────────────────────────────────────────────────────

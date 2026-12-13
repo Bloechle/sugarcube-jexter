@@ -20,13 +20,11 @@ import sugarcube.jexter.ocd.model.OCDStructNode;
 import sugarcube.jexter.ocd.model.OCDStructure;
 import sugarcube.jexter.ocd.model.OCDText;
 
-import javax.imageio.ImageIO;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.geom.Area;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -396,11 +394,7 @@ public final class Redactor {
         g.setColor(new Color(fill, true));
         g.fill(px);
         g.dispose();
-        ByteArrayOutputStream png = new ByteArrayOutputStream();
-        ImageIO.write(out, "png", png);
-        String ref = doc.newImageRef("png");
-        doc.addImage(ref, png.toByteArray());
-        im.resourceRef(ref);
+        im.resourceRef(doc.storeImage("png", JxRaster.png(out)));
         return im;
     }
 

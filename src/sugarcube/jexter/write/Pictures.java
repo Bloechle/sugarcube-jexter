@@ -37,9 +37,11 @@ import java.util.Set;
  *   <li><b>{@code imageMaxDpi}</b> — no picture keeps more pixels than this resolution needs at the LARGEST size
  *       the document shows it (a picture placed twice is sized for its bigger placement); fewer are never
  *       invented.</li>
- *   <li><b>{@code imageQuality}</b> — an opaque picture of many colours (a photograph) is written as a JPEG of
- *       this quality; one with transparency, or of few colours (a diagram, a scan of text, a logo), stays
- *       lossless, where JPEG would blur its edges and ring its flat colours.</li>
+ *   <li><b>{@code imageQuality}</b> — an opaque photograph is written as a JPEG of this quality; a picture with
+ *       transparency, or a GRAPHIC (a diagram, a scan of text, a logo: few colours laid in flat areas), stays
+ *       lossless, where JPEG would blur its edges and ring its flat colours. Few colours alone do not make a
+ *       graphic: a photograph a layout program reduced to 256 colours is still a photograph (a report's full-page
+ *       pictures, 1.2 MB of PNG each, stayed PNG while a JPEG held them in a fifth).</li>
  * </ul>
  *
  * <p>A picture is replaced only by fewer bytes: a recompression that grows it is dropped. One whose format changes
@@ -77,7 +79,10 @@ public record Pictures(int maxDpi, int quality) {
      */
     public boolean any() { return maxDpi > 0 || quality > 0; }
 
-    static final int FEW_COLOURS = 256;     // distinct colours at most in a picture kept lossless (sampled)
+    static final int FEW_COLOURS = 256;     // distinct colours at most in a graphic (sampled)
+    static final int FEWEST = 64;           // a picture this sparing is a graphic however busy (an icon, a tint)
+    static final double FLAT = 0.5;         // a graphic's share of pixels the same as their neighbour; a photograph's
+                                            // measured 0.13–0.28 at 256 colours, diagrams and logos 0.5–0.99
     static final double WORTH = 0.95;      // a downscale under 5 % is not worth a re-encoding
 
     /** What the pass did: the pictures' bytes before and after, how many it resized and re-encoded. */
@@ -100,7 +105,7 @@ public record Pictures(int maxDpi, int quality) {
      */
     public Encoded drawn(BufferedImage img) {
         byte[] png = encode(img, 0);
-        if (quality > 0 && !fewColours(img)) {
+        if (quality > 0 && !graphic(img)) {
             byte[] jpg = encode(img, quality);
             if (jpg != null && (png == null || jpg.length < png.length)) return new Encoded(jpg, "jpg", "image/jpeg");
         }
@@ -144,7 +149,7 @@ public record Pictures(int maxDpi, int quality) {
                     smaller = true;
                 }
             }
-            boolean photo = quality > 0 && !transparent(img) && !fewColours(img);
+            boolean photo = quality > 0 && !transparent(img) && !graphic(img);
             byte[] out = smaller || photo ? encode(img, photo ? quality : 0) : null;
             if (out == null || out.length >= data.length) { after += data.length; continue; }
             after += out.length;
@@ -227,21 +232,26 @@ public record Pictures(int maxDpi, int quality) {
         return false;
     }
 
-    /** Whether a sample of the picture holds {@link #FEW_COLOURS} colours or fewer: a diagram, text, a logo. */
-    private static boolean fewColours(BufferedImage img) {
+    /** Whether the picture is a graphic — a diagram, text, a logo: on a sample, {@link #FEW_COLOURS} colours or
+     *  fewer, laid in flat areas (a share of {@link #FLAT} the same as the pixel beside them) unless there are
+     *  {@link #FEWEST} or fewer. */
+    private static boolean graphic(BufferedImage img) {
         Set<Integer> seen = new HashSet<>();
-        int stepX = Math.max(1, img.getWidth() / 256), stepY = Math.max(1, img.getHeight() / 256);
+        int stepX = Math.max(1, img.getWidth() / 256), stepY = Math.max(1, img.getHeight() / 256), same = 0, pairs = 0;
         for (int y = 0; y < img.getHeight(); y += stepY)
-            for (int x = 0; x < img.getWidth(); x += stepX)
-                if (seen.add(img.getRGB(x, y) & 0xFFFFFF) && seen.size() > FEW_COLOURS) return false;
-        return true;
+            for (int x = 0; x < img.getWidth(); x += stepX) {
+                int c = img.getRGB(x, y) & 0xFFFFFF;
+                if (seen.add(c) && seen.size() > FEW_COLOURS) return false;
+                if (x + 1 < img.getWidth()) { pairs++; if ((img.getRGB(x + 1, y) & 0xFFFFFF) == c) same++; }
+            }
+        return seen.size() <= FEWEST || same >= FLAT * pairs;
     }
 
     /** PNG ({@code quality} 0) or JPEG of {@code quality}; null when no writer takes it. */
     private static byte[] encode(BufferedImage img, int quality) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            if (quality <= 0) return ImageIO.write(img, "png", out) ? out.toByteArray() : null;
+            if (quality <= 0) return JxRaster.png(img);
             BufferedImage rgb = img;
             if (img.getType() != BufferedImage.TYPE_INT_RGB) {
                 rgb = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_RGB);

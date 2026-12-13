@@ -93,7 +93,25 @@ public final class OCDDocument {
      *  redactor {@code img_0001.png} again, and it overwrote an image other pages still painted. */
     public String newImageRef(String ext) { return fresh("img", ext, images, () -> ++imageSeq); }
 
-    public OCDDocument addImage(String ref, byte[] data) { images.put(ref, data); return this; }
+    public OCDDocument addImage(String ref, byte[] data) {
+        images.put(ref, data);
+        imageByBytes.putIfAbsent(java.nio.ByteBuffer.wrap(data), ref);
+        return this;
+    }
+
+    /** Store an image resource ONCE: bytes the document already holds give back the name they are held under,
+     *  else a fresh name ({@link #newImageRef}). A logo or a background drawn on every page is one resource
+     *  painted many times — every page's own copy multiplied a book's pictures (one course: 324 images for 46
+     *  pictures, 4.2 MB for 0.6). Content-addressed by the bytes themselves, so two images are one only when
+     *  they are the same file; a node is changed by a fresh resource, never in place (the redactor's way). */
+    public String storeImage(String ext, byte[] data) {
+        String held = imageByBytes.get(java.nio.ByteBuffer.wrap(data));
+        if (held != null && java.util.Arrays.equals(images.get(held), data)) return held;
+        String ref = newImageRef(ext);
+        addImage(ref, data);
+        return ref;
+    }
+    private final Map<java.nio.ByteBuffer, String> imageByBytes = new java.util.HashMap<>();
     public byte[]      image(String ref)                 { return images.get(ref); }
     public Map<String, byte[]> images()                  { return images; }
 

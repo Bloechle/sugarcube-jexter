@@ -2150,6 +2150,7 @@ public final class Gates {
         String page = member(Conversion.convert(src, "epub", Map.of("detectLinks", "true")).bytes(), "page-001.xhtml");
         for (String u : want) if (!page.contains("href=\"" + u + "\"")) bad.add("fixed EPUB: no anchor to " + u);
         bad.addAll(pictures());
+        bad.addAll(sharedImages(tmp));
         bad.addAll(styleRoles());
         return bad;
     }
@@ -2186,6 +2187,40 @@ public final class Gates {
             bad.add("ocd: the picture settings reached the model's container");
         return bad;
     }
+
+    /** One picture, one resource: a logo drawn four times, through two XObjects holding the same pixels, is stored
+     *  once beside the other pictures — in the model, read back from its container, and in the fixed EPUB. A picture
+     *  of 256 colours or fewer is stored one byte a pixel (paletted), the same pixels; under imageQuality the
+     *  four-colour graphic stays PNG, and the photograph reduced to 200 colours goes JPEG like the gradient. */
+    private static List<String> sharedImages(Path tmp) throws Exception {
+        List<String> bad = new ArrayList<>();
+        byte[] src = Files.readAllBytes(CORPUS.resolve("image_shared.pdf"));
+        Path ocd = tmp.resolve("image_shared.ocd.epub");
+        Files.write(ocd, to(src, "ocd"));
+        OCDDocument model = OCDReader.read(ocd.toFile());
+        Set<String> painted = new java.util.TreeSet<>();
+        for (int p = 0; p < model.pageCount(); p++)
+            model.page(p).nodes().filter(n -> n instanceof OCDImage).forEach(n -> painted.add(((OCDImage) n).resourceRef()));
+        if (model.images().size() != 3 || painted.size() != 3) bad.add("image_shared: " + model.images().size() + " resources, " + painted.size() + " painted, expected 3 and 3");
+        int fixed = images(to(src, "epub")).size();
+        if (fixed != 3) bad.add("image_shared: the fixed EPUB ships " + fixed + " pictures, expected 3");
+        for (var e : model.images().entrySet()) {
+            BufferedImage img = ImageIO.read(new java.io.ByteArrayInputStream(e.getValue()));
+            boolean few = img.getWidth() == 120 && img.getHeight() == 60 && (img.getRGB(0, 0) & 0xFFFFFF) == 0x1F4E79 || img.getWidth() == 600;
+            if (few && !(img.getColorModel() instanceof java.awt.image.IndexColorModel)) bad.add("image_shared: " + e.getKey() + " of few colours is not paletted");
+        }
+        Map<String, byte[]> fitted = images(Conversion.convert(src, "epub", Map.of("imageQuality", "80")).bytes());
+        for (var e : fitted.entrySet()) {
+            int w = dims(e.getValue())[0];
+            BufferedImage img = ImageIO.read(new java.io.ByteArrayInputStream(e.getValue()));
+            boolean graphic = w == 120 && img.getColorModel() instanceof java.awt.image.IndexColorModel;
+            if (w == 600 && !e.getKey().endsWith(".jpg")) bad.add("image_shared: under imageQuality the photograph reduced to 200 colours stays " + e.getKey());
+            if (w == 120 && e.getKey().endsWith(".png") != graphic) bad.add("image_shared: under imageQuality " + e.getKey() + " is " + (graphic ? "a graphic gone JPEG" : "a gradient kept lossless"));
+        }
+        return bad;
+    }
+
+    private static int[] dims(byte[] img) { return sugarcube.jexter.core.JxRaster.dims(img); }
 
     /** styleRoles and the styles target: the present verdict sent back as rules rebuilds the same headings (a
      *  heuristic book, a bookmarked one); a rule decides over the heuristic and the bookmarks (a level changed, a

@@ -4,7 +4,9 @@ import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import java.awt.image.BufferedImage;
+import java.awt.image.IndexColorModel;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
 
@@ -51,5 +53,51 @@ public final class JxRaster {
         if (wh == null) return null;
         check(wh[0], wh[1], what);
         return ImageIO.read(new ByteArrayInputStream(data));
+    }
+
+    /**
+     * The one PNG encoding of a raster the engine stores: one byte a pixel and a colour table when it holds 256
+     * colours or fewer, else as it is. A PDF's indexed image (a photograph reduced to 256 colours, a logo) decoded
+     * to 24-bit and written back took two to three times its source's bytes — 2.1 MB for a 1.3 MB picture. The
+     * pixels are the same, exactly; a raster already paletted, 1-bit or grey is written as it is.
+     */
+    public static byte[] png(BufferedImage img) throws IOException {
+        BufferedImage out = img.getColorModel() instanceof IndexColorModel || img.getColorModel().getPixelSize() <= 8
+                ? img : paletted(img);
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        if (!ImageIO.write(out == null ? img : out, "png", b)) throw new IOException("no PNG writer for this raster");
+        return b.toByteArray();
+    }
+
+    /** {@code img} as an 8-bit paletted raster of the same ARGB values, or null past 256 colours. */
+    static BufferedImage paletted(BufferedImage img) {
+        int w = img.getWidth(), h = img.getHeight();
+        var index = new java.util.HashMap<Integer, Integer>();
+        int[] colours = new int[256], row = new int[w];
+        byte[] samples = new byte[w * h];
+        boolean alpha = false;
+        for (int y = 0; y < h; y++) {
+            img.getRGB(0, y, w, 1, row, 0, w);
+            for (int x = 0; x < w; x++) {
+                Integer i = index.get(row[x]);
+                if (i == null) {
+                    if (index.size() == 256) return null;
+                    i = index.size();
+                    index.put(row[x], i);
+                    colours[i] = row[x];
+                    alpha |= (row[x] >>> 24) != 0xFF;
+                }
+                samples[y * w + x] = (byte) (int) i;
+            }
+        }
+        int n = index.size();
+        byte[] r = new byte[n], g = new byte[n], bl = new byte[n], a = new byte[n];
+        for (int i = 0; i < n; i++) {
+            r[i] = (byte) (colours[i] >> 16); g[i] = (byte) (colours[i] >> 8); bl[i] = (byte) colours[i]; a[i] = (byte) (colours[i] >>> 24);
+        }
+        IndexColorModel cm = alpha ? new IndexColorModel(8, n, r, g, bl, a) : new IndexColorModel(8, n, r, g, bl);
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_BYTE_INDEXED, cm);
+        out.getRaster().setDataElements(0, 0, w, h, samples);
+        return out;
     }
 }

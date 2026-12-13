@@ -227,8 +227,7 @@ public final class ImageImporter {
             if (picture != null && !ext.equals("jpg")) ext = "png";
         }
         if (picture != null) {
-            String ref = doc.newImageRef(ext);
-            doc.addImage(ref, picture);
+            String ref = doc.storeImage(ext, picture);
             OCDImage im = new OCDImage(ref).pixelSize(w, h);
             im.transform(new JxTransform(pw, 0, 0, ph, 0, 0)).z(0);
             page.add(im);

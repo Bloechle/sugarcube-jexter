@@ -237,7 +237,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <h2>At a glance</h2>
   <p class="lead">Counted on 2026-12-13, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>152</b><span>Java files of our own, ZigZag's copy included (31,438 lines)</span></div>
+    <div class="fact"><b>152</b><span>Java files of our own, ZigZag's copy included (31,525 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>12</b><span>targets in <code>Conversion.Target</code></span></div>
@@ -333,20 +333,20 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <table>
     <thead><tr><th>Package</th><th>Files</th><th>Lines</th><th>Owns</th><th>Imports (ours)</th></tr></thead>
     <tbody>
-      <tr><td><code>core</code></td><td>25</td><td>2,484</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
-      <tr><td><code>ocd.model</code></td><td>30</td><td>2,710</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
+      <tr><td><code>core</code></td><td>25</td><td>2,531</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
+      <tr><td><code>ocd.model</code></td><td>30</td><td>2,756</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
       <tr><td><code>ocd.analysis</code></td><td>24</td><td>5,700</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, displayed formulas, language; the caller's style rules (<code>StyleRoles</code>)</td><td>core, model</td></tr>
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,028</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
-      <tr><td><code>redact</code></td><td>2</td><td>696</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
+      <tr><td><code>redact</code></td><td>2</td><td>690</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
       <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
-      <tr><td><code>ocd.io</code></td><td>9</td><td>3,049</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
+      <tr><td><code>ocd.io</code></td><td>9</td><td>3,048</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
       <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
-      <tr><td><code>pdfimport</code></td><td>15</td><td>3,720</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
-      <tr><td><code>write</code></td><td>15</td><td>4,678</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images, and its tag tree when tagged: <code>PdfTags</code>, PDF/UA-1), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures; <code>BookIdentity</code>, the book's typography measured on its pages, and <code>Look</code>, the reflow's one stylesheet (four looks) and its embedded fonts (<code>write/look/</code>: Literata, Inter, JetBrains Mono, OFL)</td><td>core, model, analysis, render, io, font, assist</td></tr>
+      <tr><td><code>pdfimport</code></td><td>15</td><td>3,713</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
+      <tr><td><code>write</code></td><td>15</td><td>4,689</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images, and its tag tree when tagged: <code>PdfTags</code>, PDF/UA-1), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures; <code>BookIdentity</code>, the book's typography measured on its pages, and <code>Look</code>, the reflow's one stylesheet (four looks) and its embedded fonts (<code>write/look/</code>: Literata, Inter, JetBrains Mono, OFL)</td><td>core, model, analysis, render, io, font, assist</td></tr>
       <tr><td><code>imageimport</code></td><td>3</td><td>1,032</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text; <code>TranscriptOcr</code> lays a model's transcript on the picture's words</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
       <tr><td><code>bind</code></td><td>2</td><td>119</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
       <tr><td><code>assist</code></td><td>4</td><td>1,165</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
-      <tr><td><code>(root)</code></td><td>2</td><td>601</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
+      <tr><td><code>(root)</code></td><td>2</td><td>600</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
       <tr><td><code>cli</code></td><td>1</td><td>75</td><td><code>Redact</code>: audit and apply, with exit codes</td><td>root, core, model, redact</td></tr>
       <tr><td><code>ui</code></td><td>1</td><td>500</td><td><code>WebApp</code>: the guarded local server every app extends</td><td>core</td></tr>
       <tr><td><code>ui.prism</code> · <code>ui.jx</code> · <code>ui.pdf</code></td><td>4</td><td>1,393</td><td>the three apps' servers (their pages are under each <code>web/</code>)</td><td>root, ui, and what each shows</td></tr>
@@ -818,7 +818,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td><code>FORMULA</code></td><td>once: a host's formula pass asks only the pages in a maths font, keeps a formula only where the page's glyphs prove it, as a FORMULA in a MODEL structure that keeps its words; refusals said</td></tr>
       <tr><td><code>ORDER</code></td><td>once: a line a formula's wide space cuts reads as one line, left to right; an uncut region row by row</td></tr>
       <tr><td><code>READ</code></td><td>once: a picture's words, both readings (invisible, redrawn)</td></tr>
-      <tr><td><code>CALLER</code></td><td>once: the metadata options reach every OPF and the PDF's /Info; written addresses become links; the reading targets' pictures follow <code>imageMaxDpi</code> / <code>imageQuality</code>, the model keeps every pixel; the styles target's rules rebuild the headings, a rule wins over bookmarks</td></tr>
+      <tr><td><code>CALLER</code></td><td>once: the metadata options reach every OPF and the PDF's /Info; written addresses become links; the reading targets' pictures follow <code>imageMaxDpi</code> / <code>imageQuality</code>, the model keeps every pixel; a picture is stored once however often it is drawn, paletted when it has 256 colours or fewer; the styles target's rules rebuild the headings, a rule wins over bookmarks</td></tr>
     </tbody>
   </table></div>
 </div>
