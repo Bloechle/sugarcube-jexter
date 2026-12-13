@@ -44,6 +44,7 @@ public final class TranscriptOcr implements OcrClient {
     private final String engine;
     private final Transcriber transcriber;
     private int unplaced;
+    private final List<String> leftOut = new ArrayList<>();
 
     public TranscriptOcr(String engine, Transcriber transcriber) {
         this.engine = engine;
@@ -54,6 +55,9 @@ public final class TranscriptOcr implements OcrClient {
 
     /** The transcript lines no picture line took, over every page read so far. */
     public int unplaced() { return unplaced; }
+
+    /** Each transcript line left out, with the picture lines around it, so a bench can say why. */
+    public List<String> leftOut() { return List.copyOf(leftOut); }
 
     @Override public List<Word> read(byte[] image, String lang) throws IOException {
         BufferedImage img = JxRaster.decode(image, "the picture");
@@ -239,7 +243,15 @@ public final class TranscriptOcr implements OcrClient {
                     }
             }
         }
-        for (int x : on) if (x < 0) unplaced++;
+        for (int i = 0; i < n; i++)
+            if (on[i] < 0) {
+                unplaced++;
+                int before = -1, after = -1;
+                for (int p = i - 1; p >= 0 && before < 0; p--) before = on[p];
+                for (int p = i + 1; p < n && after < 0; p++) after = on[p];
+                leftOut.add("\u00ab" + text.get(i) + "\u00bb (" + text.get(i).split("\\s+").length + " words; picture lines "
+                        + describe(lines, before) + " then " + describe(lines, after) + ", " + m + " picture lines for " + n + " transcript lines)");
+            }
         List<Word> out = new ArrayList<>();
         for (int i = 0; i < n; ) {
             int j = on[i], end = i;
@@ -257,6 +269,12 @@ public final class TranscriptOcr implements OcrClient {
             i = end;
         }
         return out;
+    }
+
+    private static String describe(List<Line> lines, int j) {
+        if (j < 0) return "none";
+        Line l = lines.get(j);
+        return "#" + j + " " + l.words().size() + " words " + Math.round(l.box().width()) + "\u00d7" + Math.round(l.box().height()) + " px";
     }
 
     /** A line's words: on its own boxes when they match one for one, else sharing the line by their lengths. */

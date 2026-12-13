@@ -203,6 +203,7 @@ public class ReflowBench {
                 if (read > 0) {
                     System.out.println("- scan: " + bound.engine() + " read " + read + " runs"
                             + (bound instanceof sugarcube.jexter.imageimport.TranscriptOcr t ? ", " + t.unplaced() + " transcript lines the picture did not take" : ""));
+            if (bound instanceof sugarcube.jexter.imageimport.TranscriptOcr t) for (String l : t.leftOut()) System.out.println("    - left out: " + l);
                     for (int i = 0; i < SCAN.length; i++)
                         items.add(new Item("scan-p" + (i + 1), ocd, i + 1, truths.get(SCAN[i][0] + ":" + SCAN[i][1])));
                 }
