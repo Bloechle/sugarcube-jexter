@@ -44,6 +44,7 @@ Paths under `scripts/` and `references/` are relative to this skill's folder,
 | a folder of PDFs mapped before it is sampled: one CSV line a file (figures only), its family — scan, scan-ocr, form, latex, layout, office, broken… — and a summary; resumable | `scripts/PdfCorpusSurvey.java` (its header) |
 | the reflow against a model's, page by page: words lost or changed, order, headings, tables, formulas, tokens and seconds; a model's answer aligned on the text layer (the chain's step 3, prototyped) | `scripts/ReflowBench.java` (its header; answers recorded, replayed for free; arms `engine`, `image`, `aligned`, `formulas` — the engine's own `assist.FormulaPass` on the aiview arm's RECORDED answer (same question, same key: `--replay` measures it for free; it prints each refusal and keeps them in `html/<page>.formulas.<model>.refused.txt`), and `aiview` / `aiview-crops`: the AI view in, a tree over ids out, read back with the page's own words — the view of each page is kept as `html/<page>.aiview.txt`, each block marked with the engine's decision, `=` given (held by the bench) or `~` a guess; a page wholly given is not asked; a ref names a word range `b7.2:3-9` or a run of lines `b7.2-5`, an answer that starts over after a line of prose is read from its last tree, and a view line ends where a run drops to a lower baseline (a table's column had come as one line); `align()` and `tree()` are gated by ALIGN, compiled in the gate's JVM). On Jean-Luc's machine, with the model: `node nimbus-jexter.cjs --run=reflow-bench --arms=engine,aiview,aiview-crops` — the jar first, the key « jexter-bench » from the Nimbus vault (`--key` asks it once, hidden, and keeps it), every other flag passed through. The scan is read by the OCR engine `JEXTER_OCR` binds; an engine that reads no word leaves the scan OUT of the scores and the bench prints what the import said (a 0 % in every arm, the engine's own included, was once a failing engine, its warning hidden by the bench's quiet logging) |
 | a tagged PDF judged by veraPDF (PDF/UA-1), the rules failed with their clauses | the greenfield CLI from Maven Central (reachable from the sandbox; GitHub's API is not): `curl -O https://repo1.maven.org/maven2/org/verapdf/apps/greenfield-apps/1.28.2/greenfield-apps-1.28.2.jar`, then `java -cp greenfield-apps-1.28.2.jar org.verapdf.apps.GreenfieldCliWrapper --flavour ua1 --format json a.pdf b.pdf …` (`report.jobs[].validationResult.details.ruleSummaries`: clause, test, failed checks). Not in CI — gate UA holds the structure, veraPDF the standard: run it on the corpus (`--tagged=true` on every `target/corpus` PDF) after any change to `PdfTags` |
+| an EPUB judged by DAISY Ace (axe in Chromium + the EPUB Accessibility metadata) | `npm i -g @daisy/ace`; as root the default Electron runner dies (« Running as root without --no-sandbox »): run the Puppeteer one, `PUPPETEER_EXECUTABLE_PATH=/usr/bin/google-chrome node "$(npm root -g)/@daisy/ace/bin/ace-puppeteer.js" -f -s -o <dir> book.epub`, then read `<dir>/report.json` (`assertions[].assertions[]`: impact, title, the member). Not in CI — gate FIXED holds the markup, Ace the checker's verdict: run it on GeoTopo and multicolumn after any change to `TextLayer` or the fixed package |
 | one gate on a few fixtures, fast (~15 s, not the 1.5 min of the whole run): a scratch `One.java` in the default package that calls `Fixtures.write` then `Gates.main` on the names asked, compiled into `target/test-classes` | not committed — write it when needed (a `java Foo.java` cannot reach the package-private `Fixtures`) |
 
 ## 1 · Setup (the sandbox ships a JRE only)
@@ -437,6 +438,23 @@ Writers (`write`)
   its first text — valid in a `<li>`, a `<td>`, a caption) and its nav carries a page-list in PDF numbers.
 - **A tagged TOCI is an ITEM**: mapped to TOC, its own words were dropped and the book showed empty nested
   `<nav>`s. A TOC is one `<nav class="toc">` with an `<ol>` of its entries.
+- **The fixed EPUB is a facsimile under a text layer** (`SvgWriter.facsimile`, `TextLayer`, gate FIXED). The facsimile
+  is the page's paint byte for byte (FIXED compares it to `SvgWriter.render` minus the links; Chromium screenshots of
+  the old and new page diff to 0 pixels) — `aria-hidden`, and a link inside it would be a focusable element in a hidden
+  tree (axe: serious), so the links are `<a>` boxes of their own words in the layer. Traps paid for: a box spanning a
+  line's runs in several fonts took its height from all of them, and the words sat a third of an em below their glyphs
+  — a box is set in ONE face and size from its first run's baseline and that font's ascent (the compiled font carries
+  the same metrics), and a change of face or size starts a new box; the page's fonts hold no space, so a space fell
+  back to the reading system's face and every justified line drifted — the layer's spaces are `jx-space`, a two-glyph
+  face of known width, and a line spreads by `word-spacing` (`scaleX` only where it has no space). TeX switches fonts
+  per symbol: a maths line is many boxes. Ace asks the package's `xml:lang` (epub-lang, serious): the accessible
+  package states it (the OCD-EPUB's and the reflow's packages are untouched). Judge a change with the layer made visible:
+  append `.jx-text{color:rgba(230,0,0,.6) !important} .jx-text .l{outline:.5px solid blue}` to `OEBPS/layer.css` of an
+  unzipped book and screenshot a page (`google-chrome --headless --screenshot --window-size=596,842
+  --virtual-time-budget=3000 file:///…/OEBPS/pages/page-013.xhtml`). Not done: the facsimile still holds its SVG
+  `<text>` (hidden from assistive technology, but a reading system's read-aloud that walks the DOM, not the
+  accessibility tree, may meet it); a figure with neither alt nor caption is left to the picture (no box); form field
+  values stay in the facsimile.
 - epubcheck 0/0/0 on all THREE flavours (`ocd`, `epub`, `epub-reflow`) —
   `https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip` (5.1.0 agrees). NCX navPoints sharing a
   page share their `playOrder` (`EpubPackage`).

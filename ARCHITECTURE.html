@@ -237,12 +237,12 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <h2>At a glance</h2>
   <p class="lead">Counted on 2026-12-13, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>153</b><span>Java files of our own, ZigZag's copy included (31,800 lines)</span></div>
+    <div class="fact"><b>154</b><span>Java files of our own, ZigZag's copy included (32,457 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>12</b><span>targets in <code>Conversion.Target</code></span></div>
     <div class="fact"><b>38</b><span>options in <code>ConvertOptions</code></span></div>
-    <div class="fact"><b>29</b><span>functional gates in <code>test/Gates.java</code></span></div>
+    <div class="fact"><b>30</b><span>functional gates in <code>test/Gates.java</code></span></div>
     <div class="fact"><b>3</b><span>local web apps, one port each</span></div>
     <div class="fact"><b>2</b><span>jars in <code>lib/</code>: PDFBox 3.0.7, jbig2-imageio</span></div>
   </div>
@@ -339,10 +339,10 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,028</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
       <tr><td><code>redact</code></td><td>2</td><td>690</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
       <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
-      <tr><td><code>ocd.io</code></td><td>9</td><td>3,048</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
+      <tr><td><code>ocd.io</code></td><td>9</td><td>3,160</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
       <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
       <tr><td><code>pdfimport</code></td><td>16</td><td>3,846</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, one font for each face's subsets, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
-      <tr><td><code>write</code></td><td>15</td><td>4,731</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images, and its tag tree when tagged: <code>PdfTags</code>, PDF/UA-1), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures; <code>BookIdentity</code>, the book's typography measured on its pages, and <code>Look</code>, the reflow's one stylesheet (four looks) and its embedded fonts (<code>write/look/</code>: Literata, Inter, JetBrains Mono, OFL)</td><td>core, model, analysis, render, io, font, assist</td></tr>
+      <tr><td><code>write</code></td><td>16</td><td>5,276</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images, and its tag tree when tagged: <code>PdfTags</code>, PDF/UA-1), EPUB replica (each page a facsimile hidden from assistive technology under its <code>TextLayer</code>: the words as semantic HTML, in reading order, line by line over the glyphs) and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures; <code>BookIdentity</code>, the book's typography measured on its pages, and <code>Look</code>, the reflow's one stylesheet (four looks) and its embedded fonts (<code>write/look/</code>: Literata, Inter, JetBrains Mono, OFL)</td><td>core, model, analysis, render, io, font, assist</td></tr>
       <tr><td><code>imageimport</code></td><td>3</td><td>1,031</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text; <code>TranscriptOcr</code> lays a model's transcript on the picture's words</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
       <tr><td><code>bind</code></td><td>2</td><td>119</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
       <tr><td><code>assist</code></td><td>4</td><td>1,165</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
@@ -561,7 +561,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
     <tbody>
       <tr><td><code>ocd</code></td><td><code>OcdEpubWriter</code></td><td>application/epub+zip</td><td>the container: the whole model</td></tr>
       <tr><td><code>pdf</code></td><td><code>PdfWriter</code></td><td>application/pdf</td><td>outlines or selectable text, forms, annotations, outline; tagged PDF/UA-1 (<code>tagged</code>)</td></tr>
-      <tr><td><code>epub</code></td><td><code>EpubWriter</code></td><td>application/epub+zip</td><td>a fixed-layout replica</td></tr>
+      <tr><td><code>epub</code></td><td><code>EpubWriter</code></td><td>application/epub+zip</td><td>a fixed-layout replica, accessible: each page its facsimile and its text layer (headings, paragraphs, lists, tables, figures, links, in reading order), a page-list to its page breaks, the claims the pages hold (WCAG Level A at most)</td></tr>
       <tr><td><code>epub-reflow</code></td><td><code>ReflowEpubWriter</code></td><td>application/epub+zip</td><td>a reflowable book, cut in chapters, with its marks, lists, captions and a page-list, in a look (<code>look</code>) over its measured identity, its fonts embedded and subset</td></tr>
       <tr><td><code>html</code></td><td><code>HtmlWriter</code></td><td>text/html</td><td>the logical document as one page, in the same look and sheet (no font embedded)</td></tr>
       <tr><td><code>md</code></td><td><code>MarkdownWriter</code></td><td>text/markdown</td><td>the logical document as Markdown</td></tr>
@@ -811,6 +811,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td><code>TABLES</code></td><td>a table drawn with rules or bands reads cell by cell, spans and header rows; prose between rules is none</td></tr>
       <tr><td><code>BOOK</code></td><td>the reflow book's chapters stand, its contents reach every heading</td></tr>
       <tr><td><code>REFLOW</code></td><td>the reflow book says what the page shows: marks, lists, captions, the page-list, the bookmarks' order, a ruled table never a picture, a tagged TOC's entries, paragraphs parted by an indent alone one each; and its look: a line set alone takes no indent (centred, or a label at a chapter's front), the reading system keeps size, measure, margins and paper, chapters are chapter sections naming their look, the fonts are declared and load, the package's accessibility claims, the identity measured on a novel and a sans book, each look its own faces</td></tr>
+      <tr><td><code>FIXED</code></td><td>the fixed-layout EPUB is accessible: each facsimile the page's paint, unchanged, hidden from assistive technology, no link inside it; its text layer holds every block's words in reading order, no running furniture, each box on the page, the links in the text, a page break; each page titled, in its language; the nav's landmarks and page-list; the package claims only what the pages hold</td></tr>
       <tr><td><code>UA</code></td><td>the tagged PDF paints what the untagged one paints, pixel for pixel; every painting operator tagged or an artifact; the parent tree consistent; headings from H1, none skipped; an /Alt on every figure and formula; the tree read back is the tree written</td></tr>
       <tr><td><code>HOSTILE</code></td><td>broken and malicious containers refused or warned, never read in silence</td></tr>
       <tr><td><code>BOUNDS</code></td><td>once: small hostile inputs cost bounded memory; a foreign locale writes the same bytes</td></tr>

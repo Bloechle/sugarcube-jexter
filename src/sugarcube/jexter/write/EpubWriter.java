@@ -3,6 +3,7 @@ package sugarcube.jexter.write;
 import sugarcube.jexter.ocd.io.EpubPackage;
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxLog;
+import sugarcube.jexter.core.JxText;
 import sugarcube.jexter.core.JxZip;
 import sugarcube.jexter.ocd.io.OCDVocab;
 import sugarcube.jexter.font.JxFont;
@@ -18,15 +19,17 @@ import static sugarcube.jexter.core.JxNum.fmt;
 import static sugarcube.jexter.core.JxName.safe;
 
 /**
- * Writes a {@link OCDDocument} as a clean, normalized <b>EPUB3 fixed-layout replica</b> that is
- * also a lossless round-trip pivot.
+ * Writes a {@link OCDDocument} as a clean, normalized, ACCESSIBLE <b>EPUB3 fixed-layout replica</b>.
  *
  * <p>The container is a valid EPUB (opens in e-readers) carrying:
  * <ul>
- *   <li><b>physical</b> — {@code pages/*.xhtml} (fixed-layout, inline SVG fac-simile),
- *       embedded {@code fonts/*.otf} via {@code @font-face} (real selectable text), {@code images/};</li>
+ *   <li><b>physical</b> — {@code pages/*.xhtml} (fixed-layout): each page its facsimile, the inline SVG of
+ *       {@link SvgWriter#facsimile} hidden from assistive technology, under its {@link TextLayer} — the page's words as
+ *       semantic HTML in reading order, line by line over the glyphs; embedded {@code fonts/*.otf} via
+ *       {@code @font-face}, {@code images/};</li>
  *   <li><b>logical</b> — {@code nav.xhtml} and {@code toc.ncx}: the source's bookmarks as written, else its headings
- *       ({@link EpubPackage#contents}), and the page-list.</li>
+ *       ({@link EpubPackage#contents}), the landmarks, and a page-list to each page's page break; the package's
+ *       accessibility metadata ({@link EpubPackage#fixedAccessibility}).</li>
  * </ul>
  *
  * <p>The EPUB is purely a delivery <em>projection</em> for e-readers — it carries no model-relecture
@@ -54,17 +57,23 @@ public final class EpubWriter {
             fontsCss(zip, doc);                                  // OEBPS/fonts.css (@font-face)
             EpubPackage.images(zip, doc);                                    // OEBPS/images/*
             EpubPackage.cover(zip, doc);                         // OEBPS/images/cover.jpg (rasterized page 1)
-            pagesXhtml(zip, doc, annotations);                   // OEBPS/pages/page-NNN.xhtml (inline SVG)
+            zip.deflated(OPF + LAYER_CSS, TextLayer.CSS);         // OEBPS/layer.css (the text layer's one sheet)
+            TextLayer layer = new TextLayer(doc);
+            pagesXhtml(zip, doc, annotations, layer);            // OEBPS/pages/page-NNN.xhtml (facsimile + text layer)
             var toc = EpubPackage.fixedToc(doc, Boolean.TRUE.equals(opt.get(ConvertOptions.NAV_PER_PAGE)));
-            zip.deflated(OPF + "nav.xhtml", EpubPackage.fixedNav(doc, toc));     // toc + page-list
-            zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, uid, toc));  // EPUB2 compat
-            zip.deflated(OPF + "content.opf", opf(doc, uid));                            // manifest + spine
+            zip.deflated(OPF + "nav.xhtml", EpubPackage.accessibleNav(doc, toc));  // toc + landmarks + page-list
+            zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, uid, toc));    // EPUB2 compat
+            zip.deflated(OPF + "content.opf", opf(doc, uid, layer));               // manifest + spine
         }
     }
 
+    private static final String LAYER_CSS = "layer.css";
+
     // ── fonts ──────────────────────────────────────────────────────────────────
 
+    /** The document's fonts, and the text layer's space ({@link TextLayer#SPACE_FACE}). */
     private static void fonts(JxZip zip, OCDDocument doc) throws IOException {
+        zip.deflated(OPF + "fonts/" + TextLayer.SPACE_FACE + ".otf", JxFont.toOtf(TextLayer.spaceFont()));
         for (OCDFont f : doc.fonts().values()) {
             try {
                 byte[] otf = JxFont.toOtf(f);
@@ -77,7 +86,7 @@ public final class EpubWriter {
 
     private static void fontsCss(JxZip zip, OCDDocument doc) throws IOException {
         var css = new StringBuilder();
-        for (OCDFont f : doc.fonts().values()) {
+        for (OCDFont f : fontsWithSpace(doc)) {
             String n = safe(f.id());
             css.append("@font-face{font-family:\"").append(n)
                .append("\";src:url(\"fonts/").append(n).append(".otf\") format(\"opentype\");}\n");
@@ -86,40 +95,59 @@ public final class EpubWriter {
     }
 
 
-    // ── physical: fixed-layout pages (inline SVG fac-simile) ─────────────────────
+    private static java.util.List<OCDFont> fontsWithSpace(OCDDocument doc) {
+        var all = new java.util.ArrayList<>(doc.fonts().values());
+        all.add(TextLayer.spaceFont());
+        return all;
+    }
 
-    private static void pagesXhtml(JxZip zip, OCDDocument doc, boolean annotations) throws IOException {
-        int i = 1;
-        for (OCDPage page : doc.pages()) {
-            String svg = SvgWriter.render(doc, page, annotations).replaceFirst("(?s)^<\\?xml[^>]*\\?>\\s*", "");
+    // ── physical: fixed-layout pages (a facsimile and its text layer) ──────────────
+
+    /** Each page: its facsimile (the inline SVG, hidden from assistive technology) and its {@link TextLayer} over it,
+     *  titled by the section it is in, in the book's language. */
+    private static void pagesXhtml(JxZip zip, OCDDocument doc, boolean annotations, TextLayer layer) throws IOException {
+        var contents = EpubPackage.contents(doc);
+        String book = EpubPackage.title(doc), lang = JxText.attr(EpubPackage.lang(doc));
+        for (int p = 0; p < doc.pageCount(); p++) {
+            OCDPage page = doc.page(p);
+            String section = book;
+            for (var e : contents) if (e.page() <= p) section = e.title();
             String xhtml = """
                     <?xml version="1.0" encoding="UTF-8"?>
                     <!DOCTYPE html>
-                    <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+                    <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="%s" xml:lang="%s">
                     <head>
                     <meta charset="utf-8"/>
                     <title>%s</title>
                     <meta name="viewport" content="width=%s, height=%s"/>
                     <link rel="stylesheet" type="text/css" href="../fonts.css"/>
+                    <link rel="stylesheet" type="text/css" href="../%s"/>
                     </head>
                     <body style="margin:0;padding:0">
-                    %s
+                    <div class="jx-page">
+                    %s%s</div>
                     </body>
                     </html>
-                    """.formatted("OCDPage " + i, fmt(page.displayWidth()), fmt(page.displayHeight()), svg);
-            zip.deflated(OCDVocab.pagePath(i++), xhtml);
+                    """.formatted(lang, lang, JxText.text(section + " \u2014 page " + (p + 1)), fmt(page.displayWidth()), fmt(page.displayHeight()),
+                    LAYER_CSS, SvgWriter.facsimile(doc, page, annotations), layer.page(p));
+            zip.deflated(OCDVocab.pagePath(p + 1), xhtml);
         }
     }
 
-    private static String opf(OCDDocument doc, String uid) {
+    /** The package, with what the text layer lets it claim ({@link EpubPackage#fixedAccessibility}). */
+    private static String opf(OCDDocument doc, String uid, TextLayer layer) {
         var css = new StringBuilder();
         EpubPackage.item(css, "css", "fonts.css", "text/css", null);
+        EpubPackage.item(css, "layer", LAYER_CSS, "text/css", null);
         var fonts = new StringBuilder();
-        for (OCDFont f : doc.fonts().values()) {
+        for (OCDFont f : fontsWithSpace(doc)) {
             String n = safe(f.id());
             EpubPackage.item(fonts, "font-" + n, "fonts/" + n + ".otf", "font/otf", null);
         }
-        return EpubPackage.fixedOpf(doc, uid, css.toString(), fonts.toString(), "", null);
+        String a11y = EpubPackage.fixedAccessibility(layer.figures(), layer.described(), layer.headings() > 0,
+                !layer.mathPages().isEmpty(), EpubPackage.pageBreakSource(doc, uid));
+        return EpubPackage.fixedOpf(doc, uid, css.toString(), fonts.toString(), "", null,
+                new EpubPackage.Access(a11y, layer.mathPages()));
     }
 
 }

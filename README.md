@@ -52,6 +52,13 @@ PDF ─[pdfimport.PdfImporter]→ OCDDocument ─[write.*]→ PDF · EPUB · HTM
   host's language model gives back), carrying alt text and language; projected to EPUB navigation +
   EPUB Accessibility 1.1 metadata, and to a **tagged PDF (PDF/UA-1)** — the tag tree, artifacts, `/Lang`,
   title and `pdfuaid` — that paints exactly as the untagged one (`--tagged=true`).
+- **Accessible fixed layout** — the fixed-layout EPUB lays a TEXT LAYER over each page's
+  facsimile (hidden from assistive technology): the structure's words as semantic HTML in
+  reading order (headings, paragraphs, lists, tables with header scopes, figures and their
+  captions, formulas, links), each line a transparent box set on its own glyphs — selectable,
+  searchable, read aloud, explored by touch — the running furniture left out; each page titled
+  and marked as a page break, a page-list and landmarks in the nav, and EPUB Accessibility
+  metadata that claims WCAG 2.2 Level A at most, and only when every figure is described.
 - **Reflowable HTML** — semantic HTML5 (headings, paragraphs, lists, tables,
   figures, `<video>`/`<audio>`) generated from the structure tree, beyond the
   fixed-layout SVG/EPUB facsimile; in one of four looks (`look`: the book's own

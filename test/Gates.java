@@ -60,6 +60,12 @@
 //             fonts it embeds are declared, faced and load, the package says what it offers a reader and that it
 //             embeds fonts; a novel's identity (doc_look_book) and a sans book's (doc_chapters) are measured as set,
 //             its figures sized against their column, each look embeds its own faces, an unknown look is refused.
+//   FIXED     the fixed-layout EPUB is accessible: each page's facsimile is the page's paint, unchanged, hidden from
+//             assistive technology, with no link inside it; its text layer holds every block's words on the page in the
+//             structure's reading order, no running furniture, each box on the page, every link of the page in the text,
+//             never hidden, opened by the page break; each page titled with its number and in its language; the nav's
+//             landmarks and page-list; the package claims what the pages hold — conformance (WCAG Level A, never AA,
+//             never certified) and textual sufficiency only when every figure is described.
 //   TABLES    a table drawn with rules or bands reads cell by cell, row by row, its merged cells spanning what
 //             they span, its header row marked, and reaches Markdown and the reflow book as a table; prose
 //             between rules, a boxed paragraph, a fixture with no table: none (no TABLE on any other fixture).
@@ -213,6 +219,7 @@ public final class Gates {
             gate("BOOK",     () -> book(pdf.getName(), src));
             gate("TABLES",   () -> tables(pdf.getName(), model, src));
             gate("REFLOW",   () -> reflow(pdf.getName(), model, src));
+            gate("FIXED",    () -> fixed(pdf.getName(), model, src));
             gate("HOSTILE",  () -> hostile(ocd, tmp));
             gate("UA",       () -> ua(src, model));
         }
@@ -584,6 +591,131 @@ public final class Gates {
         for (int p = 0; p < d.pageCount(); p++)
             d.page(p).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast)
              .filter(q -> q.role() != null && q.role().startsWith("heading-")).forEach(q -> out.add(q.role()));
+        return out;
+    }
+
+    // ── FIXED ────────────────────────────────────────────────────────────────────
+
+    /** The fixed-layout EPUB is accessible: each page its facsimile, unchanged and hidden from assistive
+     *  technology, and its text layer — every block's words, in reading order, no running furniture, each box on
+     *  the page, the links in the text — titled, in its language, with its page break; the nav's landmarks and
+     *  page-list; the package claiming only what the pages hold. */
+    private static List<String> fixed(String name, OCDDocument model, byte[] src) throws Exception {
+        List<String> bad = new ArrayList<>();
+        Map<String, byte[]> m = entries(to(src, "epub"));
+        String opf = new String(m.getOrDefault("OEBPS/content.opf", new byte[0]), StandardCharsets.UTF_8);
+        String nav = new String(m.getOrDefault("OEBPS/nav.xhtml", new byte[0]), StandardCharsets.UTF_8);
+        OCDIndex ix = OCDIndex.of(model);
+        StringBuilder all = new StringBuilder();
+        for (int p = 0; p < model.pageCount(); p++) {
+            String at = "page " + (p + 1) + ": ";
+            String page = new String(m.getOrDefault(String.format("OEBPS/pages/page-%03d.xhtml", p + 1), new byte[0]), StandardCharsets.UTF_8);
+            if (!page.matches("(?s).*<html [^>]*lang=\"[^\"]+\" xml:lang=\"[^\"]+\">.*")) bad.add(at + "names no language");
+            if (!page.matches("(?s).*<title>[^<]+ \u2014 page " + (p + 1) + "</title>.*")) bad.add(at + "its title names no page");
+            int s0 = page.indexOf("<svg "), s1 = page.indexOf("</svg>\n<div class=\"jx-text\"");
+            if (s0 < 0 || s1 < 0) { bad.add(at + "no facsimile with a text layer after it"); continue; }
+            String svg = page.substring(s0, s1 + 7), layer = page.substring(s1 + 7);
+            String paint = sugarcube.jexter.write.SvgWriter.render(model, model.page(p), true)   // annotations drawn: renderAnnotations' default
+                    .replaceFirst("(?s)^<\\?xml[^>]*\\?>\\s*", "").replaceFirst("(?s)<g data-ocd=\"links\">.*?</g>\n", "");
+            if (!svg.startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" aria-hidden=\"true\" focusable=\"false\" "))
+                bad.add(at + "the facsimile is not hidden from assistive technology");
+            else if (!svg.replace(" aria-hidden=\"true\" focusable=\"false\"", "").equals(paint)) bad.add(at + "the facsimile is not the page's paint");
+            if (svg.contains("<a ")) bad.add(at + "a link inside the hidden facsimile");
+            if (!layer.contains("<span epub:type=\"pagebreak\" role=\"doc-pagebreak\" id=\"page-" + (p + 1) + "\" aria-label=\"" + (p + 1) + "\"></span>"))
+                bad.add(at + "no page break");
+            for (String hide : List.of("display:none", "visibility:hidden", "opacity:0", "font-size:0px", "font-size:0;"))
+                if (layer.contains(hide)) bad.add(at + "the text layer is hidden: " + hide);
+            double w = model.page(p).displayWidth(), h = model.page(p).displayHeight();
+            var box = java.util.regex.Pattern.compile("left:(-?[\\d.]+)px;top:(-?[\\d.]+)px").matcher(layer);
+            while (box.find()) {
+                double x = Double.parseDouble(box.group(1)), y = Double.parseDouble(box.group(2));
+                if (x < -1 || y < -1 || x > w + 1 || y > h + 1) { bad.add(at + "a box off the page at " + x + "," + y); break; }
+            }
+            for (OCDLink l : model.page(p).links())
+                if (l.rect() != null && l.hasTarget()) {
+                    String href = l.isExternal() ? sugarcube.jexter.core.JxText.attr(l.uri()) : String.format("page-%03d.xhtml", l.pageIndex() + 1);
+                    if (!layer.contains("href=\"" + href + "\"")) bad.add(at + "the link to " + href + " is not in the text layer");
+                }
+            // every block's words on this page, in the structure's order (the layer's DOM order)
+            String text = squeeze(layer.replaceAll("<[^>]*>", "").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&"));
+            List<String> want = new ArrayList<>();
+            if (model.structure() != null) for (OCDStructNode c : OCDStructNode.flow(model.structure().children())) blocks(c, ix, p, want);
+            int from = 0;
+            for (String e : want) {
+                int i = text.indexOf(e, from);
+                if (i >= 0) { from = i + e.length(); continue; }
+                bad.add(at + (text.contains(e) ? "out of reading order: " : "lost: ") + e);
+                break;
+            }
+            String body = String.join("", want);
+            for (OCDText t : model.page(p).texts().filter(t -> "page-header".equals(t.role()) || "page-footer".equals(t.role())).toList()) {
+                String f = squeeze(OCDIndex.text(t));
+                if (f.length() >= 3 && text.contains(f) && !body.contains(f)) { bad.add(at + "running furniture in the text layer: " + f); break; }
+            }
+            all.append(layer);
+        }
+        // what the layer holds, by the fixtures that hold it
+        String layers = all.toString();
+        Map<String, String> holds = Map.of("doc_lists.pdf", "<li>", "doc_table_grid.pdf", "<th scope=\"col\">", "doc_captions.pdf", "<figcaption",
+                "doc_chapters.pdf", "<h1>", "doc_outline_links.pdf", "<a class=\"l\" href=\"page-");
+        if (holds.containsKey(name) && !layers.contains(holds.get(name))) bad.add("the text layer holds no " + holds.get(name));
+        // the package claims what the pages hold, and no more
+        int figures = 0, described = 0;
+        if (model.structure() != null) for (int[] fd : figures(model.structure(), ix)) { figures += fd[0]; described += fd[1]; }
+        boolean every = figures == described;
+        if (opf.contains("Level AA") || opf.contains("certifiedBy")) bad.add("the package claims WCAG AA or a certification");
+        if (every != opf.contains("<meta property=\"dcterms:conformsTo\">EPUB Accessibility 1.2 - WCAG 2.2 Level A</meta>"))
+            bad.add("conformance claimed " + !every + " with " + described + " of " + figures + " figures described");
+        if (every != opf.contains("<meta property=\"schema:accessModeSufficient\">textual</meta>")) bad.add("textual sufficiency claimed wrongly");
+        if ((figures > 0 && every) != opf.contains(">alternativeText<")) bad.add("alternativeText claimed wrongly");
+        if (layers.contains("<math ") != opf.contains(">MathML<")) bad.add("MathML claimed wrongly");
+        for (String want : List.of("<meta property=\"schema:accessibilityFeature\">readingOrder</meta>", "<meta property=\"schema:accessibilityFeature\">pageNavigation</meta>",
+                "<meta property=\"schema:accessibilityHazard\">none</meta>", "<meta property=\"pageBreakSource\">", "<meta property=\"rendition:layout\">pre-paginated</meta>",
+                " xml:lang=\"", "<itemref idref=\"nav\" linear=\"no\" properties=\"rendition:layout-reflowable\"/>", "text cannot be resized or reflowed"))
+            if (!opf.contains(want)) bad.add("the package does not say " + want);
+        for (String want : List.of("<a epub:type=\"cover\"", "<a epub:type=\"toc\" href=\"nav.xhtml#toc\">", "<a epub:type=\"bodymatter\"", " lang=\""))
+            if (!nav.contains(want)) bad.add("the nav does not hold " + want);
+        for (int p = 1; p <= model.pageCount(); p++)
+            if (!nav.contains(String.format("<a href=\"pages/page-%03d.xhtml#page-%d\">%d</a>", p, p, p))) { bad.add("the page-list misses page " + p); break; }
+        return bad;
+    }
+
+    /** The words the text layer writes for {@code s} on page {@code p}, squeezed, in the order it writes them: a
+     *  heading's, a paragraph's, an item's or a cell's own words, then its blocks; a figure's blocks, then its
+     *  captions (its picture is an image, a displayed formula a named one: no text). */
+    private static void blocks(OCDStructNode s, OCDIndex ix, int p, List<String> out) {
+        switch (s.type()) {
+            case FIGURE -> {
+                for (OCDStructNode c : s.children()) if (c.type() != OCDStructNode.Type.CAPTION) blocks(c, ix, p, out);
+                for (OCDStructNode c : s.children()) if (c.type() == OCDStructNode.Type.CAPTION) blocks(c, ix, p, out);
+            }
+            case FORMULA -> { }
+            case HEADING, PARAGRAPH, CAPTION, CODE, ITEM, QUOTE, NOTE, CELL -> {
+                String t = squeeze(ix.text(s, p));
+                if (!t.isEmpty()) out.add(t);
+                boolean leaf = s.type() == OCDStructNode.Type.PARAGRAPH || s.type() == OCDStructNode.Type.CAPTION || s.type() == OCDStructNode.Type.CODE;
+                if (!leaf) for (OCDStructNode c : s.children()) if (!c.isInline()) blocks(c, ix, p, out);
+            }
+            case TABLE -> {
+                for (OCDStructNode c : s.children()) if (c.type() == OCDStructNode.Type.ROW) blocks(c, ix, p, out);
+                for (OCDStructNode c : s.children()) if (c.type() != OCDStructNode.Type.ROW) blocks(c, ix, p, out);
+            }
+            default -> {
+                OCDStructNode own = new OCDStructNode(OCDStructNode.Type.PARAGRAPH);
+                if (!s.type().equals(OCDStructNode.Type.LIST) && !s.type().equals(OCDStructNode.Type.ROW)) own.refs().addAll(s.refs());
+                String t = squeeze(ix.text(own, p));
+                if (!t.isEmpty()) out.add(t);
+                for (OCDStructNode c : s.type() == OCDStructNode.Type.ROW ? s.children() : OCDStructNode.flow(s.children())) blocks(c, ix, p, out);
+            }
+        }
+    }
+
+    /** Each FIGURE that shows a picture: {1, 1 if it has a text alternative}. */
+    private static List<int[]> figures(OCDStructNode s, OCDIndex ix) {
+        List<int[]> out = new ArrayList<>();
+        if (s.type() == OCDStructNode.Type.FIGURE && s.refs().stream().map(r -> ix.node(r.page(), r.nodeId()))
+                .anyMatch(n -> n != null && ix.shows(n) && !n.bounds().isEmpty())) out.add(new int[] { 1, s.alt().isBlank() ? 0 : 1 });
+        for (OCDStructNode c : s.children()) out.addAll(figures(c, ix));
         return out;
     }
 
