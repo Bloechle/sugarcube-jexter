@@ -941,6 +941,11 @@ public class ReflowBench {
             List<String> lost = new ArrayList<>();
             for (String w : t.bag) if (have.merge(w, -1, Integer::sum) < 0) lost.add(w);
             if (!lost.isEmpty()) System.out.println("  - " + it.id() + " " + arm + ": " + lost.size() + " words lost: " + String.join(" ", lost.subList(0, Math.min(40, lost.size()))));
+            Map<String, Integer> truthHas = new HashMap<>();
+            for (String w : t.bag) truthHas.merge(w, 1, Integer::sum);
+            List<String> added = new ArrayList<>();                 // read otherwise: a word misspelt shows here and above
+            for (String w : words) if (truthHas.merge(w, -1, Integer::sum) < 0) added.add(w);
+            if (!added.isEmpty()) System.out.println("  - " + it.id() + " " + arm + ": " + added.size() + " words not on the page: " + String.join(" ", added.subList(0, Math.min(40, added.size()))));
         }
         return new Result(it.id(), arm, model, true, t.bag.isEmpty() ? 1 : common / (double) t.bag.size(),
                 words.isEmpty() ? 0 : common / (double) words.size(), order, t.orderKind, hr, hp, tables, t.tables, symbols, maths,
