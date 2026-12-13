@@ -291,8 +291,9 @@ establish.
   break cut (`StructureBuilder.Paragraphs`), which joins it. Geometry decides: the paragraph's last line
   is full by its own measure (the shortest line it wrapped, never under ¾ of the column: ragged text
   wraps short), it wrapped at least once, and the block's first line is not indented; the block is the
-  first text of the next page, in the same column or one as wide, or opens the next column of the same
-  page (to the right, less than a column away, starting higher, in the same size). Both ask the same text
+  first text of the next page, in the same column or one as wide (its column measured on the blocks of its page
+  that start where it does: the last line of a paragraph, cut off by the indent of the next, is as short as its
+  words), or opens the next column of the same page (to the right, less than a column away, starting higher, in the same size). Both ask the same text
   size, and the last line is full by its OWN column's measure: a spread sets its columns in two widths, and
   judged by the wider one the full last line of the narrower read as short (a block far narrower than the
   next — a stack of bullets — is no column of its own and keeps the wider measure). Short blocks read
@@ -576,6 +577,18 @@ not a cut signal** (an italic emphasis word or a subset-font glyph mid-sentence 
 paragraph). This is what separates a heading line from the body it sits against, so `FontProfile` can
 label each. Over-segmentation is the safe bias: a marker opens its own block, and because every line was
 sealed on a word boundary (`Spacer.endLine`) the text stays correct across the cut.
+
+Last, each piece is cut at a **first-line indent** (`Segmenter.indentSplit`): a book set with no space between
+paragraphs gives the leading nothing to cut, and whole columns came out as one paragraph. Only running text is
+read (a measure of fifteen ems at least — an index's short lines, their sub-entries indented, are no paragraphs),
+set to its margin (more lines on it than indented, a list item's lines left out: a hanging indent sets the other
+way round). A line opens a paragraph when it starts half an em to four ems in from the margin, the line above
+stands on the margin (and opens on no list marker: an item's hang is the item's, `Lists`) or ends short as far
+in as it (a one-line paragraph, an item's last line), the line above stops short of the measure or the run is
+justified (a paragraph may end on a full line), it is no centred line (its white shared alike on both sides,
+unless its paragraph wraps back to the margin under it), and nothing of the line above reaches down beside it (a
+drop cap, a sum sign: the text wraps round them). The measure is the right edge the longer lines reach (the upper
+quartile: a folio in the leaf is no measure). Geometry only; fixture `doc_indented`, gate REFLOW.
 
 ### Spacer — the space authority
 

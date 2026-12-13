@@ -45,7 +45,9 @@
 //             figure raised or lowered off the line <sup> or <sub>, words under a URI link an <a> — and a
 //             paragraph set wholly in one style marks nothing, a math italic is no emphasis; items set as a list
 //             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
-//             a number is none (and a page selected alone writes no empty list of the pages left out); a paragraph set right under or over a figure is its <figcaption>, the text
+//             a number is none (and a page selected alone writes no empty list of the pages left out); paragraphs
+//             parted by a first-line indent alone are one each (doc_indented: an item's hang, a centred line, a full
+//             last line, a page break kept as they are); a paragraph set right under or over a figure is its <figcaption>, the text
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
 //             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, a
 //             heading's own text comes before the sections nested in it, and a
@@ -1183,6 +1185,17 @@ public final class Gates {
             String alone = new String(Conversion.convert(src, "html", Map.of("pages", "2")).bytes(), StandardCharsets.UTF_8);
             var empty = java.util.regex.Pattern.compile("<(li|ul|ol|tr|table)>\\s*</\\1>").matcher(alone);
             if (empty.find()) bad.add("page 2 alone writes the lists of page 1 as empty elements: " + empty.group());
+        }
+        if (name.startsWith("doc_indented")) {                   // paragraphs parted by a first-line indent alone
+            List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().map(String::strip).filter(l -> !l.isEmpty()).toList();
+            for (String w : List.of("Alder", "Birch", "Cedar", "Damson", "Elder", "Fir", "Gorse", "Hazel"))
+                if (md.stream().noneMatch(l -> l.startsWith(w + " "))) bad.add("the paragraph that opens on « " + w + " » is no paragraph of its own");
+            if (md.stream().noneMatch(l -> l.startsWith("Damson") && l.contains("sugar plus fruit equals jam by a rule")))
+                bad.add("a centred line cut its paragraph");
+            if (md.stream().noneMatch(l -> l.contains("trimmed at dusk") && l.endsWith("evening soot.")))
+                bad.add("the item's hanging line is not the item's, or the paragraph after it joined it");
+            if (md.stream().noneMatch(l -> l.startsWith("Gorse") && l.endsWith("harbour gate at last.")))
+                bad.add("the paragraph the page break cut is not joined to its short last line");
         }
         if (name.startsWith("doc_chapters_outline")) {           // a part's own text, then its sections
             List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank()).toList();

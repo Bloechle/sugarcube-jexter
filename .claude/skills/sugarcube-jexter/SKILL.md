@@ -448,10 +448,8 @@ Writers (`write`)
   read a justified column as ragged (`BookIdentity.extent` skips blanks). The landmarks' `toc` entry leads into
   `nav.xhtml`, which must then be a spine item (`linear="no"`, last) or epubcheck says RSC-011; `pageBreakSource` is a
   bare `<meta property>` — `a11y:pageBreakSource` is OPF-027. The deck's `test` stages `src/`'s resources beside the
-  classes (deck 1.12): a class that reads a resource fails on a classpath of bare classes. An indented book set with no
-  space between paragraphs reaches the reflow as long blocks (the segmenter does not cut at an indent): the identity
-  reads the indents line by line, column by column, for that reason — the blocks themselves are the analysis's open
-  item. Judge a look on the bench's `geotopo` and `multicolumn` and on `doc_look_book`, in Chromium at 800 and 390 px
+  classes (deck 1.12): a class that reads a resource fails on a classpath of bare classes. The identity reads the
+  indents line by line, column by column, whatever blocks the analysis cut. Judge a look on the bench's `geotopo` and `multicolumn` and on `doc_look_book`, in Chromium at 800 and 390 px
   (`google-chrome --headless --screenshot --window-size=800,1000 file:///…/OEBPS/chapter-2.xhtml`).
 
 Analysis (`ocd.analysis`)
@@ -485,6 +483,17 @@ Analysis (`ocd.analysis`)
   least half of the glyphs (`MIN_COVERAGE`; TAGS, fixtures `tagged_empty`, `tagged_partial`, the list
   `Fixtures.UNTAGGED`); a document with no text at all keeps a tree that marks anything (`tagged_figure`).
   The 14 tagged PDFs of the wild corpus kept their trees.
+- **A paragraph is cut at its first-line indent** (`Segmenter.indentSplit`, after the interline split): an indented
+  book set with no space reached every target as whole columns. Each guard was a false cut met on GeoTopo or the
+  fixture: an INDEX's sub-entries are indented one-liners (only a measure of 15 em and more is running text); a
+  line beside a big sum sign starts right of the margin (nothing of the line above may reach down beside it); a
+  FOLIO in the leaf made every line « short » (the measure is the upper quartile of the right edges); an item's hang
+  (the line above opens on a marker; an item's lines are left out of the margin count). A paragraph's last line
+  cut off at the top of the next page is a one-line block as wide as its words: `continues` measures its column on
+  the blocks of its page that start where it does. Smaller blocks give XY-Cut more to order: two columns whose
+  paragraphs end on the same baseline leave a row valley only as wide as the leading's white (under `minHGap`), but
+  a title block whose gaps fall under it, with a byline set over the gutter, read the columns row by row
+  (`doc_indented` sets its title block as LaTeX does, wider). Fixture `doc_indented`, gate REFLOW.
 - A paragraph cut by a column break joins like one cut by a page break (`continuesBeside`); "full" is the
   paragraph's own shortest wrapped line (ragged text), and a one-line block never runs on (a label, a
   number, a contents entry: two side by side were each "full"). Fixtures `doc_magazine`,

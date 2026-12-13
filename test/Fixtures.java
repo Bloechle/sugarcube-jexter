@@ -121,6 +121,7 @@ final class Fixtures {
         FEATURES.put("doc_chapters", (Whole) Fixtures::chapters);
         FEATURES.put("doc_chapters_outline", (Whole) Fixtures::chaptersOutline);
         FEATURES.put("doc_look_book", (Whole) Fixtures::lookBook);
+        FEATURES.put("doc_indented", (Whole) Fixtures::indented);
         FEATURES.put("rich", (Whole) Fixtures::rich);
         FEATURES.put("tagged", (Whole) Fixtures::tagged);
         FEATURES.put("tagged_empty", (Whole) Fixtures::taggedEmpty);
@@ -1211,6 +1212,86 @@ final class Fixtures {
                     }
                 }
             }
+    }
+
+    /**
+     * An article set as LaTeX sets one: a title, an author and a date centred over the page, a bold « Abstract »
+     * over a flush paragraph, then two justified columns of paragraphs opened by a first-line indent with no space
+     * between them — one ending on a full line, one holding a centred line, a bulleted item whose wrapped line
+     * hangs, and the last one carried over the page break to a short line. Each paragraph opens on a word of its
+     * own (Alder, Birch… Hazel): one block each, never two in one, and the item and the centred line kept whole.
+     */
+    private static void indented(Doc d) throws IOException {
+        PDFont roman = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), bold = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
+        float x1 = 20 * MM, x2 = 110 * MM, width = 80 * MM, size = 10, lead = 12, indent = 1.5f * size, hang = 2 * size;
+        float top = H - 30 * MM;
+        // a line: its column, its indent from the margin, its words, justified (to the column) or not, centred or not
+        record L(int col, float in, String s, boolean just, boolean centre) {}
+        List<List<L>> pages = List.of(List.of(
+            new L(0, 0, "Alder trees grow along the shore where the old", true, false),
+            new L(0, 0, "keepers planted them to break the winter wind,", true, false),
+            new L(0, 0, "and this note describes their care.", false, false),
+            new L(0, indent, "Birch bark was used by the first keepers to", true, false),
+            new L(0, 0, "light the lamp when the oil ran short in a hard", true, false),
+            new L(0, 0, "winter, and the habit stayed with them long", true, false),
+            new L(0, 0, "after the supply boats came every week.", false, false),
+            new L(0, indent, "Cedar chests held the logbooks of the", true, false),
+            new L(0, 0, "station and the charts of the reefs that the", true, false),
+            new L(0, 0, "pilots read before they brought a ship into the", true, false),
+            new L(0, 0, "narrow bay on the tide, in the dark of winter.", true, false),
+            new L(0, indent, "Damson jam was the pride of the station", true, false),
+            new L(0, 0, "kitchen and the keepers measured the sugar", true, false),
+            new L(0, 0, "sugar plus fruit equals jam", false, true),
+            new L(0, 0, "by a rule their mothers had taught them.", false, false),
+            new L(1, 0, "Elder flowers were dried on the gallery rail in", true, false),
+            new L(1, 0, "the long days of June and kept in paper bags.", false, false),
+            new L(1, 0, "\u2022", false, false),
+            new L(1, hang, "The lamp is trimmed at dusk and its brass is", true, false),
+            new L(1, hang, "wiped clean of the evening soot.", false, false),
+            new L(1, indent, "Fir planks floored the lamp room and they", true, false),
+            new L(1, 0, "were scrubbed each morning with sand and cold", true, false),
+            new L(1, 0, "water by the youngest keeper on the roster.", false, false),
+            new L(1, indent, "Gorse covers the headland in spring and the", true, false),
+            new L(1, 0, "keepers cut it back from the path so that the", true, false),
+            new L(1, 0, "relief crew can climb up from the landing to the", true, false)),
+          List.of(
+            new L(0, 0, "harbour gate at last.", false, false),
+            new L(0, indent, "Hazel rods marked the edge of the cliff path", true, false),
+            new L(0, 0, "where the fog came in so thick that a man", true, false),
+            new L(0, 0, "could not see his own boots.", false, false)));
+        for (int p = 0; p < pages.size(); p++)
+            try (var cs = d.page(A4)) {
+                float y0 = top, y;
+                if (p == 0) {
+                    centred(cs, bold, 17, top, "On the Keeping of Lighthouses");
+                    centred(cs, roman, 12, top - 34, "Anna Keeper");
+                    centred(cs, roman, 12, top - 52, "March 3, 2025");
+                    y0 = top - 90;
+                    text(cs, bold, 12, x1, y0, "Abstract");
+                    y0 -= 18;
+                }
+                float[] at = { y0, y0 };                           // each column's next baseline
+                for (L l : pages.get(p)) {
+                    float x = (l.col() == 0 ? x1 : x2) + l.in(), room = width - l.in(), natural = roman.getStringWidth(l.s()) / 1000 * size;
+                    if (natural > room) throw new IllegalStateException("a fixture line is wider than its column: " + l.s());
+                    y = at[l.col()];
+                    if (l.s().equals("\u2022")) { text(cs, roman, size, x + size, y, l.s()); continue; }   // the marker, an em in, on the item's line
+                    if (l.centre()) x += (room - natural) / 2;
+                    cs.beginText();
+                    cs.setFont(roman, size);
+                    if (l.just()) cs.setWordSpacing((room - natural) / (l.s().split(" ").length - 1));
+                    cs.newLineAtOffset(x, y);
+                    cs.showText(l.s());
+                    cs.setWordSpacing(0);
+                    cs.endText();
+                    at[l.col()] -= lead;
+                }
+            }
+    }
+
+    /** One line centred over the page. */
+    private static void centred(PDPageContentStream cs, PDFont f, float size, float y, String s) throws IOException {
+        text(cs, f, size, (A4.getWidth() - f.getStringWidth(s) / 1000 * size) / 2, y, s);
     }
 
     /** {@link #chapters} with its bookmarks, nested as the book is: the title holds the parts, a part its

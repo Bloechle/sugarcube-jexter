@@ -56,7 +56,7 @@ public final class StructureBuilder {
         FontProfile fp = FontProfile.of(doc);            // document-wide style alphabet — defines headings unambiguously
         OCDStructNode root = new OCDStructNode(OCDStructNode.Type.DOCUMENT);
         Deque<OCDStructNode> headings = new ArrayDeque<>();
-        Paragraphs paragraphs = new Paragraphs();
+        Paragraphs paragraphs = new Paragraphs(blocks);
         for (Block b : blocks) {
             OCDStructNode container = headings.isEmpty() ? root : headings.peek();
             String role = rules.role(b, doc);                      // the caller's word on the style, before any guess
@@ -138,6 +138,7 @@ public final class StructureBuilder {
      * the two ({@link #interrupt}) keeps them apart.
      */
     static final class Paragraphs {
+        private final Map<Integer, List<Block>> pages = new HashMap<>();   // every block, by page: the columns they set
         private Block last;
         private OCDStructNode lastP;
         private int page = -1;
@@ -150,6 +151,21 @@ public final class StructureBuilder {
         private OCDStructNode list;
         private double listFrom = Double.NaN, itemX = Double.NaN;
 
+        /** @param blocks every block the builder will add, in any order: a block's column is measured on them */
+        Paragraphs(List<Block> blocks) {
+            for (Block b : blocks) pages.computeIfAbsent(b.page, k -> new ArrayList<>()).add(b);
+        }
+
+        /** The width of the column {@code b} is set in: the widest line of the blocks of its page that start where it
+         *  does. A paragraph's last line, cut from the rest by its first-line indent, is as short as its words. */
+        private double measure(Block b) {
+            double w = 0;
+            for (Block o : pages.getOrDefault(b.page, List.of()))
+                if (Math.abs(o.bounds.x() - b.bounds.x()) <= Math.max(1, b.size))
+                    for (Segmenter.Line l : o.lines) w = Math.max(w, l.bounds.width());
+            return w;
+        }
+
         void add(OCDStructNode container, Block b) {
             List<OCDStructNode> kids = container.children();
             boolean listOpen = list != null && !kids.isEmpty() && kids.getLast() == list && b.page == page;
@@ -161,10 +177,10 @@ public final class StructureBuilder {
             boolean open = last != null && !kids.isEmpty() && kids.get(kids.size() - 1) == lastP;
             if (first) { carry = open ? last : null; carryP = open ? lastP : null; held = 0; }
             if (!first && carryP != null && b.page == carry.page + 1 && kids.size() > held
-                    && kids.get(kids.size() - 1 - held) == carryP && continues(carry, b)) {
+                    && kids.get(kids.size() - 1 - held) == carryP && continues(carry, b, measure(b))) {
                 for (String nid : b.nodeIds) carryP.addRef(b.page, nid);    // the sequel, past the labels read first:
                 lastP = carryP; carry = null; carryP = null;               // they stay after the paragraph they cut
-            } else if (open && (first ? b.page == last.page + 1 && continues(last, b) : b.page == last.page && continuesBeside(last, b))) {
+            } else if (open && (first ? b.page == last.page + 1 && continues(last, b, measure(b)) : b.page == last.page && continuesBeside(last, b))) {
                 for (String nid : b.nodeIds) lastP.addRef(b.page, nid);
                 carry = null; carryP = null;
             } else {
@@ -203,12 +219,13 @@ public final class StructureBuilder {
     }
 
     /** Whether {@code b}, the first text of its page, carries on {@code a}, the last text of the page before: in
-     *  the same text size, in the same column, or in one as wide — on a page set in columns, the last flows into the first of the next. */
-    static boolean continues(Block a, Block b) {
+     *  the same text size, in the same column, or in one as wide ({@code width}: the column {@code b} is set in) —
+     *  on a page set in columns, the last flows into the first of the next. */
+    static boolean continues(Block a, Block b, double width) {
         double col = column(a, b);
         return col > 0 && Math.abs(a.size - b.size) <= SIZE_TOL && runsOn(a, b)           // in the same text size
             && (Math.abs(a.bounds.x() - b.bounds.x()) <= COLUMN_SLACK * col
-                                              || Math.abs(a.bounds.width() - b.bounds.width()) <= COLUMN_SLACK * col);
+                                              || Math.abs(a.bounds.width() - Math.max(width, b.bounds.width())) <= COLUMN_SLACK * col);
     }
 
     /** Whether {@code b}, opening the next column of the same page, carries on {@code a}, the last text of the

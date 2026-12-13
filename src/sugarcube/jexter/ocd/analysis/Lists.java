@@ -58,6 +58,12 @@ final class Lists {
             || !Double.isNaN(itemX) && Math.abs(ln.bounds.x() - itemX) <= SAME_X * em;
     }
 
+    /** {@code ln} opens on a marker as the page sets one — what {@link Segmenter} asks before reading an indent:
+     *  an item's hang is the item's, never a paragraph's first-line indent. */
+    static boolean marked(Line ln) {
+        return lead(ln) != null;
+    }
+
     /** The marker {@code ln} opens on, as the page sets one: in the line's own size (a raised, smaller glyph is an
      *  exponent or a degree, no marker), and a bare number ({@code 3}, no {@code .} or {@code )}) only when a wide
      *  gap stands it off its text — set on, it is the text's first word. */

@@ -203,11 +203,80 @@ public final class Segmenter {
             if (hard) { seg = new ArrayList<>(); segments.add(seg); }
             seg.add(ln); prev = ln;
         }
-        // phase 2 — recursive interline split inside each segment (1-D XY-cut on the leading signal)
+        // phase 2 — the recursive interline split inside each segment (1-D XY-cut on the leading signal), then a
+        //          cut at each first-line indent inside each piece (a book set with no space between paragraphs)
         for (List<Line> s : segments)
-            for (List<Line> para : interlineSplit(s, bodyLeading, bodySize)) {
-                Block b = new Block(); b.page = page; b.lines.addAll(para); finish(doc, b); out.add(b);
-            }
+            for (List<Line> piece : interlineSplit(s, bodyLeading, bodySize))
+                for (List<Line> para : indentSplit(piece)) {
+                    Block b = new Block(); b.page = page; b.lines.addAll(para); finish(doc, b); out.add(b);
+                }
+    }
+
+    /** × the size: the narrowest and the widest first-line indent (TeX's 15 pt at 10 pt is 1.5). */
+    private static final double INDENT_MIN = 0.5, INDENT_MAX = 4.0;
+    /** × the size: how near the margin or the measure a line's edge must come to be set there. */
+    private static final double EDGE = 0.3;
+    /** × the size: the narrowest measure of running text (some thirty characters). */
+    private static final double TEXT = 15;
+
+    /** Cut a same-style run of lines where a paragraph opens with a first-line indent — a book set with no space
+     *  between paragraphs gives the leading nothing to cut. The run's margin is its leftmost line's edge, its
+     *  measure the right edge its longer lines reach (the upper quartile: a folio set in the leaf is no measure).
+     *  Only running text is cut, set fifteen ems wide at least — the short lines of an index, its sub-entries
+     *  indented, are no paragraphs. Line {@code i} then opens a paragraph when it starts half an em to
+     *  four ems in from the margin, and:
+     *  <ul><li>the run is set to that margin (more lines on it than indented, a list item's lines left out: a
+     *      hanging indent, a bibliography, sets the other way round);</li>
+     *  <li>the line above stands on the margin and opens on no list marker ({@link Lists} owns an item and its
+     *      hang), or it ends short as far in as this one or further: a one-line paragraph, an item's last line;</li>
+     *  <li>the line above stops short of the measure, or the run is justified (most of its lines reach the measure:
+     *      a paragraph may end full);</li>
+     *  <li>the line is no centred line (one whose white is shared alike on both sides, unless the paragraph it opens
+     *      wraps back to the margin under it), and no line set beside what the line above holds (its box reaches
+     *      down into this one's: a drop cap, a sum sign — the text wraps round them).</li></ul>
+     *  Geometry only; the interline split has cut the run at its wider leading first. */
+    static List<List<Line>> indentSplit(List<Line> lines) {
+        int n = lines.size();
+        if (n < 2) return List.of(lines);
+        double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray()));
+        double[] rights = lines.stream().mapToDouble(l -> l.bounds.right()).sorted().toArray();
+        double measure = rights[(3 * (n - 1)) / 4], margin = Double.MAX_VALUE;
+        for (Line l : lines) margin = Math.min(margin, l.bounds.x());
+        int onMargin = 0, indented = 0, full = 0;
+        boolean item = false;                                        // in a list item: its marker line and its hang
+        for (int i = 0; i < n; i++) {
+            Line l = lines.get(i);
+            double in = l.bounds.x() - margin;
+            item = Lists.marked(l) || item && in > EDGE * em;
+            if (item) { }                                            // an item's lines say nothing of the paragraphs
+            else if (in <= EDGE * em) onMargin++;
+            else if (in >= INDENT_MIN * em && in <= INDENT_MAX * em) indented++;
+            if (i < n - 1 && l.bounds.right() >= measure - EDGE * em) full++;
+        }
+        if (onMargin <= indented || measure - margin < TEXT * em) return List.of(lines);
+        boolean justified = n > 2 && 2 * full > n - 1;
+        List<List<Line>> out = new ArrayList<>();
+        List<Line> cur = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Line ln = lines.get(i), prev = i > 0 ? lines.get(i - 1) : null, next = i + 1 < n ? lines.get(i + 1) : null;
+            if (prev != null && opensIndented(ln, prev, next, margin, measure, em, justified)) { out.add(cur); cur = new ArrayList<>(); }
+            cur.add(ln);
+        }
+        out.add(cur);
+        return out;
+    }
+
+    /** Whether {@code ln} opens a paragraph by its first-line indent ({@link #indentSplit} says when). */
+    private static boolean opensIndented(Line ln, Line prev, Line next, double margin, double measure, double em, boolean justified) {
+        double in = ln.bounds.x() - margin;
+        if (in < INDENT_MIN * em || in > INDENT_MAX * em) return false;
+        boolean shortOfMeasure = prev.bounds.right() < measure - EDGE * em;
+        boolean above = prev.bounds.x() - margin <= EDGE * em && !Lists.marked(prev)
+                || shortOfMeasure && prev.bounds.x() >= ln.bounds.x() - EDGE * em;   // a one-line paragraph, an item's last line
+        if (!above || !(shortOfMeasure || justified)) return false;
+        boolean goesOn = next != null && next.bounds.x() - margin <= EDGE * em;          // the paragraph wraps back to the margin
+        if (!goesOn && Math.abs(in - (measure - ln.bounds.right())) <= em) return false; // a centred line
+        return prev.bounds.y() >= ln.bounds.maxY();      // the line above reaches down beside it: a drop cap, a big operator
     }
 
     /** Recursively split a same-style run of lines at its most abnormal vertical gap — the leading signal

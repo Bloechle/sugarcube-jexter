@@ -7,6 +7,7 @@ import sugarcube.jexter.ocd.model.OCDOutline;
 import sugarcube.jexter.ocd.model.OCDStructNode;
 import sugarcube.jexter.ocd.model.OCDStructure;
 
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +68,9 @@ public final class BookmarkStructureBuilder {
         // the first heading (a title page, a preface) followed the last chapter.
         Map<OCDStructNode, OCDStructNode> bodies = new IdentityHashMap<>();   // heading (or root) → its own text
         OCDStructNode current = bodies.computeIfAbsent(root, k -> new OCDStructNode(OCDStructNode.Type.DOCUMENT));
-        StructureBuilder.Paragraphs paragraphs = new StructureBuilder.Paragraphs();
+        List<Block> all = new ArrayList<>();
+        for (List<Block> pageBlocks : byPage.values()) all.addAll(pageBlocks);
+        StructureBuilder.Paragraphs paragraphs = new StructureBuilder.Paragraphs(all);
         for (List<Block> pageBlocks : byPage.values())
             for (Block b : pageBlocks) {
                 OCDStructNode h = anchored.get(b);
