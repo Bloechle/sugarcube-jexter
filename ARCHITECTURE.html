@@ -237,7 +237,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
   <h2>At a glance</h2>
   <p class="lead">Counted on 2026-12-13, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>149</b><span>Java files of our own, ZigZag's copy included (29,932 lines)</span></div>
+    <div class="fact"><b>149</b><span>Java files of our own, ZigZag's copy included (29,986 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>12</b><span>targets in <code>Conversion.Target</code></span></div>
@@ -339,10 +339,10 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,028</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
       <tr><td><code>redact</code></td><td>2</td><td>696</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
       <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
-      <tr><td><code>ocd.io</code></td><td>9</td><td>2,996</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
+      <tr><td><code>ocd.io</code></td><td>9</td><td>2,989</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
       <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
       <tr><td><code>pdfimport</code></td><td>15</td><td>3,692</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
-      <tr><td><code>write</code></td><td>12</td><td>3,371</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures</td><td>core, model, analysis, render, io, font, assist</td></tr>
+      <tr><td><code>write</code></td><td>12</td><td>3,359</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images), EPUB replica and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures</td><td>core, model, analysis, render, io, font, assist</td></tr>
       <tr><td><code>imageimport</code></td><td>3</td><td>969</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text; <code>TranscriptOcr</code> lays a model's transcript on the picture's words</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
       <tr><td><code>bind</code></td><td>2</td><td>119</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
       <tr><td><code>assist</code></td><td>4</td><td>1,165</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
@@ -793,7 +793,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td><code>STABLE</code></td><td><code>write(read(x)) == x</code>, byte for byte (<code>test/ContainerDiff.java</code> names the member that moved)</td></tr>
       <tr><td><code>MODEL</code></td><td><code>read(write(m)) == m</code>, field by field, paint order kept</td></tr>
       <tr><td><code>TIERS</code></td><td>the partial reads give what the full read gives</td></tr>
-      <tr><td><code>NAV</code></td><td>every bookmark and internal link lands where PDFBox resolves it</td></tr>
+      <tr><td><code>NAV</code></td><td>every bookmark and internal link lands where PDFBox resolves it; the fixed EPUB's nav and NCX and a written PDF's outline are the source's bookmarks as written; <code>navPerPage</code> reaches every page</td></tr>
       <tr><td><code>TAGS</code></td><td>a tagged tree lands as written; a tree that marks little is no structure</td></tr>
       <tr><td><code>PIXELS</code></td><td>the model paints what PDFBox paints, and the direct renderer agrees</td></tr>
       <tr><td><code>FURNITURE</code></td><td>running heads stay out of the structures; cut paragraphs read as one</td></tr>

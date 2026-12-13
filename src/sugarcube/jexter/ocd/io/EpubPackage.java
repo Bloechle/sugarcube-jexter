@@ -7,6 +7,7 @@ import sugarcube.jexter.core.JxText;
 import sugarcube.jexter.core.JxZip;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDMeta;
+import sugarcube.jexter.ocd.model.OCDOutline;
 import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDStructNode;
 import sugarcube.jexter.ocd.render.OCDRenderer;
@@ -22,7 +23,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.Locale;
 
 /**
@@ -195,88 +195,92 @@ public final class EpubPackage {
         for (TocNode n : nodes) { ncx.open(n.entry().title(), n.entry().href()); ncxPoints(n.kids(), ncx); ncx.close(); }
     }
 
-    /** Nested {@code <ol>} of HEADING nodes; {@code href} maps a heading to its target. Headings
-     *  nested under non-heading wrappers are surfaced. */
-    public static String tocOl(OCDStructNode node, OCDIndex ix, Function<OCDStructNode, String> href) {
-        var sb = new StringBuilder();
-        for (OCDStructNode c : node.children()) {
-            if (c.type() == OCDStructNode.Type.HEADING) {
-                sb.append("    <li><a href=\"").append(href.apply(c)).append("\">")
-                  .append(JxText.text(label(c, ix))).append("</a>");
-                String inner = tocOl(c, ix, href);
-                if (!inner.isBlank()) sb.append("\n      <ol>\n").append(inner).append("      </ol>\n    ");
-                sb.append("</li>\n");
-            } else {
-                sb.append(tocOl(c, ix, href));
-            }
-        }
-        return sb.toString();
-    }
-
     /** Heading label: its resolved text (refs, else denormalized), capped; else a generic label. */
     public static String label(OCDStructNode h, OCDIndex ix) {
         String s = ix.text(h);
         return s.isEmpty() ? ("Heading " + Math.max(1, h.level())) : (s.length() > 120 ? s.substring(0, 120) + "\u2026" : s);
     }
 
-    public static void collectHeadings(OCDStructNode s, List<OCDStructNode> out) {
-        for (OCDStructNode c : s.children()) {
-            if (c.type() == OCDStructNode.Type.HEADING) out.add(c);
-            collectHeadings(c, out);
-        }
-    }
-
-    /**
-     * A TOC with ONE ENTRY PER PAGE: the document's own headings where a page has them, a plain
-     * "Page N" where it has none — every page reachable from the navigation.
-     *
-     * <p>This is not a better table of contents and is not the default: an EPUB nav is a table of
-     * CONTENTS, and a page with nothing to say does not belong in it. It exists because some readers
-     * navigate by page and want an entry for each, which some EPUB pipelines build by hand
-     * (emptying the nav and refilling it page by page). Here it is a projection
-     * choice — the model is never touched, and no other target sees it.
-     *
-     * @param doc      the document, for its page count
-     * @param root     the logical structure, or {@code null} when there is none
-     * @param ix       the read-out, for heading text (same {@code label} rule as {@link #tocOl})
-     * @param href     how a page index (0-based) becomes an href
-     * @param label    how a page index (0-based) becomes its fallback label
-     */
-    public static String tocPerPage(OCDDocument doc, OCDStructNode root, OCDIndex ix,
-                             java.util.function.IntFunction<String> href,
-                             java.util.function.IntFunction<String> label) {
-        // page -> the headings that start on it, in tree order. collectHeadings is this file's
-        // existing walker (tocOl's own): one authority for "what is a heading in this tree".
-        var flat = new java.util.ArrayList<OCDStructNode>();
-        if (root != null) collectHeadings(root, flat);
-        var byPage = new java.util.HashMap<Integer, java.util.List<OCDStructNode>>();
-        for (OCDStructNode h : flat) {
-            int hp = firstPage(h);
-            if (hp >= 0) byPage.computeIfAbsent(hp, k -> new java.util.ArrayList<>()).add(h);
-        }
-
-        var sb = new StringBuilder();
-        for (int p = 0; p < doc.pages().size(); p++) {
-            var heads = byPage.get(p);
-            if (heads == null || heads.isEmpty()) {
-                sb.append("    <li><a href=\"").append(JxText.text(href.apply(p))).append("\">")
-                  .append(JxText.text(label.apply(p))).append("</a></li>\n");
-            } else {
-                for (OCDStructNode h : heads) {
-                    String text = label(h, ix);                 // the same authority tocOl uses
-                    if (text == null || text.isBlank()) text = label.apply(p);
-                    sb.append("    <li><a href=\"").append(JxText.text(href.apply(p))).append("\">")
-                      .append(JxText.text(text.strip())).append("</a></li>\n");
-                }
-            }
-        }
-        return sb.toString();
-    }
-
     public static int firstPage(OCDStructNode s) {
         if (!s.refs().isEmpty()) return s.refs().get(0).page();
         for (OCDStructNode c : s.children()) { int p = firstPage(c); if (p >= 0) return p; }
         return -1;
+    }
+
+    // ── the document's contents, by page: a fixed-layout nav, its NCX and a PDF's bookmarks ─────────
+
+    /** One entry of the contents of a paged document: its depth (1 = top), its words, the 0-based page it
+     *  opens and the top of its target in page space ({@code NaN} when it names none). */
+    public record PageEntry(int level, String title, int page, double y) {}
+
+    /**
+     * The contents of a paged document, in order: the source's own BOOKMARKS when it has them — their
+     * titles as the author wrote them, their nesting, each to the page it opens — else the headings of the
+     * default structure, nested as the tree nests them.
+     *
+     * <p>A bookmark is the author's word for its section: a heading recovered from the page is our reading
+     * of it, and the two differ («&nbsp;Copyright&nbsp;» over a page that opens on a sentence, a chapter
+     * number on one line and its name on the next). The structure keeps the reading; the contents keep the
+     * word. A bookmark with no destination opens its first descendant's page; one whose whole branch leads
+     * nowhere is left out, its children raised to its level.
+     */
+    public static List<PageEntry> contents(OCDDocument doc) {
+        List<PageEntry> out = new ArrayList<>();
+        if (!doc.outline().isEmpty()) for (OCDOutline o : doc.outline()) bookmark(o, 1, doc.pageCount(), out);
+        else if (doc.structure() != null) headings(doc.structure(), 1, OCDIndex.of(doc), out);
+        return out;
+    }
+
+    private static void bookmark(OCDOutline o, int level, int pages, List<PageEntry> out) {
+        OCDOutline to = target(o);
+        boolean shown = to != null && to.pageIndex() < pages;
+        if (shown) {
+            String title = JxText.collapse(o.title());
+            out.add(new PageEntry(level, title.isEmpty() ? "Page " + (to.pageIndex() + 1) : title, to.pageIndex(), to.y()));
+        }
+        for (OCDOutline c : o.children()) bookmark(c, shown ? level + 1 : level, pages, out);
+    }
+
+    /** The bookmark that says where {@code o} leads: itself, else its first descendant with a destination. */
+    private static OCDOutline target(OCDOutline o) {
+        if (o.hasDestination()) return o;
+        for (OCDOutline c : o.children()) { OCDOutline t = target(c); if (t != null) return t; }
+        return null;
+    }
+
+    private static void headings(OCDStructNode node, int level, OCDIndex ix, List<PageEntry> out) {
+        for (OCDStructNode c : node.children()) {
+            if (c.type() == OCDStructNode.Type.HEADING) {
+                out.add(new PageEntry(level, label(c, ix), Math.max(0, firstPage(c)), Double.NaN));
+                headings(c, level + 1, ix, out);
+            } else headings(c, level, ix, out);
+        }
+    }
+
+    /**
+     * {@code entries} with every page reachable: a page no entry opens gets a «&nbsp;Page N&nbsp;» entry,
+     * nested under the last entry before it — the navigation some readers want, one entry a page.
+     *
+     * <p>Not the default: a nav is a table of CONTENTS, and a page with nothing to say does not belong in
+     * one. A projection choice ({@code ConvertOptions.NAV_PER_PAGE}), never a fact about the document.
+     */
+    public static List<PageEntry> everyPage(List<PageEntry> entries, int pages) {
+        java.util.Set<Integer> opened = new java.util.HashSet<>();
+        for (PageEntry e : entries) opened.add(e.page());
+        List<PageEntry> out = new ArrayList<>();
+        int next = 0, under = 0;                          // the first page not yet listed; the last entry's level
+        for (PageEntry e : entries) {
+            for (; next < e.page(); next++) if (!opened.contains(next)) out.add(filler(next, under));
+            next = Math.max(next, e.page() + 1);
+            out.add(e);
+            under = e.level();
+        }
+        for (; next < pages; next++) if (!opened.contains(next)) out.add(filler(next, under));
+        return out;
+    }
+
+    private static PageEntry filler(int page, int under) {
+        return new PageEntry(under + 1, "Page " + (page + 1), page, Double.NaN);
     }
 
     // ── NCX (EPUB2 compatibility) ───────────────────────────────────────────────
@@ -317,30 +321,27 @@ public final class EpubPackage {
 
     // ── the fixed-layout package, shared by the presentation EPUB and the OCD-EPUB ──────────────────
 
-    /** The fixed-layout {@code nav.xhtml}: {@code tocInner} (blank → one "Page N" entry per page) and the
-     *  page-list. */
-    public static String fixedNav(OCDDocument doc, String tocInner) {
-        if (tocInner.isBlank()) {
-            var sb = new StringBuilder();
-            for (int i = 1; i <= doc.pageCount(); i++)
-                sb.append("    <li><a href=\"").append(OCDVocab.pageHref(i)).append("\">Page ").append(i).append("</a></li>\n");
-            tocInner = sb.toString();
-        }
+    /** The table of contents of a fixed-layout book — its nav and its NCX alike: {@link #contents}, every
+     *  page added with {@code perPage} or when the document names no contents at all. */
+    public static List<TocEntry> fixedToc(OCDDocument doc, boolean perPage) {
+        List<PageEntry> c = contents(doc);
+        if (perPage || c.isEmpty()) c = everyPage(c, doc.pageCount());
+        List<TocEntry> toc = new ArrayList<>();
+        for (PageEntry e : c) toc.add(new TocEntry(e.level(), e.title(), OCDVocab.pageHref(e.page() + 1)));
+        return toc;
+    }
+
+    /** The fixed-layout {@code nav.xhtml}: {@code toc} and the page-list. */
+    public static String fixedNav(OCDDocument doc, List<TocEntry> toc) {
         var plist = new StringBuilder();
         for (int i = 1; i <= doc.pageCount(); i++)
             plist.append("    <li><a href=\"").append(OCDVocab.pageHref(i)).append("\">").append(i).append("</a></li>\n");
-        return navDoc(title(doc), tocInner, OCDVocab.pageHref(1), plist.toString());
+        return navDoc(title(doc), tocOl(toc), OCDVocab.pageHref(1), plist.toString());
     }
 
-    /** The fixed-layout {@code toc.ncx}: the headings of the default structure, else one entry per page. */
-    public static String fixedNcx(OCDDocument doc, String uid) {
-        var heads = new java.util.ArrayList<OCDStructNode>();
-        if (doc.structure() != null) collectHeadings(doc.structure(), heads);
-        OCDIndex ix = OCDIndex.of(doc);
-        var ncx = new Ncx();
-        if (!heads.isEmpty()) for (OCDStructNode h : heads) ncx.add(label(h, ix), headingHref(h));
-        else for (int n = 1; n <= doc.pageCount(); n++) ncx.add("Page " + n, OCDVocab.pageHref(n));
-        return ncx(uid, title(doc), ncx.inner());
+    /** The fixed-layout {@code toc.ncx}: the same {@code toc}, nested as the nav nests it. */
+    public static String fixedNcx(OCDDocument doc, String uid, List<TocEntry> toc) {
+        return ncx(uid, title(doc), ncxPoints(toc));
     }
 
     /** The fixed-layout {@code content.opf}. Both flavours declare nav, ncx, the cover, every image and every
@@ -538,11 +539,5 @@ public final class EpubPackage {
     public static void images(JxZip zip, OCDDocument doc) throws IOException {
         for (var e : doc.images().entrySet())
             zip.deflated(OPF + "images/" + JxName.safe(e.getKey()), e.getValue());
-    }
-
-    /** Where a heading lives: the page member of its first referenced page. Also one method in each. */
-    public static String headingHref(OCDStructNode s) {
-        int p = firstPage(s);
-        return OCDVocab.pageHref((p < 0 ? 0 : p) + 1);
     }
 }

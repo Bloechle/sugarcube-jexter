@@ -1,7 +1,6 @@
 package sugarcube.jexter.write;
 
 import sugarcube.jexter.ocd.io.EpubPackage;
-import sugarcube.jexter.ocd.model.OCDIndex;
 import sugarcube.jexter.core.JxBlend;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -25,6 +24,7 @@ import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem;
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageFitWidthDestination;
+import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPageXYZDestination;
 
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxCmyk;
@@ -48,7 +48,6 @@ import sugarcube.jexter.ocd.model.OCDOutputIntent;
 import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDPath;
 import sugarcube.jexter.ocd.model.OCDText;
-import sugarcube.jexter.ocd.model.OCDStructNode;
 
 import java.awt.geom.AffineTransform;
 import java.awt.geom.PathIterator;
@@ -57,8 +56,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.List;
-import java.util.ArrayList;
 import java.util.Deque;
 import java.util.ArrayDeque;
 
@@ -100,7 +97,7 @@ public final class PdfWriter {
             for (OCDPage p : doc.pages()) w.page(doc, p);
             PdfForms.write(pdf, doc);                // the model fields → a real, fillable AcroForm
             PdfAnnots.write(pdf, doc);               // the annotation layer: live links, review markup
-            outline(pdf, doc);                       // navigable bookmarks from the heading structure
+            outline(pdf, doc);                       // navigable bookmarks: the source's, else the headings
             outputIntent(pdf, doc);                  // what the device colours mean — as the source said
             stamp(pdf, doc);                         // deterministic CreationDate + trailer /ID
             describe(pdf, doc);                      // the model's title, authors, subject, keywords → the /Info
@@ -577,33 +574,34 @@ public final class PdfWriter {
     private static float b(int argb) { return (argb & 0xff) / 255f; }
     private static float a(int argb) { return ((argb >>> 24) & 0xff) / 255f; }
 
-    // ── bookmarks: the heading structure → a navigable PDF outline ─────────────
-    /** Build a document outline (bookmarks) from the default structure's headings, nested by level,
-     *  reusing the same heading→page resolution as the EPUB nav. No-op when there is no heading
-     *  structure; independent of the text mode. */
+    // ── bookmarks: the document's contents → a navigable PDF outline ──────────────────────────────
+    /** The document outline (bookmarks): {@link EpubPackage#contents} — the source's own bookmarks as written,
+     *  else the default structure's headings — nested by level, each to its page (and to its top where the
+     *  source named one). The same contents as the fixed-layout EPUB's nav. Independent of the text mode. */
     private static void outline(PDDocument pdf, OCDDocument doc) {
-        OCDStructNode root = doc.structure();
-        if (root == null) return;
-        List<OCDStructNode> heads = new ArrayList<>();
-        EpubPackage.collectHeadings(root, heads);
-        if (heads.isEmpty()) return;
-        OCDIndex ix = OCDIndex.of(doc);
+        var contents = EpubPackage.contents(doc);
+        if (contents.isEmpty()) return;
         int pages = pdf.getNumberOfPages();
         PDDocumentOutline outline = new PDDocumentOutline();
         Deque<Lvl> stack = new ArrayDeque<>();
-        for (OCDStructNode h : heads) {
-            int lv = Math.max(1, h.level());
+        for (var e : contents) {
             PDOutlineItem item = new PDOutlineItem();
-            item.setTitle(EpubPackage.label(h, ix));
-            int pi = EpubPackage.firstPage(h);
-            if (pi >= 0 && pi < pages) {
-                PDPageFitWidthDestination d = new PDPageFitWidthDestination();
-                d.setPage(pdf.getPage(pi));
-                item.setDestination(d);
+            item.setTitle(e.title());
+            if (e.page() < pages) {
+                if (Double.isNaN(e.y())) {
+                    PDPageFitWidthDestination d = new PDPageFitWidthDestination();
+                    d.setPage(pdf.getPage(e.page()));
+                    item.setDestination(d);
+                } else {
+                    PDPageXYZDestination d = new PDPageXYZDestination();
+                    d.setPage(pdf.getPage(e.page()));
+                    d.setTop((int) Math.round(e.y()));
+                    item.setDestination(d);
+                }
             }
-            while (!stack.isEmpty() && stack.peek().level() >= lv) stack.pop();
+            while (!stack.isEmpty() && stack.peek().level() >= e.level()) stack.pop();
             if (stack.isEmpty()) outline.addLast(item); else stack.peek().node().addLast(item);
-            stack.push(new Lvl(lv, item));
+            stack.push(new Lvl(e.level(), item));
         }
         outline.openNode();
         pdf.getDocumentCatalog().setDocumentOutline(outline);

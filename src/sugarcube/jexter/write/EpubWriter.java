@@ -7,7 +7,6 @@ import sugarcube.jexter.core.JxZip;
 import sugarcube.jexter.ocd.io.OCDVocab;
 import sugarcube.jexter.font.JxFont;
 import sugarcube.jexter.ocd.model.OCDDocument;
-import sugarcube.jexter.ocd.model.OCDIndex;
 import sugarcube.jexter.ocd.model.OCDFont;
 import sugarcube.jexter.ocd.model.OCDPage;
 
@@ -26,7 +25,8 @@ import static sugarcube.jexter.core.JxName.safe;
  * <ul>
  *   <li><b>physical</b> — {@code pages/*.xhtml} (fixed-layout, inline SVG fac-simile),
  *       embedded {@code fonts/*.otf} via {@code @font-face} (real selectable text), {@code images/};</li>
- *   <li><b>logical</b> — {@code nav.xhtml} (TOC + page-list).</li>
+ *   <li><b>logical</b> — {@code nav.xhtml} and {@code toc.ncx}: the source's bookmarks as written, else its headings
+ *       ({@link EpubPackage#contents}), and the page-list.</li>
  * </ul>
  *
  * <p>The EPUB is purely a delivery <em>projection</em> for e-readers — it carries no model-relecture
@@ -55,8 +55,9 @@ public final class EpubWriter {
             EpubPackage.images(zip, doc);                                    // OEBPS/images/*
             EpubPackage.cover(zip, doc);                         // OEBPS/images/cover.jpg (rasterized page 1)
             pagesXhtml(zip, doc, annotations);                   // OEBPS/pages/page-NNN.xhtml (inline SVG)
-            zip.deflated(OPF + "nav.xhtml", EpubPackage.fixedNav(doc, toc(doc, opt)));   // toc + page-list
-            zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, uid));               // EPUB2 compat
+            var toc = EpubPackage.fixedToc(doc, Boolean.TRUE.equals(opt.get(ConvertOptions.NAV_PER_PAGE)));
+            zip.deflated(OPF + "nav.xhtml", EpubPackage.fixedNav(doc, toc));     // toc + page-list
+            zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, uid, toc));  // EPUB2 compat
             zip.deflated(OPF + "content.opf", opf(doc, uid));                            // manifest + spine
         }
     }
@@ -108,17 +109,6 @@ public final class EpubWriter {
                     """.formatted("OCDPage " + i, fmt(page.displayWidth()), fmt(page.displayHeight()), svg);
             zip.deflated(OCDVocab.pagePath(i++), xhtml);
         }
-    }
-
-    // ── logical: the toc (headings, or every page with navPerPage) — the rest is the shared package ──
-
-    private static String toc(OCDDocument doc, ConvertOptions opt) {
-        OCDIndex ix = OCDIndex.of(doc);
-        // navPerPage: every page in the nav, headings where they exist, "Page N" otherwise. A
-        // projection choice, not a fact about the document — the model is never touched.
-        return Boolean.TRUE.equals(opt.get(ConvertOptions.NAV_PER_PAGE))
-                ? EpubPackage.tocPerPage(doc, doc.structure(), ix, p -> OCDVocab.pageHref(p + 1), p -> "Page " + (p + 1))
-                : doc.structure() != null ? EpubPackage.tocOl(doc.structure(), ix, EpubPackage::headingHref) : "";
     }
 
     private static String opf(OCDDocument doc, String uid) {

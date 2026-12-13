@@ -7,7 +7,9 @@
 //   MODEL     read(write(m)) == m field by field, and paint order kept. Bytes agree when a field is
 //             written wrong and read back wrong the same way; this is the gate that sees it.
 //   TIERS     readMembers / readPage / pageCount give what read gives, page for page.
-//   NAV       every bookmark and internal link lands where PDFBox resolves it (names and GoTo included).
+//   NAV       every bookmark and internal link lands where PDFBox resolves it (names and GoTo included); the
+//             fixed EPUB's nav and NCX and a written PDF's outline are the source's bookmarks as written (title,
+//             nesting, page), and navPerPage reaches every page.
 //   TAGS      a tagged PDF's tree lands as the author wrote it, by STANDARD type, no content claimed twice —
 //             and a tree that marks little of the text (a layout program's skeleton, a few tagged objects)
 //             is no structure at all: the page is read as untagged.
@@ -181,7 +183,7 @@ public final class Gates {
             OCDDocument model = PdfImporter.convert(pdf);
             gate("MODEL",    () -> model(model, tmp.resolve(pdf.getName() + ".model.ocd.epub")));
             gate("TIERS",    () -> tiers(container.toFile()));
-            gate("NAV",      () -> nav(pdf, model));
+            gate("NAV",      () -> nav(pdf, model, src));
             gate("TAGS",     () -> tags(pdf, model));
             gate("PIXELS",   () -> pixels(pdf, model));
             gate("FURNITURE",() -> furniture(model));
@@ -409,7 +411,7 @@ public final class Gates {
 
     /** Every bookmark and every internal link lands where PDFBox resolves it — an explicit destination, a name
      *  in {@code /Names /Dests}, a name in the catalog's {@code /Dests}, or a GoTo action carrying any of them. */
-    private static List<String> nav(File pdf, OCDDocument model) throws Exception {
+    private static List<String> nav(File pdf, OCDDocument model, byte[] bytes) throws Exception {
         List<String> bad = new ArrayList<>();
         try (PDDocument src = Loader.loadPDF(pdf)) {
             var outline = src.getDocumentCatalog().getDocumentOutline();
@@ -429,8 +431,75 @@ public final class Gates {
                 List<Integer> mine = model.page(i).links().stream().filter(l -> !l.isExternal()).map(OCDLink::pageIndex).toList();
                 if (!pages.equals(mine)) bad.add("page " + (i + 1) + " links to " + mine + ", PDFBox says " + pages);
             }
+            // The contents a reader is given are the author's bookmarks, as written: a heading read from the page
+            // stood in for them (« Copyright » became the page's first sentence) and a normalized PDF lost them.
+            List<String> contents = new ArrayList<>();
+            if (outline != null) for (PDOutlineItem it : outline.children()) contents(src, it, 1, contents);
+            if (!contents.isEmpty()) {
+                byte[] epub = to(bytes, "epub");
+                List<String> nav = navToc(zipMember(epub, "nav.xhtml"), "<ol>", "</ol>", "<a href=\"pages/page-(\\d+)\\.xhtml\">([^<]*)</a>");
+                List<String> ncx = navToc(zipMember(epub, "toc.ncx"), "<navPoint", "</navPoint>", "<text>([^<]*)</text></navLabel><content src=\"pages/page-(\\d+)\\.xhtml\"");
+                if (!nav.equals(contents)) bad.add("the EPUB's nav is " + nav + ", the bookmarks say " + contents);
+                if (!ncx.equals(contents)) bad.add("the EPUB's NCX is " + ncx + ", the bookmarks say " + contents);
+                List<String> written = new ArrayList<>();
+                try (PDDocument out = Loader.loadPDF(to(bytes, "pdf"))) {
+                    var o = out.getDocumentCatalog().getDocumentOutline();
+                    if (o != null) for (PDOutlineItem it : o.children()) contents(out, it, 1, written);
+                }
+                if (!written.equals(contents)) bad.add("the written PDF's bookmarks are " + written + ", the source's " + contents);
+            }
+            String every = zipMember(Conversion.convert(bytes, "epub", Map.of("navPerPage", "true")).bytes(), "nav.xhtml");
+            every = every.substring(every.indexOf("epub:type=\"toc\""), every.indexOf("</nav>"));
+            for (int p = 1; p <= src.getNumberOfPages(); p++)
+                if (!every.contains(String.format("pages/page-%03d.xhtml\"", p))) { bad.add("navPerPage: page " + p + " has no entry"); break; }
         }
         return bad;
+    }
+
+    /** A bookmark as the contents should give it: « depth|title@page », the title's white space folded, the page
+     *  its own destination's or else its first descendant's; a branch that leads nowhere is left out, its
+     *  children raised. Written here from PDFBox, apart from the engine's walk. */
+    private static void contents(PDDocument src, PDOutlineItem it, int depth, List<String> out) throws Exception {
+        int page = leads(src, it);
+        if (page >= 0) out.add(depth + "|" + it.getTitle().replaceAll("\\s+", " ").strip() + "@" + page);
+        for (PDOutlineItem c : it.children()) contents(src, c, page >= 0 ? depth + 1 : depth, out);
+    }
+
+    private static int leads(PDDocument src, PDOutlineItem it) throws Exception {
+        PDPage p = it.findDestinationPage(src);
+        if (p != null) return src.getPages().indexOf(p);
+        for (PDOutlineItem c : it.children()) { int q = leads(src, c); if (q >= 0) return q; }
+        return -1;
+    }
+
+    /** A nav's or an NCX's entries as « depth|title@page », the depth counted by the {@code open}/{@code close}
+     *  tags around them (the toc nav only), the entry read by {@code entry} (page and title, in either order). */
+    private static List<String> navToc(String doc, String open, String close, String entry) {
+        int from = doc.contains("epub:type=\"toc\"") ? doc.indexOf("epub:type=\"toc\"") : 0;
+        int to = doc.contains("epub:type=\"toc\"") ? doc.indexOf("</nav>", from) : doc.length();
+        String toc = doc.substring(from, to);
+        var tag = java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(open) + "|" + java.util.regex.Pattern.quote(close) + "|" + entry).matcher(toc);
+        List<String> out = new ArrayList<>();
+        int depth = 0;
+        boolean ncx = open.equals("<navPoint");
+        while (tag.find()) {
+            if (tag.group().startsWith(close)) depth--;
+            else if (tag.group().startsWith(open)) depth++;
+            else {
+                String page = ncx ? tag.group(2) : tag.group(1), title = ncx ? tag.group(1) : tag.group(2);
+                title = title.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+                out.add(depth + "|" + title + "@" + (Integer.parseInt(page) - 1));
+            }
+        }
+        return out;
+    }
+
+    private static String zipMember(byte[] zip, String name) throws Exception {
+        try (ZipInputStream z = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (ZipEntry e; (e = z.getNextEntry()) != null; )
+                if (e.getName().endsWith("/" + name)) return new String(z.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        return "";
     }
 
     private static void bookmarks(PDDocument src, PDOutlineItem it, List<String> out) throws Exception {

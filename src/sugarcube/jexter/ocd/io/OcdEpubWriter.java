@@ -3,7 +3,6 @@ package sugarcube.jexter.ocd.io;
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxZip;
 import sugarcube.jexter.ocd.model.OCDDocument;
-import sugarcube.jexter.ocd.model.OCDIndex;
 import sugarcube.jexter.ocd.model.OCDPage;
 
 import java.io.IOException;
@@ -51,10 +50,9 @@ public final class OcdEpubWriter {
             EpubPackage.cover(zip, doc);
             String coverKey = pages(zip, doc);                    // SVG-OCD pages (universal face)
             members(zip, doc, coverKey);                          // ocd/* (authoritative face)
-            String toc = doc.structure() != null
-                    ? EpubPackage.tocOl(doc.structure(), OCDIndex.of(doc), EpubPackage::headingHref) : "";
+            var toc = EpubPackage.fixedToc(doc, false);
             zip.deflated(OPF + "nav.xhtml", EpubPackage.fixedNav(doc, toc));
-            zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, uid));
+            zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, uid, toc));
             opf(zip, doc, uid);
         }
     }
