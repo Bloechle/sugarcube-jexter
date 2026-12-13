@@ -24,6 +24,9 @@
  *   03 TOOLS
  *     tools    → which javac / jar / jpackage + their versions (the header readout
  *                probes the same authority on connect).
+ *     reflow-bench (--run only) → jar, then .claude/skills/sugarcube-jexter/scripts/ReflowBench.java on it, every
+ *                other --flag passed through (--arms=engine,aiview --models=… --only=geotopo --replay); --key asks
+ *                ANTHROPIC_API_KEY in the terminal, hidden, for this run alone. Its report: _artifacts/reflow-bench/.
  *
  * No Maven, no network, no ~/.m2 — straight javac/jar/jpackage. The fat jar holds
  * every main class; the app-image emits one GUI launcher per entry in LAUNCHERS,
@@ -63,7 +66,7 @@ const cp = require('node:child_process');
 const DIR = __dirname;
 const HEADLESS = process.argv.includes('--serve');
 const RUN_ARG = (process.argv.find((a) => a.startsWith('--run=')) || '').slice(6); // headless one-shot action
-const VERSION = '1.10';   // 1.10 (2026-10-19): BUILD_INFO — the jar carries its own identity (version, commit, build time), so a service running it can say which build it runs; 1.9 (2026-10-19): requests from another origin or host are refused (any web page could POST /run); the `test` action — compile src/ and TEST_DIR into SCRATCH_DIR, run TEST_MAIN with SOURCE_DATE_EPOCH pinned: one command for the project's functional gate on any OS, the one CI runs too; 1.8 (2026-10-15): the AI bundler is gone (the `context` action, KEEP_FILES, SKIP_FILES) — the repo is the hand-off, AGENTS.md and the skill in .claude/skills/ travel with every clone; 1.7 (2026-10-05): OUT_DIR defaults to _artifacts, the convention every deck shares (it holds the PRODUCTS, not "production"); 1.6 (2026-09-11): the deck wears the cloud deck's chrome - a hint line under every section header, ONE tooltip system (every title is rendered by the deck: keyboard-reachable, scroll-following, styled), a grouped config drawer, a focus ring on every control, and a copy that strips the console prefixes; the blue palette, the cube mark and the tooltip of nimbus-server.cjs (whose #tip font named --sans, a token that does not exist - the shorthand was invalid and the box fell back to the body font); named after its project, like nimbus-cloud.cjs. Engine, bundler and actions unchanged; 1.5 (2026-09-02): the header no longer names a JDK version — RELEASE is the project's; 1.4 (2026-09-02): audit — no project name in the tool, one glob compiler, one in/out authority for the bundle, launchers/keep/skip through cfg, OUT_DIR under the project; 1.3 (2026-09-02): build also zips the app-image as <APP_NAME>-<APP_VERSION>-<os>.zip — the distributable; 1.2 (2026-09-01): binary containers by extension (a PDF read as utf8 is corrupt); 1.1: neutral defaults, .env is the project, library jars, zip + overview.md
+const VERSION = '1.11';   // 1.11 (2026-12-13): `reflow-bench` (--run only) — the jar, then the skill's ReflowBench with the arguments given (--arms=, --models=, --only=…); --key asks ANTHROPIC_API_KEY in the terminal, hidden, for that run alone (never an $env: in a pasted block); 1.10 (2026-10-19): BUILD_INFO — the jar carries its own identity (version, commit, build time), so a service running it can say which build it runs; 1.9 (2026-10-19): requests from another origin or host are refused (any web page could POST /run); the `test` action — compile src/ and TEST_DIR into SCRATCH_DIR, run TEST_MAIN with SOURCE_DATE_EPOCH pinned: one command for the project's functional gate on any OS, the one CI runs too; 1.8 (2026-10-15): the AI bundler is gone (the `context` action, KEEP_FILES, SKIP_FILES) — the repo is the hand-off, AGENTS.md and the skill in .claude/skills/ travel with every clone; 1.7 (2026-10-05): OUT_DIR defaults to _artifacts, the convention every deck shares (it holds the PRODUCTS, not "production"); 1.6 (2026-09-11): the deck wears the cloud deck's chrome - a hint line under every section header, ONE tooltip system (every title is rendered by the deck: keyboard-reachable, scroll-following, styled), a grouped config drawer, a focus ring on every control, and a copy that strips the console prefixes; the blue palette, the cube mark and the tooltip of nimbus-server.cjs (whose #tip font named --sans, a token that does not exist - the shorthand was invalid and the box fell back to the body font); named after its project, like nimbus-cloud.cjs. Engine, bundler and actions unchanged; 1.5 (2026-09-02): the header no longer names a JDK version — RELEASE is the project's; 1.4 (2026-09-02): audit — no project name in the tool, one glob compiler, one in/out authority for the bundle, launchers/keep/skip through cfg, OUT_DIR under the project; 1.3 (2026-09-02): build also zips the app-image as <APP_NAME>-<APP_VERSION>-<os>.zip — the distributable; 1.2 (2026-09-01): binary containers by extension (a PDF read as utf8 is corrupt); 1.1: neutral defaults, .env is the project, library jars, zip + overview.md
 // ── tiny .env loader (no dependency). Precedence: shell env > .env.local > .env ──
 // .env is the project's configuration and is tracked; .env.local is the machine's
 // (paths, a JDK, secrets) and is gitignored. Comments (#) and blank lines are fine.
@@ -419,6 +422,39 @@ function doTools(cfg, send) {
         send('line', { text: 'tools probed', kind: 'ok' });
     })();
 }
+// The reflow bench (the skill's ReflowBench) on a fresh jar: the model's arms read ANTHROPIC_API_KEY, asked by --key.
+const BENCH = '.claude/skills/sugarcube-jexter/scripts/ReflowBench.java';
+const PASS = process.argv.slice(2).filter((a) => a.startsWith('--') && !/^--(run=|serve$|key$|help$)/.test(a));
+async function doReflowBench(cfg, send) {
+    await doBuild(cfg, false, send); guard();
+    const c = ctx(cfg);
+    const jar = path.join(c.outDir, c.jarName);
+    if (!fs.existsSync(jar)) throw new Error('no jar at ' + jar);
+    const code = await sh(jdkTool('java'), ['-Xmx3g', '-cp', [jar, ...c.libJars].join(path.delimiter), BENCH, ...PASS],
+        { cwd: c.root, show: 'java ReflowBench ' + PASS.join(' ') + (process.env.ANTHROPIC_API_KEY ? '   (ANTHROPIC_API_KEY set)' : '') }, send);
+    if (code !== 0) throw new Error('ReflowBench exited ' + code);
+}
+/** A secret typed or pasted in the terminal, never echoed: Enter ends it, Backspace takes a character back, Ctrl+C stops. */
+function askSecret(prompt) {
+    const input = process.stdin;
+    if (!input.isTTY) return Promise.reject(new Error('--key needs a terminal'));
+    process.stdout.write(prompt);
+    return new Promise((resolve) => {
+        let got = '';
+        input.setRawMode(true); input.resume(); input.setEncoding('utf8');
+        const done = () => { input.setRawMode(false); input.pause(); input.off('data', on); process.stdout.write('\n'); resolve(got.trim()); };
+        const on = (chunk) => {
+            for (const ch of chunk) {
+                if (ch === '\r' || ch === '\n') return done();
+                if (ch === '\u0003') { input.setRawMode(false); process.stdout.write('\n'); process.exit(130); }
+                if (ch === '\u007f' || ch === '\b') got = got.slice(0, -1);
+                else if (ch >= ' ') got += ch;
+            }
+        };
+        input.on('data', on);
+    });
+}
+
 // Dispatch one action → Promise (resolves when finished). Sync actions are wrapped.
 // Incoming config is merged over DEFAULTS so a partial form payload can't leave a
 // path undefined in ctx().
@@ -429,6 +465,7 @@ function runAction(action, cfg, send) {
         case 'build':   return doBuild(cfg, true,  send);   // full chain, through jpackage
         case 'jar':     return doBuild(cfg, false, send);   // stops before the app-image
         case 'tools':   return Promise.resolve(doTools(cfg, send));
+        case 'reflow-bench': return doReflowBench(cfg, send);
         default:        return Promise.reject(new Error('unknown action: ' + action));
     }
 }
@@ -503,7 +540,13 @@ if (RUN_ARG) {
     const PRE = { cmd: '$ ', err: '! ', ok: '\u2713 ', log: '\u2502 ', info: '\u00b7 ', out: '  ' };
     const out = (type, d = {}) => { if (type === 'line') process.stdout.write((PRE[d.kind] || '  ') + d.text + '\n'); };
     busy = true; cancelled = false;
-    Promise.resolve().then(() => runAction(RUN_ARG, DEFAULTS, out))
+    const key = process.argv.includes('--key')
+        ? askSecret('ANTHROPIC_API_KEY (paste it, then Enter — nothing is shown): ').then((k) => {
+            if (k.length < 20) throw new Error('no key read (' + k.length + ' characters): nothing done');
+            process.env.ANTHROPIC_API_KEY = k;                       // this process and its children only
+        })
+        : Promise.resolve();
+    key.then(() => runAction(RUN_ARG, DEFAULTS, out))
         .then(() => process.exit(0))
         .catch((e) => { process.stderr.write('build failed: ' + ((e && e.message) || e) + '\n'); process.exit(1); });
 } else {
