@@ -7,6 +7,7 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.PDResources;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.apache.pdfbox.pdmodel.graphics.color.PDColor;
@@ -78,8 +79,11 @@ final class PdfForms {
     private PdfForms() {}
 
     /** One field per name, one widget per model field. A no-op on a document that carries none, so a
-     *  document without a form is byte-identical to what this writer produced before. */
-    static void write(PDDocument pdf, OCDDocument doc) {
+     *  document without a form is byte-identical to what this writer produced before. {@code embedded}: a
+     *  tagged PDF (PDF/UA embeds every font it renders with) — the value text in Liberation Sans, embedded
+     *  whole (a reader filling the field may type any letter), the check and the dot drawn as paths, and each
+     *  field described ({@code /TU}, its name, when the model knows no better). */
+    static void write(PDDocument pdf, OCDDocument doc, boolean embedded) throws IOException {
         Map<String, List<Placed>> byName = new LinkedHashMap<>();
         int anon = 0;
         int pages = Math.min(doc.pages().size(), pdf.getNumberOfPages());
@@ -98,8 +102,15 @@ final class PdfForms {
 
         PDAcroForm acro = new PDAcroForm(pdf);
         PDResources dr = new PDResources();
-        dr.put(COSName.getPDFName(HELV), new PDType1Font(Standard14Fonts.FontName.HELVETICA));
-        dr.put(COSName.getPDFName(ZADB), new PDType1Font(Standard14Fonts.FontName.ZAPF_DINGBATS));
+        if (embedded) {
+            try (var sans = PdfForms.class.getResourceAsStream("/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf")) {
+                if (sans == null) throw new IOException("Liberation Sans is not on the class path (PDFBox's resources)");
+                dr.put(COSName.getPDFName(HELV), PDType0Font.load(pdf, sans, false));
+            }
+        } else {
+            dr.put(COSName.getPDFName(HELV), new PDType1Font(Standard14Fonts.FontName.HELVETICA));
+            dr.put(COSName.getPDFName(ZADB), new PDType1Font(Standard14Fonts.FontName.ZAPF_DINGBATS));
+        }
         acro.setDefaultResources(dr);
         acro.setDefaultAppearance("/" + HELV + " 0 Tf 0 g");
         pdf.getDocumentCatalog().setAcroForm(acro);
@@ -107,7 +118,7 @@ final class PdfForms {
         Tree tree = new Tree(acro);
         for (Map.Entry<String, List<Placed>> e : byName.entrySet()) {
             try {
-                field(pdf, acro, tree, e.getKey(), e.getValue());
+                field(pdf, acro, tree, e.getKey(), e.getValue(), embedded);
             } catch (IOException | RuntimeException ex) {
                 // One malformed field must not cost the document its form.
                 JxLog.warn(PdfForms.class, "form field '" + e.getKey() + "' not written: " + ex);
@@ -122,8 +133,8 @@ final class PdfForms {
 
     // ── one name → one field ───────────────────────────────────────────────────
 
-    private static void field(PDDocument pdf, PDAcroForm acro, Tree tree, String name, List<Placed> ws)
-            throws IOException {
+    private static void field(PDDocument pdf, PDAcroForm acro, Tree tree, String name, List<Placed> ws,
+                              boolean embedded) throws IOException {
         OCDFormField m = ws.get(0).field();
         PDTerminalField fld = switch (m.type()) {
             case CHECKBOX    -> new PDCheckBox(acro);
@@ -138,6 +149,7 @@ final class PdfForms {
         fld.setReadOnly(m.readOnly());
         fld.setRequired(m.required());
         tree.place(name, fld);
+        if (embedded) fld.setAlternateFieldName(name.substring(name.lastIndexOf('.') + 1));   // what a reader announces
 
         if (fld instanceof PDVariableText vt) {
             vt.setQ(m.align());
@@ -177,7 +189,7 @@ final class PdfForms {
                           : radio ? (m.options().size() > i ? m.options().get(i) : "Choice" + (i + 1))
                           : usable(pl.field().value()) ? pl.field().value() : "On";
                 states.add(on);
-                marks(pdf, w, pl.field(), on, radio);
+                marks(pdf, w, pl.field(), on, radio, embedded);
             }
             widgets.add(w);
         }
@@ -255,18 +267,18 @@ final class PdfForms {
     /** A check box and a radio button are the two controls whose appearance a reader will NOT generate:
      *  their {@code /AP /N} dictionary is what names their states, and a value naming a state that has no
      *  stream is refused. Both states are drawn here — {@code Off} and the widget's own export name. */
-    private static void marks(PDDocument pdf, PDAnnotationWidget w, OCDFormField f, String on, boolean radio)
-            throws IOException {
+    private static void marks(PDDocument pdf, PDAnnotationWidget w, OCDFormField f, String on, boolean radio,
+                              boolean drawn) throws IOException {
         COSDictionary n = new COSDictionary();
-        n.setItem(COSName.getPDFName("Off"), state(pdf, w, f, false, radio).getCOSObject());
-        n.setItem(COSName.getPDFName(on),    state(pdf, w, f, true,  radio).getCOSObject());
+        n.setItem(COSName.getPDFName("Off"), state(pdf, w, f, false, radio, drawn).getCOSObject());
+        n.setItem(COSName.getPDFName(on),    state(pdf, w, f, true,  radio, drawn).getCOSObject());
         PDAppearanceDictionary ap = new PDAppearanceDictionary();
         ap.getCOSObject().setItem(COSName.N, n);
         w.setAppearance(ap);
     }
 
     private static PDAppearanceStream state(PDDocument pdf, PDAnnotationWidget w, OCDFormField f,
-                                            boolean on, boolean radio) throws IOException {
+                                            boolean on, boolean radio, boolean drawn) throws IOException {
         PDRectangle r = w.getRectangle();
         float cw = r.getWidth(), ch = r.getHeight();
         PDAppearanceStream s = new PDAppearanceStream(pdf);
@@ -293,15 +305,40 @@ final class PdfForms {
             if (on) {
                 float size = Math.min(cw, ch) * 0.8f;
                 JxColor ink = new JxColor(f.textColor() == 0 ? 0xFF000000 : f.textColor());
-                cs.beginText();
-                cs.setFont(new PDType1Font(Standard14Fonts.FontName.ZAPF_DINGBATS), size);
                 cs.setNonStrokingColor(ink.r() / 255f, ink.g() / 255f, ink.b() / 255f);
-                cs.newLineAtOffset((cw - size * 0.75f) / 2, (ch - size * 0.7f) / 2);
-                cs.showText(radio ? DOT : CHECK);
-                cs.endText();
+                if (drawn) mark(cs, cw, ch, size, radio);
+                else {
+                    cs.beginText();
+                    cs.setFont(new PDType1Font(Standard14Fonts.FontName.ZAPF_DINGBATS), size);
+                    cs.newLineAtOffset((cw - size * 0.75f) / 2, (ch - size * 0.7f) / 2);
+                    cs.showText(radio ? DOT : CHECK);
+                    cs.endText();
+                }
             }
         }
         return s;
+    }
+
+    /** The check or the dot as a path, centred, {@code size} across — no font to embed. */
+    private static void mark(PDPageContentStream cs, float cw, float ch, float size, boolean radio) throws IOException {
+        float cx = cw / 2, cy = ch / 2, r = size / 2;
+        if (radio) {
+            float k = 0.5523f * r * 0.6f, q = r * 0.6f;                       // a circle, four Béziers
+            cs.moveTo(cx + q, cy);
+            cs.curveTo(cx + q, cy + k, cx + k, cy + q, cx, cy + q);
+            cs.curveTo(cx - k, cy + q, cx - q, cy + k, cx - q, cy);
+            cs.curveTo(cx - q, cy - k, cx - k, cy - q, cx, cy - q);
+            cs.curveTo(cx + k, cy - q, cx + q, cy - k, cx + q, cy);
+            cs.fill();
+        } else {
+            cs.setLineWidth(size * 0.14f);
+            cs.setLineCapStyle(1);
+            cs.setLineJoinStyle(1);
+            cs.moveTo(cx - r * 0.7f, cy);
+            cs.lineTo(cx - r * 0.2f, cy - r * 0.55f);
+            cs.lineTo(cx + r * 0.75f, cy + r * 0.6f);
+            cs.stroke();
+        }
     }
 
     // ── the name tree ──────────────────────────────────────────────────────────

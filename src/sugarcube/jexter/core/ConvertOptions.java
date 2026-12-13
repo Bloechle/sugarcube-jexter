@@ -271,6 +271,16 @@ public final class ConvertOptions {
                     + "outline facsimile (text not selectable). Only affects the PDF target.",
             Type.BOOL, Boolean.FALSE, Group.EXPORT);
 
+    public static final Opt<Boolean> TAGGED = new Opt<>(
+            "tagged",
+            "Tagged PDF, PDF/UA-1 (PDF)",
+            "Write the PDF tagged for accessibility (PDF/UA-1, ISO 14289-1): the document's structure becomes its "
+                    + "tag tree (headings, paragraphs, lists, tables, figures with their alternate text, formulas, "
+                    + "links), running heads, folios and decoration are marked as artifacts, and the catalog states "
+                    + "the language, the title and the PDF/UA identification. Implies selectable text. The page "
+                    + "paints exactly as without it. Only affects the PDF target.",
+            Type.BOOL, Boolean.FALSE, Group.EXPORT);
+
     public static final Opt<String> DEFAULT_STRUCTURE = new Opt<>(
             "defaultStructure",
             "Default structure (export)",
@@ -350,7 +360,7 @@ public final class ConvertOptions {
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
             GRAPHICS, GENERATE_OUTLINE, STYLE_ROLES, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
             TITLE, AUTHORS, DESCRIPTION, PUBLISHER, IDENTIFIER, LANGUAGE, RIGHTS,
-            NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, LOOK, PAGE, PAGES, SELECTABLE, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
+            NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, LOOK, PAGE, PAGES, SELECTABLE, TAGGED, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
 
     /** The options that name a FILE of the machine running the engine. The command line may set them;
      *  a request may not ({@link #fromRequest}) — over HTTP that path is the server's disk, never the

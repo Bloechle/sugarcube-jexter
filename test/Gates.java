@@ -65,6 +65,12 @@
 //             nesting left to the stack; a passenger is data under a clean path, never markup, script or a
 //             path out of the package; a link leads only to http, https or mailto; and a request naming a
 //             file of the engine's machine (ConvertOptions.LOCAL) refused.
+//   UA        the tagged PDF (tagged=true, PDF/UA-1) paints what the untagged one paints, pixel for pixel; every
+//             painting operator of every page is inside an element's marked content or an artifact; each MCID
+//             is used once, its parent-tree entry the element that holds it, each annotation's the element of
+//             its OBJR; headings start at H1 and skip no level, a figure and a formula carry an /Alt; the catalog
+//             says Marked, a language, a title shown; and the tree read back (TaggedStructureBuilder) is the
+//             tree written — the same elements, in the same order, with the same words.
 //   BOUNDS    once, not per PDF: a small hostile input costs bounded memory — a zip bomb in a container, a
 //             picture declaring 40000² pixels (in a container and in a PDF), a transparency group on a
 //             4000-pt page, a cyclic outline and tag tree, a page selection repeating a page 3000 times —
@@ -205,6 +211,7 @@ public final class Gates {
             gate("TABLES",   () -> tables(pdf.getName(), model, src));
             gate("REFLOW",   () -> reflow(pdf.getName(), model, src));
             gate("HOSTILE",  () -> hostile(ocd, tmp));
+            gate("UA",       () -> ua(src, model));
         }
         current = "(once)";
         reported = false;
@@ -846,6 +853,142 @@ public final class Gates {
         return d.page(0).nodes().filter(n -> id.equals(n.id())).findFirst().orElseThrow().bounds().x();
     }
 
+    // ── UA ───────────────────────────────────────────────────────────────────────
+
+    private static final Set<String> PAINTS = Set.of("Tj", "TJ", "'", "\"", "Do", "f", "F", "f*", "B", "B*", "b", "b*", "S", "s", "sh", "BI");
+
+    /** A tagged PDF is the untagged one, marked: the same pixels, every mark owned, the tree read back as written. */
+    private static List<String> ua(byte[] src, OCDDocument model) throws Exception {
+        List<String> bad = new ArrayList<>();
+        byte[] tagged = Conversion.convert(src, "pdf", Map.of("tagged", "true")).bytes();
+        byte[] plain  = Conversion.convert(src, "pdf", Map.of("selectable", "true")).bytes();
+        try (PDDocument t = Loader.loadPDF(tagged); PDDocument u = Loader.loadPDF(plain)) {
+            PDFRenderer rt = new PDFRenderer(t), ru = new PDFRenderer(u);
+            rt.setAnnotationsFilter(a -> false);
+            ru.setAnnotationsFilter(a -> false);
+            for (int i = 0; i < t.getNumberOfPages(); i++)
+                if (!samePixels(rt.renderImage(i, 1f), ru.renderImage(i, 1f))) bad.add("page " + (i + 1) + " paints otherwise tagged");
+            var cat = t.getDocumentCatalog();
+            var root = cat.getStructureTreeRoot();
+            if (root == null) return List.of("no StructTreeRoot");
+            if (cat.getMarkInfo() == null || !cat.getMarkInfo().isMarked()) bad.add("not /Marked");
+            if (cat.getLanguage() == null || cat.getLanguage().isBlank()) bad.add("no /Lang");
+            if (cat.getViewerPreferences() == null || !cat.getViewerPreferences().displayDocTitle()) bad.add("no DisplayDocTitle");
+            String title = t.getDocumentInformation().getTitle();
+            if (title == null || title.isBlank()) bad.add("no title");
+            else if (cat.getMetadata() == null || !new String(cat.getMetadata().toByteArray(), StandardCharsets.UTF_8).contains("<pdfuaid:part>1</pdfuaid:part>"))
+                bad.add("no XMP pdfuaid:part 1");
+            var parents = root.getParentTree();
+            for (int i = 0; i < t.getNumberOfPages(); i++) marked(t.getPage(i), i, parents, bad);
+            List<Integer> levels = new ArrayList<>();
+            for (Object k : root.getKids()) if (k instanceof PDStructureElement e) written(e, levels, bad);
+            for (int i = 0, prev = 0; i < levels.size(); prev = levels.get(i++))
+                if (levels.get(i) > prev + 1) { bad.add("headings H" + prev + " then H" + levels.get(i)); break; }
+        }
+        if (!bad.isEmpty()) return bad;
+        OCDDocument back = PdfImporter.convert(tagged, ConvertOptions.defaults());
+        OCDStructure pdfTree = back.structureById("pdf");
+        if (pdfTree == null) return model.structure() == null ? bad : List.of("read back with no \"pdf\" structure");
+        List<String> want = new ArrayList<>(), got = new ArrayList<>();
+        uaTokens(model.structure(), OCDIndex.of(model), want);
+        uaTokens(pdfTree.root(), OCDIndex.of(back), got);
+        if (!want.equals(got)) {
+            int i = 0;
+            while (i < Math.min(want.size(), got.size()) && want.get(i).equals(got.get(i))) i++;
+            bad.add("tree read back differs at element " + i + ": written " + (i < want.size() ? want.get(i) : "(end)")
+                    + ", read " + (i < got.size() ? got.get(i) : "(end)") + " (" + want.size() + " / " + got.size() + ")");
+        }
+        return bad;
+    }
+
+    private static boolean samePixels(BufferedImage a, BufferedImage b) {
+        if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) return false;
+        for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++) if (a.getRGB(x, y) != b.getRGB(x, y)) return false;
+        return true;
+    }
+
+    /** Every painting operator of the page's stream inside an MCID or an artifact; every MCID once, its parent
+     *  the element that names it; every annotation reached from its element's OBJR. */
+    private static void marked(PDPage page, int i, org.apache.pdfbox.pdmodel.common.PDNumberTreeNode parents, List<String> bad) throws Exception {
+        var parser = new org.apache.pdfbox.pdfparser.PDFStreamParser(page);
+        Deque<Integer> stack = new ArrayDeque<>();          // per open sequence: its MCID, -1 an artifact, -2 neither
+        List<Object> operands = new ArrayList<>();
+        Set<Integer> mcids = new TreeSet<>();
+        int unmarked = 0;
+        for (Object tok = parser.parseNextToken(); tok != null; tok = parser.parseNextToken()) {
+            if (!(tok instanceof org.apache.pdfbox.contentstream.operator.Operator op)) { operands.add(tok); continue; }
+            String name = op.getName();
+            if (name.equals("BDC") || name.equals("BMC")) {
+                Object tag = operands.isEmpty() ? null : operands.get(0), props = operands.size() > 1 ? operands.get(1) : null;
+                int mcid = props instanceof org.apache.pdfbox.cos.COSDictionary d ? d.getInt(org.apache.pdfbox.cos.COSName.MCID, -2) : -2;
+                if (tag instanceof org.apache.pdfbox.cos.COSName n && n.getName().equals("Artifact")) mcid = -1;
+                if (mcid >= 0 && !mcids.add(mcid)) bad.add("p" + (i + 1) + " MCID " + mcid + " used twice");
+                stack.push(mcid);
+            } else if (name.equals("EMC")) { if (!stack.isEmpty()) stack.pop(); }
+            else if (PAINTS.contains(name) && stack.stream().noneMatch(m -> m >= -1)) unmarked++;
+            operands.clear();
+        }
+        if (unmarked > 0) bad.add("p" + (i + 1) + ": " + unmarked + " painting operators neither tagged nor artifact");
+        if (!mcids.isEmpty()) {
+            Object v = parents == null ? null : parents.getValue(page.getStructParents());
+            var arr = v instanceof org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDParentTreeValue pv
+                    && pv.getCOSObject() instanceof org.apache.pdfbox.cos.COSArray a ? a : null;
+            if (arr == null) bad.add("p" + (i + 1) + ": no parent-tree entry");
+            else for (int m : mcids) {
+                if (m >= arr.size() || !(arr.getObject(m) instanceof org.apache.pdfbox.cos.COSDictionary d)) { bad.add("p" + (i + 1) + " MCID " + m + " has no parent"); continue; }
+                PDStructureElement e = new PDStructureElement(d);
+                boolean holds = false;
+                for (Object k : e.getKids())
+                    holds |= k instanceof Integer n && n == m && e.getPage() != null && e.getPage().getCOSObject() == page.getCOSObject()
+                          || k instanceof PDMarkedContentReference r && r.getMCID() == m && r.getPage() != null && r.getPage().getCOSObject() == page.getCOSObject();
+                if (!holds) bad.add("p" + (i + 1) + " MCID " + m + ": its parent " + e.getStructureType() + " does not hold it");
+            }
+        }
+        for (var a : page.getAnnotations()) {
+            if (a instanceof org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationPopup) continue;
+            Object v = parents == null ? null : parents.getValue(a.getStructParent());
+            var d = v instanceof org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDParentTreeValue pv
+                    && pv.getCOSObject() instanceof org.apache.pdfbox.cos.COSDictionary x ? x : null;
+            boolean held = false;
+            if (d != null) for (Object k : new PDStructureElement(d).getKids())
+                held |= k instanceof org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDObjectReference o
+                        && o.getReferencedObject() != null && o.getReferencedObject().getCOSObject() == a.getCOSObject();
+            if (!held) bad.add("p" + (i + 1) + ": a " + a.getSubtype() + " annotation is in no element");
+            if (a.getContents() == null || a.getContents().isBlank()) bad.add("p" + (i + 1) + ": a " + a.getSubtype() + " annotation says nothing");
+        }
+        if (!page.getAnnotations().isEmpty() && !org.apache.pdfbox.cos.COSName.S.equals(page.getCOSObject().getCOSName(org.apache.pdfbox.cos.COSName.getPDFName("Tabs"))))
+            bad.add("p" + (i + 1) + ": annotations, no /Tabs /S");
+    }
+
+    /** The written tree: the heading levels in order, and an /Alt on every figure and formula. */
+    private static void written(PDStructureElement e, List<Integer> levels, List<String> bad) {
+        String t = e.getStructureType();
+        if (t.matches("H[1-6]")) levels.add(t.charAt(1) - '0');
+        if ((t.equals("Figure") || t.equals("Formula")) && (e.getAlternateDescription() == null || e.getAlternateDescription().isBlank()))
+            bad.add("a " + t + " with no /Alt");
+        for (Object k : e.getKids()) if (k instanceof PDStructureElement c) written(c, levels, bad);
+    }
+
+    private static void formulas(PDStructureElement e, List<String> alts) {
+        if ("Formula".equals(e.getStructureType())) alts.add(e.getAlternateDescription());
+        for (Object k : e.getKids()) if (k instanceof PDStructureElement c) formulas(c, alts);
+    }
+
+    /** The elements a reader meets, in order: each block that reads as words, with its words (white space aside). */
+    private static void uaTokens(OCDStructNode n, OCDIndex ix, List<String> out) {
+        String t = switch (n.type()) {
+            case HEADING -> "H"; case PARAGRAPH -> "P"; case LIST -> "L"; case ITEM -> "LI";
+            case TABLE -> "Table"; case ROW -> "TR"; case CELL -> n.header() != OCDStructNode.HeaderKind.NONE ? "TH" : "TD"; case FIGURE -> "Figure";
+            case CAPTION -> "Caption"; case FORMULA -> "Formula"; case NOTE -> "Note"; case QUOTE -> "Quote";
+            default -> null;
+        };
+        if (t != null) {
+            String w = ix.text(n).replaceAll("\\s+", "");
+            if (!w.isEmpty()) out.add(t + " " + w);
+        }
+        for (OCDStructNode c : n.children()) uaTokens(c, ix, out);
+    }
+
     // ── LAYERS ───────────────────────────────────────────────────────────────────
 
     private static List<String> layers(byte[] src, OCDDocument doc) throws Exception {
@@ -1294,6 +1437,13 @@ public final class Gates {
         if (!drawn.matches("(?s).*<svg [^>]*class=\"formula\"[^>]*aria-label=\"α ≤ β2 \\+ 1\".*<path d=\"M.*") || !drawn.contains("plane of the page"))
             bad.add("the analysis's formula is not drawn with its words: " + drawn.replaceAll("(?s).*<body>|</body>.*", "").replaceAll("<path[^>]*>", ""));
         if (!opens(drawn, "γ ≥ δ + 2</p>")) bad.add("a formula on one baseline, in one size, is not left as its text");
+        // the tagged PDF: a Formula element, its words its /Alt, and the tree read back as written (UA)
+        try (PDDocument t = Loader.loadPDF(Conversion.convert(plain, "pdf", Map.of("tagged", "true")).bytes())) {
+            List<String> alts = new ArrayList<>();
+            for (Object k : t.getDocumentCatalog().getStructureTreeRoot().getKids()) if (k instanceof PDStructureElement e) formulas(e, alts);
+            if (!alts.equals(List.of("α ≤ β2 + 1"))) bad.add("the tagged PDF's formulas say " + alts);
+        }
+        for (String u : ua(Files.readAllBytes(pdf), plain)) bad.add("tagged: " + u);
         if (!member(Conversion.convert(plain, "epub-reflow", Map.<String, String>of()).bytes(), ".opf").contains("properties=\"svg\""))
             bad.add("the reflow book does not declare its drawn formula");
         java.util.function.Function<String, Object[]> run = latex -> {

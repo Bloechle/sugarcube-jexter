@@ -86,21 +86,29 @@ public final class PdfWriter {
     private final boolean selectable;
     private final Map<String, PDFont> fonts = new HashMap<>();
     private final Map<String, PDImageXObject> images = new HashMap<>();
+    private final PdfTags tags;              // null = untagged
+    private int pageIndex;
 
-    private PdfWriter(PDDocument pdf, boolean selectable) { this.pdf = pdf; this.selectable = selectable; }
+    private PdfWriter(PDDocument pdf, boolean selectable, PdfTags tags) {
+        this.pdf = pdf; this.selectable = selectable || tags != null; this.tags = tags;
+    }
 
     /** Uniform projection. {@link ConvertOptions#SELECTABLE} = embed fonts and place real,
-     *  copyable text; otherwise a pixel-exact outline facsimile (text not selectable). */
+     *  copyable text; otherwise a pixel-exact outline facsimile (text not selectable).
+     *  {@link ConvertOptions#TAGGED} = a tagged PDF, PDF/UA-1 ({@link PdfTags}): selectable text, every
+     *  painted node marked as an element's content or an artifact, the same pixels. */
     public static void write(OCDDocument doc, OutputStream out, ConvertOptions opt) throws IOException {
         try (PDDocument pdf = new PDDocument()) {
-            PdfWriter w = new PdfWriter(pdf, opt.get(ConvertOptions.SELECTABLE));
+            PdfTags tags = opt.get(ConvertOptions.TAGGED) ? new PdfTags(doc) : null;
+            PdfWriter w = new PdfWriter(pdf, opt.get(ConvertOptions.SELECTABLE), tags);
             for (OCDPage p : doc.pages()) w.page(doc, p);
-            PdfForms.write(pdf, doc);                // the model fields → a real, fillable AcroForm
+            PdfForms.write(pdf, doc, tags != null);   // the model fields → a real, fillable AcroForm
             PdfAnnots.write(pdf, doc);               // the annotation layer: live links, review markup
             outline(pdf, doc);                       // navigable bookmarks: the source's, else the headings
             outputIntent(pdf, doc);                  // what the device colours mean — as the source said
             stamp(pdf, doc);                         // deterministic CreationDate + trailer /ID
             describe(pdf, doc);                      // the model's title, authors, subject, keywords → the /Info
+            if (tags != null) tags.finish(pdf);      // the tag tree, the parent tree, the PDF/UA catalog entries
             pdf.save(out);
         }
     }
@@ -125,12 +133,37 @@ public final class PdfWriter {
             page.getCOSObject().setItem(COSName.GROUP, grp);
         }
         pdf.addPage(page);
+        pageIndex = pdf.getNumberOfPages() - 1;
         try (PDPageContentStream cs = new PDPageContentStream(pdf, page)) {
-            for (OCDNode n : OCDNode.inPaintOrder(p.content())) paint(cs, n, doc, p);
+            paintAll(cs, p.content(), doc, p, tags != null);
         }
     }
 
-    private void paint(PDPageContentStream cs, OCDNode n, OCDDocument doc, OCDPage page) throws IOException {
+    /** Paint {@code nodes} in paint order. When {@code tag}, each maximal run of consecutive nodes with one owner
+     *  ({@link PdfTags#owner}) is one marked-content sequence, opened OUTSIDE the first node's {@code q} and closed
+     *  after the last one's {@code Q}; a plain group whose leaves have several owners is marked inside. */
+    private void paintAll(PDPageContentStream cs, List<OCDNode> nodes, OCDDocument doc, OCDPage page, boolean tag) throws IOException {
+        Object open = null;
+        for (OCDNode n : OCDNode.inPaintOrder(nodes)) {
+            if (!tag) { paint(cs, n, doc, page, false); continue; }
+            Object o = tags.owner(n);
+            if (o == PdfTags.MIXED) {
+                if (open != null) { tags.end(cs); open = null; }
+                paint(cs, n, doc, page, true);
+                continue;
+            }
+            if (o != null && o != open) {
+                if (open != null) tags.end(cs);
+                tags.begin(cs, o, pageIndex);
+                open = o;
+            }
+            if (o != null) n.stream().forEach(tags::note);
+            paint(cs, n, doc, page, false);
+        }
+        if (open != null) tags.end(cs);
+    }
+
+    private void paint(PDPageContentStream cs, OCDNode n, OCDDocument doc, OCDPage page, boolean tag) throws IOException {
         // A layer switched off: this writer does not carry layers, and painting it would SHOW what the
         // source hides (the clean PDF of a redaction once revealed a hidden draft layer, in blue).
         if (doc.hides(n)) return;
@@ -163,7 +196,7 @@ public final class PdfWriter {
                     if (g.transform() != null && !g.transform().isIdentity())
                         cs.transform(new org.apache.pdfbox.util.Matrix(g.transform().awt()));
                     if (g.compositesAsOne()) paintGroupForm(cs, g, doc, page);
-                    else for (OCDNode c : OCDNode.inPaintOrder(g.children())) paint(cs, c, doc, page);
+                    else paintAll(cs, g.children(), doc, page, tag);
                 }
                 default -> { }
             }
@@ -194,7 +227,7 @@ public final class PdfWriter {
         grp.setItem(COSName.S, COSName.TRANSPARENCY);
         form.getCOSObject().setItem(COSName.GROUP, grp);
         try (PDPageContentStream fs = new PDPageContentStream(pdf, form)) {
-            for (OCDNode c : OCDNode.inPaintOrder(g.children())) paint(fs, c, doc, page);
+            paintAll(fs, g.children(), doc, page, false);   // tagged as a whole, by the Do
         }
         cs.drawForm(form);
     }
