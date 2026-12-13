@@ -94,7 +94,7 @@ public final class TranscriptOcr implements OcrClient {
             for (int i = 0; i < rows.size(); i++) {
                 int[] b = bands.get(i);
                 double overlap = Math.min(b[3], c[3]) - Math.max(b[1], c[1]) + 1;
-                if (overlap >= 0.5 * Math.min(b[3] - b[1] + 1, c[3] - c[1] + 1) && c[0] - b[2] <= 3 * mh && overlap > most) { best = i; most = overlap; }
+                if (overlap >= 0.5 * Math.min(b[3] - b[1] + 1, c[3] - c[1] + 1) && c[0] - b[2] <= 8 * mh && overlap > most) { best = i; most = overlap; }
             }
             if (best < 0) { rows.add(new ArrayList<>()); bands.add(c.clone()); best = rows.size() - 1; }
             rows.get(best).add(c);
@@ -127,8 +127,22 @@ public final class TranscriptOcr implements OcrClient {
             }
             pieces.add(cur);
         }
+        // one height for every line, set on its baseline: a line with no ascender (« massa. ») found shorter would
+        // be read as smaller type, and the analysis would start a paragraph at it
+        double[] base = new double[pieces.size()];
+        List<Double> ascents = new ArrayList<>(), descents = new ArrayList<>();
+        for (int p = 0; p < pieces.size(); p++) {
+            List<int[]> r = pieces.get(p);
+            base[p] = median(r.stream().mapToDouble(c -> c[3]).toArray());   // most letters sit on it
+            int top = r.stream().mapToInt(c -> c[1]).min().orElse(0), bottom = r.stream().mapToInt(c -> c[3]).max().orElse(0);
+            if (r.size() < 12 || bottom - top > 3.5 * mh) continue;        // a full line, not lines the picture merged
+            ascents.add(base[p] - top);
+            descents.add(bottom - base[p]);
+        }
+        double asc = quartile(ascents), desc = quartile(descents);         // the low quartile: a merged line is no line
         List<Line> out = new ArrayList<>();
-        for (List<int[]> r : pieces) {
+        for (int p = 0; p < pieces.size(); p++) {
+            List<int[]> r = pieces.get(p);
             int[] band = r.get(0).clone();
             for (int[] c : r) { band[0] = Math.min(band[0], c[0]); band[1] = Math.min(band[1], c[1]); band[2] = Math.max(band[2], c[2]); band[3] = Math.max(band[3], c[3]); }
             double xh = median(r.stream().mapToDouble(c -> c[3] - c[1] + 1).toArray());
@@ -140,6 +154,12 @@ public final class TranscriptOcr implements OcrClient {
                 else { cur[0] = Math.min(cur[0], c[0]); cur[1] = Math.min(cur[1], c[1]); cur[2] = Math.max(cur[2], c[2]); cur[3] = Math.max(cur[3], c[3]); }
             }
             words.add(rect(cur));
+            if (asc > 0) {
+                double top = base[p] - asc, bottom = base[p] + desc;
+                words.replaceAll(wd -> new JxRect(wd.x(), Math.min(top, wd.y()), wd.width(), Math.max(bottom, wd.maxY()) - Math.min(top, wd.y())));
+                band[1] = (int) Math.min(band[1], Math.floor(top));
+                band[3] = (int) Math.max(band[3], Math.ceil(bottom));
+            }
             out.add(new Line(rect(band), words));
         }
         // reading order: XY-Cut reads y up, the picture's y goes down
@@ -147,17 +167,34 @@ public final class TranscriptOcr implements OcrClient {
     }
 
     /** Whether the blank {@code x0..x1} of row {@code i} is a gutter: in the rows right above and below it (within a
-     *  few lines), more leave its middle clear than print across it, at least two. A justified line's wide space
-     *  has ink above and below it; a gutter runs down the page (a column's short last line leaves it clear too). */
+     *  few lines), more leave a blank of their own inside it than print across it, at least three — a blank, not its
+     *  middle: the next column's indented first line prints across the middle of a gutter, not across the gutter. A justified line's wide space
+     *  has ink above and below it; a gutter runs down the page. Only the rows that come near the blank count (a
+     *  column's lines end at its edge): a row of the other column, far beside it, is no evidence — counted as clear,
+     *  it cut every justified line of a two-column scan at its wide spaces (130 picture lines for 74 printed). */
     private static boolean gutter(List<List<int[]>> rows, List<int[]> bands, int i, double x0, double x1, double mh) {
-        double m0 = x0 + (x1 - x0) / 3, m1 = x1 - (x1 - x0) / 3, cy = (bands.get(i)[1] + bands.get(i)[3]) / 2.0;
-        int clear = 0, across = 0;
+        double cy = (bands.get(i)[1] + bands.get(i)[3]) / 2.0;
+        List<Integer> near = new ArrayList<>();                              // the six rows closest above and below
         for (int j = 0; j < rows.size(); j++) {
-            if (j == i || Math.abs((bands.get(j)[1] + bands.get(j)[3]) / 2.0 - cy) > 5 * mh) continue;
-            boolean ink = rows.get(j).stream().anyMatch(c -> c[0] < m1 && c[2] > m0);
-            if (ink) across++; else clear++;
+            int[] bj = bands.get(j);
+            if (j == i || Math.abs((bj[1] + bj[3]) / 2.0 - cy) > 15 * mh) continue;
+            if (bj[0] > x1 + 3 * mh || bj[2] < x0 - 3 * mh) continue;        // a row that does not come near the blank says nothing
+            near.add(j);
         }
-        return clear >= 2 && clear > across;
+        near.sort(Comparator.comparingDouble(j -> Math.abs((bands.get(j)[1] + bands.get(j)[3]) / 2.0 - cy)));
+        int clear = 0, across = 0;
+        for (int j : near.subList(0, Math.min(6, near.size()))) {
+            double free = 0, from = x0;                                      // its widest blank inside x0..x1
+            for (int[] c : rows.get(j)) {
+                if (c[2] < from) continue;
+                if (c[0] > x1) break;
+                free = Math.max(free, c[0] - from);
+                from = Math.max(from, c[2]);
+            }
+            free = Math.max(free, x1 - from);
+            if (free >= Math.min(0.6 * (x1 - x0), 1.5 * mh)) clear++; else across++;
+        }
+        return clear >= 3 && clear > across;
     }
 
     private static JxRect rect(int[] c) { return new JxRect(c[0], c[1], c[2] - c[0] + 1, c[3] - c[1] + 1); }
@@ -186,6 +223,12 @@ public final class TranscriptOcr implements OcrClient {
             if (n > 2) out.add(new int[] { x0, y0, x1, y1 });
         }
         return out;
+    }
+
+    private static double quartile(List<Double> v) {
+        if (v.isEmpty()) return 0;
+        double[] s = v.stream().mapToDouble(Double::doubleValue).sorted().toArray();
+        return s[s.length / 4];
     }
 
     private static double median(double[] v) {
@@ -228,21 +271,6 @@ public final class TranscriptOcr implements OcrClient {
                 default -> j--;
             }
         }
-        // two printed lines the picture took as one (a descender touching the next line's ascender): the line left
-        // out beside a line twice as tall shares it — a line the picture does not have has no such neighbour
-        double[] hs = lines.stream().mapToDouble(l -> l.box().height()).sorted().toArray();
-        double one = hs.length == 0 ? 0 : hs[hs.length / 4];                // a line's height: few lines may be merged ones
-        for (boolean moved = true; moved; ) {                                // three merged lines: the middle one first
-            moved = false;
-            for (int i = 0; i < n; i++) {
-                if (on[i] >= 0) continue;
-                for (int near : new int[] { i - 1, i + 1 })
-                    if (near >= 0 && near < n && on[near] >= 0 && lines.get(on[near]).box().height() > 1.6 * one
-                            && Arrays.stream(on).filter(x -> x == on[near]).count() < lines.get(on[near]).box().height() / one + 0.4) {
-                        on[i] = on[near]; moved = true; break;
-                    }
-            }
-        }
         for (int i = 0; i < n; i++)
             if (on[i] < 0) {
                 unplaced++;
@@ -253,21 +281,7 @@ public final class TranscriptOcr implements OcrClient {
                         + describe(lines, before) + " then " + describe(lines, after) + ", " + m + " picture lines for " + n + " transcript lines)");
             }
         List<Word> out = new ArrayList<>();
-        for (int i = 0; i < n; ) {
-            int j = on[i], end = i;
-            if (j < 0) { i++; continue; }
-            while (end < n && on[end] == j) end++;                             // the text lines on picture line j
-            if (end - i == 1) words(text.get(i), lines.get(j), j, out);
-            else {                                                             // stacked: each its band of the line
-                JxRect b = lines.get(j).box();
-                double h = b.height() / (end - i);
-                for (int t = i; t < end; t++) {
-                    JxRect band = new JxRect(b.x(), b.y() + h * (t - i), b.width(), h);
-                    words(text.get(t), new Line(band, List.of()), j, out);
-                }
-            }
-            i = end;
-        }
+        for (int i = 0; i < n; i++) if (on[i] >= 0) words(text.get(i), lines.get(on[i]), on[i], out);
         return out;
     }
 

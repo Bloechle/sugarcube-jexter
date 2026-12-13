@@ -1426,23 +1426,42 @@ public final class Gates {
                 double x = 40 + fm.stringWidth("The ");
                 if (Math.abs(wd.box().x() - x) > 6 || wd.confidence() < 0.8) bad.add("transcript: « jetty » not on its own box: " + wd.box() + " (" + wd.confidence() + "), drawn at " + x);
             }
-        // lines set so tight that a descender touches the next line's ascender: the picture finds one line where
-        // three are printed, and the transcript's lines share it rather than being left out
-        BufferedImage tight = new BufferedImage(900, 260, BufferedImage.TYPE_INT_RGB);
-        var gg = tight.createGraphics();
-        gg.setColor(java.awt.Color.WHITE); gg.fillRect(0, 0, 900, 260);
-        gg.setColor(java.awt.Color.BLACK); gg.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.PLAIN, 36));
-        gg.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        String[] tightLines = { "The keeper of the lighthouse", "jumping quietly gypsy poppy", "Bold kids fight the lamp", "and the tide turns again" };
-        int[] baselines = { 60, 110, 136, 162 };
-        for (int i = 0; i < tightLines.length; i++) gg.drawString(tightLines[i], 40, baselines[i]);
-        gg.dispose();
-        var gout = new ByteArrayOutputStream();
-        ImageIO.write(tight, "png", gout);
-        var tightRead = new sugarcube.jexter.imageimport.TranscriptOcr("gate", (img, lang) -> List.of(tightLines));
-        String tightOrder = String.join(" ", tightRead.read(gout.toByteArray(), null).stream().map(sugarcube.jexter.core.OcrClient.Word::text).toList());
-        if (!tightOrder.equals(String.join(" ", tightLines)) || tightRead.unplaced() != 0)
-            bad.add("transcript: lines the picture merged were left out (" + tightRead.unplaced() + "): " + tightOrder);
+        // two justified columns: a line is cut at the gutter only, never at its own wide spaces — the other column's
+        // lines beside it are no evidence of a gutter (they cut every line of the bench's scan); and every line has
+        // one height, set on its baseline, so « massa. » with no ascender reads as the same type, not a new paragraph
+        String[][] cols = {
+            { "Lorem ipsum dolor sit amet, con-", "sectetuer adipiscing elit. Ut purus", "elit, vestibulum ut, placerat ac,", "adipiscing vitae, felis. Curabitur", "dictum gravida mauris nam arcu", "massa." },
+            { "Nulla malesuada porttitor diam.", "Donec felis erat, congue non,", "volutpat at, tincidunt tristique,", "libero. Vivamus viverra fermentum", "felis. Donec nonummy pellentesque", "ante. Phasellus adipiscing semper." } };
+        BufferedImage two = new BufferedImage(1100, 320, BufferedImage.TYPE_INT_RGB);
+        var wg = two.createGraphics();
+        wg.setColor(java.awt.Color.WHITE); wg.fillRect(0, 0, 1100, 320);
+        wg.setColor(java.awt.Color.BLACK); wg.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.PLAIN, 26));
+        wg.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        var wm = wg.getFontMetrics();
+        int measure = 0;                                                     // the column's width: its longest line, set loose
+        for (String[] cl : cols) for (String l : cl) measure = Math.max(measure, wm.stringWidth(l) + 40);
+        for (int col = 0; col < 2; col++)
+            for (int l = 0; l < cols[col].length; l++) {
+                String[] ws = cols[col][l].split(" ");
+                int x = 30 + (measure + 34) * col, y = 60 + 40 * l, inked = 0;
+                for (String w : ws) inked += wm.stringWidth(w);
+                double gap = l == cols[col].length - 1 || ws.length < 2 ? wm.stringWidth(" ") : (measure - inked) / (double) (ws.length - 1);   // justified
+                double at = x;
+                for (String w : ws) { wg.drawString(w, (float) at, y); at += wm.stringWidth(w) + gap; }
+            }
+        wg.dispose();
+        var wout = new ByteArrayOutputStream();
+        ImageIO.write(two, "png", wout);
+        List<String> both = new ArrayList<>(Arrays.asList(cols[0]));
+        both.addAll(Arrays.asList(cols[1]));
+        var twoRead = new sugarcube.jexter.imageimport.TranscriptOcr("gate", (img, lang) -> both);
+        OCDDocument td = sugarcube.jexter.imageimport.ImageImporter.convert(wout.toByteArray(), sugarcube.jexter.core.ConvertOptions.fromMap(Map.of()), twoRead);
+        String tmd = sugarcube.jexter.write.MarkdownWriter.toMarkdown(td);
+        if (twoRead.unplaced() != 0) bad.add("transcript, two columns: lines left out " + twoRead.leftOut());
+        String joined = String.join(" ", both).replace("con- sectetuer", "consectetuer");
+        if (!tmd.replaceAll("\\s+", " ").strip().equals(joined)) bad.add("transcript, two columns: read as « " + tmd.replaceAll("\\s+", " ").strip() + " »");
+        var sizes = td.page(0).texts().mapToDouble(t -> t.fontSize()).summaryStatistics();
+        if (sizes.getMax() > 1.1 * sizes.getMin()) bad.add("transcript, two columns: the lines are set at sizes from " + sizes.getMin() + " to " + sizes.getMax());
         // a line ending on the hyphen a transcript writes — the Unicode one, the soft one — joins its word again:
         // read only as « - », « con‐ » + « sectetuer » came out as two words
         for (String hy : List.of("\u2010", "\u00AD")) {

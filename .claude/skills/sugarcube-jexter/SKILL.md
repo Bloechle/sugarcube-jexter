@@ -443,14 +443,22 @@ Analysis (`ocd.analysis`)
   1.4-x-height blank it split justified lines (order 77 %); a gutter is a blank the rows above and below leave
   CLEAR, a word space has ink over it — 98.8 % words, 100 % order on the two-column page. The maths page's
   « transcript » from PDFBox is no model's, its 82 % says little: measure with the real model (his key).
-  Measured with Claude (2026-12-13, sonnet, 2 pages): 95 % words, 98 % order before the two fixes below. What the
-  bench prints for a scan is the diagnosis — the words lost, the words NOT ON THE PAGE beside them (a misread word
-  shows on both sides), the symbols missing by code point, each transcript line left out with the picture lines
-  around it. Read those before guessing: a guess (lines merged by tight leading) was fixed and covered, but it was
-  not this scan's loss. The loss was the hyphen: a model writes the one it sees (U+2010), and the read-out
-  rejoined only « - » — `OCDIndex.isBreakHyphen` is now the one set (with U+2011 and the soft U+00AD), Spacer, the
-  read-out and the client (`ocd.js` splitsWord) alike. What remains on the maths page is the measure, not a loss:
-  the model writes `Pₙ`, `x²` where the PDF's truth has `P n`, `x 2`, and it reads the running head the truth leaves out.
+  Measured with Claude (2026-12-13, sonnet, 2 pages): 95 % words, 98 % order — and the loss was the PICTURE'S
+  LINES, not the model. What the bench prints for a scan is the diagnosis: the words lost, the words NOT ON THE
+  PAGE beside them (a misread word shows on both sides), the symbols missing by code point, each transcript line
+  left out with the picture lines around it — and the recorded answer itself (`answers/`). Read them before
+  guessing: two guesses (lines merged by tight leading; a Unicode hyphen — U+2010, U+2011 and U+00AD do now
+  rejoin, `OCDIndex.isBreakHyphen`) were not this page's loss. Rebuilt outside the bench (the scan made as
+  `makeScan` does, the answer's lines as the transcriber), the picture gave 130 lines for 74 printed: the gutter
+  rule counted the OTHER column's rows as clear and cut every justified line at its wide spaces; words shared a
+  fragment's box, lines with no ascender came out smaller, the analysis broke paragraphs there and a split word
+  never rejoined. A gutter is now a blank the six nearest rows THAT COME NEAR IT leave too (their own widest blank
+  inside it, not its middle — an indented first line prints across a gutter's middle), and every line is set to
+  one height on its baseline. The scan's page 1 then reads word for word as the PDF does (508 words, same
+  paragraphs). What remains on the maths page is the measure: the model writes `Pₙ`, `x²` where the truth has
+  `P n`, `x 2`, and it reads the running head the truth leaves out.
+  Gate READ's « redrawn: the container drifts when written again » failed twice in about ten runs on 2026-12-13,
+  in a path these changes do not touch: a flake to chase, not to rerun until green.
 - Code, a formula's MathML and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
   § 8; the engine holds no model) — do not add a heuristic for those. The engine's HALF of that pass is
   `assist` (PageView, Tree, TexMath, FormulaPass): data in, data out, gate FORMULA. Its rules, paid for:
