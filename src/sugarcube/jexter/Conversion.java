@@ -144,8 +144,7 @@ public final class Conversion {
     static String addressOf(String match) {
         String a = match.replaceAll("[.,;:!?)\\]'\"]+$", "");
         if (a.isEmpty() || a.endsWith("@") || a.equalsIgnoreCase("www")) return null;
-        if (a.contains("@") && !a.contains("://")) return "mailto:" + a;
-        return a.regionMatches(true, 0, "www.", 0, 4) ? "https://" + a : a;
+        return a.contains("@") && !a.contains("://") ? "mailto:" + a : a;     // a bare host: OCDLink gives it its scheme
     }
 
     /** The {@code zones} projection: every match of {@link ConvertOptions#MATCH}, in the audit's JSON shape. */

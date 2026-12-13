@@ -96,6 +96,7 @@ final class Fixtures {
         FEATURES.put("doc_outline_links", (Whole) Fixtures::outlineLinks);
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
         FEATURES.put("doc_addresses", (Whole) Fixtures::addresses);
+        FEATURES.put("doc_link_targets", (Whole) Fixtures::linkTargets);
         FEATURES.put("doc_table_grid", (Whole) Fixtures::tableGrid);
         FEATURES.put("doc_table_rules", (Whole) Fixtures::tableRules);
         FEATURES.put("doc_table_bands", (Whole) Fixtures::tableBands);
@@ -1186,6 +1187,21 @@ final class Fixtures {
             text(cs, d.sans(), 12, 20 * MM, H - 60 * MM, "Already linked: https://example.net/home here.");
         }
         d.pdf.getPage(0).getAnnotations().add(uriLink(new PDRectangle(20 * MM, H - 61 * MM, 120 * MM, 6 * MM), "https://example.net/home"));
+    }
+
+    /** Link targets as office suites and browsers write them: a bare host the author typed (no scheme), and a
+     *  text fragment holding spaces and a bar — an href must be a URL, or the EPUB fails its check. */
+    private static void linkTargets(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_link_targets");
+            text(cs, d.sans(), 12, 20 * MM, H - 40 * MM, "The guide sits on the publisher's site for every reader.");
+            text(cs, d.sans(), 12, 20 * MM, H - 50 * MM, "The quoted passage is marked in the source report itself.");
+            text(cs, d.sans(), 12, 20 * MM, H - 60 * MM, "Section 12.3.4 reads as a number and never as an address.");
+        }
+        var annots = d.pdf.getPage(0).getAnnotations();
+        annots.add(uriLink(new PDRectangle(20 * MM, H - 41 * MM, 120 * MM, 6 * MM), "www.example.org/guide"));
+        annots.add(uriLink(new PDRectangle(20 * MM, H - 51 * MM, 120 * MM, 6 * MM), "https://example.org/report#:~:text=one two|three"));
+        annots.add(uriLink(new PDRectangle(20 * MM, H - 61 * MM, 120 * MM, 6 * MM), "12.3.4"));
     }
 
     // ── tables (the TABLES gate) ─────────────────────────────────────────────────

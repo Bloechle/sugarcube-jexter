@@ -1198,6 +1198,21 @@ public final class Gates {
             if (heads.size() != 3 || !heads.get(1).contains("2 The sec") || !heads.get(2).contains("3 The third keeper"))
                 bad.add("the bookmarks do not name their titles (a word cut in two, a destination before the page break): " + heads);
         }
+        if (name.startsWith("doc_link_targets")) {               // what each target writes for the source's links
+            List<String> want = List.of("https://www.example.org/guide", "https://example.org/report#:~:text=one%20two%7Cthree");
+            String page = zipMember(to(src, "epub"), "page-001.xhtml");
+            for (String w : want) {
+                if (!book.contains("href=\"" + w + "\"")) bad.add("the reflow book does not link " + w);
+                if (!page.contains(w)) bad.add("the fixed EPUB does not link " + w);
+            }
+            if (book.contains("12.3.4\"") || page.contains("12.3.4\"")) bad.add("a section number became a link");
+            List<String> written = new ArrayList<>();
+            try (PDDocument out = Loader.loadPDF(to(src, "pdf"))) {
+                for (var an : out.getPage(0).getAnnotations())
+                    if (an instanceof PDAnnotationLink lk && lk.getAction() instanceof PDActionURI u) written.add(u.getURI());
+            }
+            if (!written.equals(want)) bad.add("the written PDF links " + written + ", not " + want);
+        }
         if (name.startsWith("tagged_toc")) {
             var toc = java.util.regex.Pattern.compile("(?s)<nav class=\"toc\">(.*?)</nav>").matcher(book);
             if (!toc.find() || !toc.group(1).contains("1 The jetty") || !toc.group(1).contains("2 The lamp"))

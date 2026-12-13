@@ -364,6 +364,11 @@ Writers (`write`)
   the page (« Copyright » had become the page's first sentence, « Chapter 1: … » a bare « Chapter », and a
   normalized PDF lost its bookmarks); the headings only where there are no bookmarks. `navPerPage` (ON by default)
   adds a « Page N » for each page no entry opens, under the entry before it; the NCX carries the same list. The reflow book keeps the text's headings (BOOK). Gate NAV.
+- **A link target is a URL once, at the model boundary** (`OCDLink.uri`): a bare host the author typed
+  (`www.example.org/guide`, no scheme) gets `https://` — the same rule as `detectLinks` — and a character a URL may not
+  hold is percent-encoded (a `#:~:text=` fragment with spaces and a `|` failed epubcheck in every reflow book). Before,
+  the bare host was dropped (and an older pipeline wrote it as a path inside the book). A number like « 12.3.4 » is no
+  host. Fixture `doc_link_targets`, gate REFLOW.
 - A heading's INLINE children are its words — already in its title: the structure writers walk only its
   block children (they wrote « 1 What jexter is » twice). Reflow chapters split below a wrapper that only
   groups (Document › Sect: one chapter « Content » before; TAGS checks the TOC reaches every heading).
