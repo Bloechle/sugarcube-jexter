@@ -25,8 +25,9 @@
  *     tools    → which javac / jar / jpackage + their versions (the header readout
  *                probes the same authority on connect).
  *     reflow-bench (--run only) → jar, then .claude/skills/sugarcube-jexter/scripts/ReflowBench.java on it, every
- *                other --flag passed through (--arms=engine,aiview --models=… --only=geotopo --replay); --key asks
- *                ANTHROPIC_API_KEY in the terminal, hidden, for this run alone. Its report: _artifacts/reflow-bench/.
+ *                other --flag passed through (--arms=engine,aiview --models=… --only=geotopo --replay); the model's key
+ *                is « jexter-bench » in the Nimbus vault — --key asks it, hidden, once, and keeps it. Its report:
+ *                _artifacts/reflow-bench/.
  *
  * No Maven, no network, no ~/.m2 — straight javac/jar/jpackage. The fat jar holds
  * every main class; the app-image emits one GUI launcher per entry in LAUNCHERS,
@@ -66,7 +67,7 @@ const cp = require('node:child_process');
 const DIR = __dirname;
 const HEADLESS = process.argv.includes('--serve');
 const RUN_ARG = (process.argv.find((a) => a.startsWith('--run=')) || '').slice(6); // headless one-shot action
-const VERSION = '1.11';   // 1.11 (2026-12-13): `reflow-bench` (--run only) — the jar, then the skill's ReflowBench with the arguments given (--arms=, --models=, --only=…); --key asks ANTHROPIC_API_KEY in the terminal, hidden, for that run alone (never an $env: in a pasted block); 1.10 (2026-10-19): BUILD_INFO — the jar carries its own identity (version, commit, build time), so a service running it can say which build it runs; 1.9 (2026-10-19): requests from another origin or host are refused (any web page could POST /run); the `test` action — compile src/ and TEST_DIR into SCRATCH_DIR, run TEST_MAIN with SOURCE_DATE_EPOCH pinned: one command for the project's functional gate on any OS, the one CI runs too; 1.8 (2026-10-15): the AI bundler is gone (the `context` action, KEEP_FILES, SKIP_FILES) — the repo is the hand-off, AGENTS.md and the skill in .claude/skills/ travel with every clone; 1.7 (2026-10-05): OUT_DIR defaults to _artifacts, the convention every deck shares (it holds the PRODUCTS, not "production"); 1.6 (2026-09-11): the deck wears the cloud deck's chrome - a hint line under every section header, ONE tooltip system (every title is rendered by the deck: keyboard-reachable, scroll-following, styled), a grouped config drawer, a focus ring on every control, and a copy that strips the console prefixes; the blue palette, the cube mark and the tooltip of nimbus-server.cjs (whose #tip font named --sans, a token that does not exist - the shorthand was invalid and the box fell back to the body font); named after its project, like nimbus-cloud.cjs. Engine, bundler and actions unchanged; 1.5 (2026-09-02): the header no longer names a JDK version — RELEASE is the project's; 1.4 (2026-09-02): audit — no project name in the tool, one glob compiler, one in/out authority for the bundle, launchers/keep/skip through cfg, OUT_DIR under the project; 1.3 (2026-09-02): build also zips the app-image as <APP_NAME>-<APP_VERSION>-<os>.zip — the distributable; 1.2 (2026-09-01): binary containers by extension (a PDF read as utf8 is corrupt); 1.1: neutral defaults, .env is the project, library jars, zip + overview.md
+const VERSION = '1.11';   // 1.11 (2026-12-13): `reflow-bench` (--run only) — the jar, then the skill's ReflowBench with the arguments given (--arms=, --models=, --only=…); its key « jexter-bench » from the Nimbus vault, --key asks it in the terminal, hidden, and keeps it there (never an $env: in a pasted block); 1.10 (2026-10-19): BUILD_INFO — the jar carries its own identity (version, commit, build time), so a service running it can say which build it runs; 1.9 (2026-10-19): requests from another origin or host are refused (any web page could POST /run); the `test` action — compile src/ and TEST_DIR into SCRATCH_DIR, run TEST_MAIN with SOURCE_DATE_EPOCH pinned: one command for the project's functional gate on any OS, the one CI runs too; 1.8 (2026-10-15): the AI bundler is gone (the `context` action, KEEP_FILES, SKIP_FILES) — the repo is the hand-off, AGENTS.md and the skill in .claude/skills/ travel with every clone; 1.7 (2026-10-05): OUT_DIR defaults to _artifacts, the convention every deck shares (it holds the PRODUCTS, not "production"); 1.6 (2026-09-11): the deck wears the cloud deck's chrome - a hint line under every section header, ONE tooltip system (every title is rendered by the deck: keyboard-reachable, scroll-following, styled), a grouped config drawer, a focus ring on every control, and a copy that strips the console prefixes; the blue palette, the cube mark and the tooltip of nimbus-server.cjs (whose #tip font named --sans, a token that does not exist - the shorthand was invalid and the box fell back to the body font); named after its project, like nimbus-cloud.cjs. Engine, bundler and actions unchanged; 1.5 (2026-09-02): the header no longer names a JDK version — RELEASE is the project's; 1.4 (2026-09-02): audit — no project name in the tool, one glob compiler, one in/out authority for the bundle, launchers/keep/skip through cfg, OUT_DIR under the project; 1.3 (2026-09-02): build also zips the app-image as <APP_NAME>-<APP_VERSION>-<os>.zip — the distributable; 1.2 (2026-09-01): binary containers by extension (a PDF read as utf8 is corrupt); 1.1: neutral defaults, .env is the project, library jars, zip + overview.md
 // ── tiny .env loader (no dependency). Precedence: shell env > .env.local > .env ──
 // .env is the project's configuration and is tracked; .env.local is the machine's
 // (paths, a JDK, secrets) and is gitignored. Comments (#) and blank lines are fine.
@@ -434,6 +435,28 @@ async function doReflowBench(cfg, send) {
         { cwd: c.root, show: 'java ReflowBench ' + PASS.join(' ') + (process.env.ANTHROPIC_API_KEY ? '   (ANTHROPIC_API_KEY set)' : '') }, send);
     if (code !== 0) throw new Error('ReflowBench exited ' + code);
 }
+// The key is kept on this machine, in the vault every Nimbus deck shares (WebForge's Tools/deck.cjs, « the keys »: one
+// file per name in %APPDATA%\nimbus\keys, encrypted for this Windows user by DPAPI; ~/.config/nimbus/keys, mode 600,
+// elsewhere; NIMBUS_VAULT moves it). Its name, the same in Anthropic's console: jexter-bench.
+const VAULT_NAME = 'jexter-bench';
+const VAULT = () => process.env.NIMBUS_VAULT || (process.platform === 'win32'
+    ? path.join(process.env.APPDATA || require('node:os').homedir(), 'nimbus', 'keys') : path.join(require('node:os').homedir(), '.config', 'nimbus', 'keys'));
+const DPAPI = process.platform === 'win32' && !process.env.NIMBUS_VAULT;
+const powershell = (script, input, f) => cp.spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { input, encoding: 'utf8', env: Object.assign({}, process.env, { NIMBUS_F: f }) });
+function vaultRead(name) {
+    const f = path.join(VAULT(), name);
+    if (!fs.existsSync(f)) return '';
+    if (!DPAPI) return fs.readFileSync(f, 'utf8').trim();
+    const r = powershell('$s = Get-Content -LiteralPath $env:NIMBUS_F | ConvertTo-SecureString; [Console]::Out.Write([Net.NetworkCredential]::new("", $s).Password)', '', f);
+    return r.status === 0 ? r.stdout.trim() : '';
+}
+function vaultWrite(name, secret) {
+    const f = path.join(VAULT(), name);
+    fs.mkdirSync(path.dirname(f), { recursive: true, mode: 0o700 });
+    if (!DPAPI) { fs.writeFileSync(f, secret + '\n', { mode: 0o600 }); fs.chmodSync(f, 0o600); return; }
+    const r = powershell('ConvertTo-SecureString -String ([Console]::In.ReadToEnd().Trim()) -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -LiteralPath $env:NIMBUS_F', secret, f);
+    if (r.status !== 0) throw new Error('vault: Windows refused to keep the key — ' + (r.stderr || '').trim().split(/\r?\n/)[0]);
+}
 /** A secret typed or pasted in the terminal, never echoed: Enter ends it, Backspace takes a character back, Ctrl+C stops. */
 function askSecret(prompt) {
     const input = process.stdin;
@@ -541,11 +564,15 @@ if (RUN_ARG) {
     const out = (type, d = {}) => { if (type === 'line') process.stdout.write((PRE[d.kind] || '  ') + d.text + '\n'); };
     busy = true; cancelled = false;
     const key = process.argv.includes('--key')
-        ? askSecret('ANTHROPIC_API_KEY (paste it, then Enter — nothing is shown): ').then((k) => {
+        ? askSecret('the key \u00ab jexter-bench \u00bb (paste it, then Enter — nothing is shown): ').then((k) => {
             if (k.length < 20) throw new Error('no key read (' + k.length + ' characters): nothing done');
-            process.env.ANTHROPIC_API_KEY = k;                       // this process and its children only
+            process.env.ANTHROPIC_API_KEY = k;                       // this process and its children
+            vaultWrite(VAULT_NAME, k);
+            process.stdout.write('\u2713 key \u00ab ' + VAULT_NAME + ' \u00bb kept in the vault\n');
         })
-        : Promise.resolve();
+        : Promise.resolve().then(() => {                             // the shell's, else the vault's
+            if (!process.env.ANTHROPIC_API_KEY && RUN_ARG === 'reflow-bench') process.env.ANTHROPIC_API_KEY = vaultRead(VAULT_NAME);
+        });
     key.then(() => runAction(RUN_ARG, DEFAULTS, out))
         .then(() => process.exit(0))
         .catch((e) => { process.stderr.write('build failed: ' + ((e && e.message) || e) + '\n'); process.exit(1); });
