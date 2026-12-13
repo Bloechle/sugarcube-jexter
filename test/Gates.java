@@ -606,6 +606,8 @@ public final class Gates {
         String opf = new String(m.getOrDefault("OEBPS/content.opf", new byte[0]), StandardCharsets.UTF_8);
         String nav = new String(m.getOrDefault("OEBPS/nav.xhtml", new byte[0]), StandardCharsets.UTF_8);
         OCDIndex ix = OCDIndex.of(model);
+        OCDDocument shown = PdfImporter.convert(src, ConvertOptions.defaults());   // as the EPUB is made: pictures fitted for reading
+        sugarcube.jexter.write.Pictures.of(ConvertOptions.defaults()).fit(shown);
         StringBuilder all = new StringBuilder();
         for (int p = 0; p < model.pageCount(); p++) {
             String at = "page " + (p + 1) + ": ";
@@ -615,7 +617,7 @@ public final class Gates {
             int s0 = page.indexOf("<svg "), s1 = page.indexOf("</svg>\n<div class=\"jx-text\"");
             if (s0 < 0 || s1 < 0) { bad.add(at + "no facsimile with a text layer after it"); continue; }
             String svg = page.substring(s0, s1 + 7), layer = page.substring(s1 + 7);
-            String paint = sugarcube.jexter.write.SvgWriter.render(model, model.page(p), true)   // annotations drawn: renderAnnotations' default
+            String paint = sugarcube.jexter.write.SvgWriter.render(shown, shown.page(p), true)   // annotations drawn: renderAnnotations' default
                     .replaceFirst("(?s)^<\\?xml[^>]*\\?>\\s*", "").replaceFirst("(?s)<g data-ocd=\"links\">.*?</g>\n", "");
             if (!svg.startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" aria-hidden=\"true\" focusable=\"false\" "))
                 bad.add(at + "the facsimile is not hidden from assistive technology");
