@@ -135,9 +135,12 @@ public final class AzureOcrClient implements OcrClient {
             throw new IOException("interrupted", e);
         } catch (IOException e) {                   // the JDK's network errors often carry no message: say what failed, and where
             if (e.getMessage() != null && !e.getMessage().isBlank()) throw e;
-            Throwable c = e.getCause();
-            throw new IOException("Azure unreachable at " + URI.create(endpoint).getHost() + " \u2014 " + e.getClass().getSimpleName()
-                    + (c == null ? "" : ": " + c.getClass().getSimpleName() + (c.getMessage() == null ? "" : " " + c.getMessage())), e);
+            Throwable root = e;
+            while (root.getCause() != null) root = root.getCause();
+            String host = URI.create(endpoint).getHost();
+            throw new IOException(root instanceof java.nio.channels.UnresolvedAddressException
+                    ? "the endpoint " + host + " does not resolve (JEXTER_AZURE_OCR_ENDPOINT: a resource deleted or renamed?)"
+                    : "Azure unreachable at " + host + " \u2014 " + root.getClass().getSimpleName() + (root.getMessage() == null ? "" : ": " + root.getMessage()), e);
         }
     }
 

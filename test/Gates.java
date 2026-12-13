@@ -1401,6 +1401,13 @@ public final class Gates {
 
         try { sugarcube.jexter.imageimport.ImageImporter.convert(picture, sugarcube.jexter.core.ConvertOptions.fromMap(Map.of("ocrText", "maybe")), sure); bad.add("ocrText=maybe was taken"); }
         catch (IllegalArgumentException refused) { /* in those words */ }
+        // an engine that fails stops the conversion, its reason said: never a page silently without its words
+        sugarcube.jexter.core.OcrClient down = new sugarcube.jexter.core.OcrClient() {
+            @Override public List<Word> read(byte[] image, String lang) throws java.io.IOException { throw new java.io.IOException("the endpoint does not resolve"); }
+            @Override public String engine() { return "gate"; }
+        };
+        try { sugarcube.jexter.imageimport.ImageImporter.convert(picture, sugarcube.jexter.core.ConvertOptions.fromMap(Map.of()), down); bad.add("a failing engine gave a page without its words"); }
+        catch (java.io.IOException said) { if (!said.getMessage().contains("does not resolve")) bad.add("a failing engine's reason is lost: " + said.getMessage()); }
         return bad;
     }
 

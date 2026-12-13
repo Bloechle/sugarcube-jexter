@@ -245,9 +245,8 @@ public final class ImageImporter {
         List<OcrClient.Word> words;
         try {
             words = ocr.read(prep == null ? bytes : prepared(bytes, prep), lang);
-        } catch (Exception e) {
-            JxLog.warn(ImageImporter.class, "OCR failed on page " + (index + 1) + " (" + ocr.engine() + ") \u2014 imported without a text layer", e);
-            return null;
+        } catch (Exception e) {                                             // never a page silently without its words: the conversion stops, said
+            throw new IOException("OCR failed on page " + (index + 1) + " (" + ocr.engine() + "): " + e.getMessage(), e);
         }
         if (words.isEmpty())                                                // an engine that answers nothing is said, not taken in silence
             JxLog.warn(ImageImporter.class, "OCR read no word on page " + (index + 1) + " (" + ocr.engine() + ") \u2014 a blank page, or an engine that answered nothing");

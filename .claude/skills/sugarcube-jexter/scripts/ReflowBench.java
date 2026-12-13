@@ -37,8 +37,8 @@
  * pdfLaTeX textbook, 117 pages of mathematics in German; a two-column LaTeX article; a tagged PDF), the
  * engine's own overview (doc/typst/jexter.typ — a tagged Typst PDF with tables, figures and code, built
  * when `typst` is on the PATH), and a SCAN made here from two of those pages (rotated, noisy, JPEG), read
- * by the OCR engine bound from the environment (JEXTER_OCR; without one the scan is skipped, and when the engine
- * reads no word the scan is left out of the scores, with what the import said — a 0 % there is the engine's).
+ * by the OCR engine bound from the environment (JEXTER_OCR; without one the scan is skipped; an engine that fails
+ * stops the conversion and the bench says why, one that reads no word leaves the scan out of the scores).
  * The arms never see the tags (ignoreTags): a tagged PDF's own tags are its truth.
  *
  * What each page is scored on:
@@ -136,8 +136,6 @@ public class ReflowBench {
     static boolean replay, fresh;
     static double[] price;
     static String apiKey = System.getenv("ANTHROPIC_API_KEY");
-    static final java.util.logging.Logger OCR_LOG = java.util.logging.Logger.getLogger(sugarcube.jexter.imageimport.ImageImporter.class.getName());   // held: JUL keeps loggers weakly
-    static final List<String> OCR_SAID = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
         out = Path.of("_artifacts/reflow-bench");
@@ -160,18 +158,6 @@ public class ReflowBench {
         var bound = OcrEngines.bindFromEnv();
         boolean ocr = bound != null;
         if (ocr) System.out.println("- OCR engine: " + bound.engine() + " (JEXTER_OCR=" + System.getenv("JEXTER_OCR") + ")");
-        OCR_LOG.setUseParentHandlers(false);                  // the import's own warnings, kept to say why a scan read nothing
-        OCR_LOG.setLevel(java.util.logging.Level.WARNING);
-        OCR_LOG.addHandler(new java.util.logging.Handler() {
-            @Override public void publish(java.util.logging.LogRecord r) {
-                StringBuilder why = new StringBuilder(r.getMessage());
-                for (Throwable t = r.getThrown(); t != null; t = t.getCause())   // the class too: a network error may say nothing else
-                    why.append(" <- ").append(t.getClass().getSimpleName()).append(t.getMessage() == null ? "" : ": " + t.getMessage());
-                OCR_SAID.add(why.toString());
-            }
-            @Override public void flush() { }
-            @Override public void close() { }
-        });
 
         // the truth of every page any item needs, keyed "source:page"
         Map<String, Truth> truths = new HashMap<>();
@@ -201,14 +187,13 @@ public class ReflowBench {
             else if (!pdfs.keySet().containsAll(Arrays.stream(SCAN).map(x -> x[0]).toList())) System.out.println("- scan skipped: its sources are missing");
             else {
                 File zip = makeScan(pdfs);
-                File ocd = ocd("scan", zip);
-                long read = Conversion.load(ocd, ConvertOptions.fromMap(Map.of())).pages().stream()
+                File ocd = null;
+                try { ocd = ocd("scan", zip); }
+                catch (java.io.IOException e) { System.out.println("- scan left out: " + e.getMessage()); }   // a failing engine stops the conversion, said
+                long read = ocd == null ? 0 : Conversion.load(ocd, ConvertOptions.fromMap(Map.of())).pages().stream()
                         .flatMap(OCDPage::texts).filter(t -> t.text() != null && !t.text().isBlank()).count();
-                if (read == 0) {                                 // scored, it would be 0 % in every arm: a broken engine, not a reflow
-                    System.out.println("- scan left out: " + bound.engine() + " read no word on its " + SCAN.length + " pages");
-                    for (String w : new LinkedHashSet<>(OCR_SAID)) System.out.println("    " + w);
-                    if (OCR_SAID.isEmpty()) System.out.println("    the engine answered, empty: check its endpoint, key and region");
-                } else {
+                if (ocd != null && read == 0) System.out.println("- scan left out: " + bound.engine() + " answered, and read no word");
+                if (read > 0) {
                     System.out.println("- scan: " + bound.engine() + " read " + read + " runs");
                     for (int i = 0; i < SCAN.length; i++)
                         items.add(new Item("scan-p" + (i + 1), ocd, i + 1, truths.get(SCAN[i][0] + ":" + SCAN[i][1])));
