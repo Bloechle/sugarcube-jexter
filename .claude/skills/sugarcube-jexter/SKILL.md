@@ -443,6 +443,14 @@ Analysis (`ocd.analysis`)
   1.4-x-height blank it split justified lines (order 77 %); a gutter is a blank the rows above and below leave
   CLEAR, a word space has ink over it — 98.8 % words, 100 % order on the two-column page. The maths page's
   « transcript » from PDFBox is no model's, its 82 % says little: measure with the real model (his key).
+  Measured with Claude (2026-12-13, sonnet, 2 pages): 95 % words, 98 % order before the two fixes below. What the
+  bench prints for a scan is the diagnosis — the words lost, the words NOT ON THE PAGE beside them (a misread word
+  shows on both sides), the symbols missing by code point, each transcript line left out with the picture lines
+  around it. Read those before guessing: a guess (lines merged by tight leading) was fixed and covered, but it was
+  not this scan's loss. The loss was the hyphen: a model writes the one it sees (U+2010), and the read-out
+  rejoined only « - » — `OCDIndex.isBreakHyphen` is now the one set (with U+2011 and the soft U+00AD), Spacer, the
+  read-out and the client (`ocd.js` splitsWord) alike. What remains on the maths page is the measure, not a loss:
+  the model writes `Pₙ`, `x²` where the PDF's truth has `P n`, `x 2`, and it reads the running head the truth leaves out.
 - Code, a formula's MathML and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
   § 8; the engine holds no model) — do not add a heuristic for those. The engine's HALF of that pass is
   `assist` (PageView, Tree, TexMath, FormulaPass): data in, data out, gate FORMULA. Its rules, paid for:
