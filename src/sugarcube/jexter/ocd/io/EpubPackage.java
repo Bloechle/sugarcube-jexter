@@ -143,6 +143,10 @@ public final class EpubPackage {
     }
 
     private static String nav(String title, String tocInner, String landmarks, String pageListInner) {
+        return nav(title, null, tocInner, landmarks, pageListInner);
+    }
+
+    private static String nav(String title, String lang, String tocInner, String landmarks, String pageListInner) {
         String pageList =pageListInner == null || pageListInner.isBlank() ? "" : """
                 <nav epub:type="page-list" role="doc-pagelist" id="page-list" hidden="hidden">
                   <ol>
@@ -152,7 +156,7 @@ public final class EpubPackage {
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
                 <!DOCTYPE html>
-                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+                <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"%s>
                 <head><meta charset="utf-8"/><title>%s</title></head>
                 <body>
                 <nav epub:type="toc" role="doc-toc" id="toc"><h1>%s</h1>
@@ -165,7 +169,8 @@ public final class EpubPackage {
                 </nav>
                 %s</body>
                 </html>
-                """.formatted(JxText.text(title), JxText.text(title), tocInner, landmarks, pageList);
+                """.formatted(lang == null ? "" : " lang=\"" + JxText.attr(lang) + "\" xml:lang=\"" + JxText.attr(lang) + "\"",
+                        JxText.text(title), JxText.text(title), tocInner, landmarks, pageList);
     }
 
     /** One entry of a table of contents: a heading level, its words, its target. */
@@ -353,10 +358,33 @@ public final class EpubPackage {
 
     /** The fixed-layout {@code nav.xhtml}: {@code toc} and the page-list. */
     public static String fixedNav(OCDDocument doc, List<TocEntry> toc) {
+        return navDoc(title(doc), tocOl(toc), OCDVocab.pageHref(1), pageList(doc, false));
+    }
+
+    /**
+     * The ACCESSIBLE fixed-layout {@code nav.xhtml} (the presentation EPUB, {@code write.EpubWriter}): {@code toc},
+     * the landmarks — cover, the table of contents, where the body starts — and a page-list that leads to each
+     * page's page break ({@code #page-N}). It names its language, and it is a spine item ({@link Access}): the
+     * landmarks lead into it.
+     *
+     * @param doc the document
+     * @param toc its table of contents
+     * @return the navigation document
+     */
+    public static String accessibleNav(OCDDocument doc, List<TocEntry> toc) {
+        String start = OCDVocab.pageHref(1);
+        return nav(title(doc), lang(doc), tocOl(toc), """
+                    <li><a epub:type="cover" href="%s">Cover</a></li>
+                    <li><a epub:type="toc" href="nav.xhtml#toc">Table of Contents</a></li>
+                    <li><a epub:type="bodymatter" href="%s">Start of Content</a></li>
+                """.formatted(start, start), pageList(doc, true));
+    }
+
+    private static String pageList(OCDDocument doc, boolean breaks) {
         var plist = new StringBuilder();
         for (int i = 1; i <= doc.pageCount(); i++)
-            plist.append("    <li><a href=\"").append(OCDVocab.pageHref(i)).append("\">").append(i).append("</a></li>\n");
-        return navDoc(title(doc), tocOl(toc), OCDVocab.pageHref(1), plist.toString());
+            plist.append("    <li><a href=\"").append(OCDVocab.pageHref(i)).append(breaks ? "#page-" + i : "").append("\">").append(i).append("</a></li>\n");
+        return plist.toString();
     }
 
     /** The fixed-layout {@code toc.ncx}: the same {@code toc}, nested as the nav nests it. */
@@ -368,6 +396,31 @@ public final class EpubPackage {
      *  page; each adds its own items at three places — {@code head} after the ncx, {@code resources} after
      *  the images, {@code tail} after the pages. {@code modified} as for {@link #packageOpf}. */
     public static String fixedOpf(OCDDocument doc, String uid, String head, String resources, String tail, String modified) {
+        return fixedOpf(doc, uid, head, resources, tail, modified, null);
+    }
+
+    /** What an ACCESSIBLE fixed-layout package declares beyond the replica's: its accessibility metadata
+     *  ({@link #fixedAccessibility}) and the 0-based pages that hold MathML; its nav is then a spine item, reflowable,
+     *  out of the linear reading order (the landmarks lead into it).
+     *
+     * @param meta      the accessibility {@code <meta>} lines
+     * @param mathPages the pages holding MathML
+     */
+    public record Access(String meta, java.util.Set<Integer> mathPages) {}
+
+    /** {@link #fixedOpf(OCDDocument, String, String, String, String, String)} for an accessible book: {@code access}
+     *  non-null (else the replica's package, unchanged).
+     *
+     * @param doc       the document
+     * @param uid       its identifier
+     * @param head      items after the ncx
+     * @param resources items after the images
+     * @param tail      items after the pages
+     * @param modified  {@code dcterms:modified}, or null for now
+     * @param access    what an accessible book declares, or null
+     * @return the {@code content.opf}
+     */
+    public static String fixedOpf(OCDDocument doc, String uid, String head, String resources, String tail, String modified, Access access) {
         var manifest = new StringBuilder();
         var spine = new StringBuilder();
         item(manifest, "nav", "nav.xhtml", "application/xhtml+xml", "nav");
@@ -381,13 +434,15 @@ public final class EpubPackage {
         }
         manifest.append(resources);
         for (int i = 1; i <= doc.pageCount(); i++) {
-            item(manifest, "page-" + i, OCDVocab.pageHref(i), "application/xhtml+xml", "svg");
+            boolean math = access != null && access.mathPages().contains(i - 1);
+            item(manifest, "page-" + i, OCDVocab.pageHref(i), "application/xhtml+xml", math ? "svg mathml" : "svg");
             spine.append("    <itemref idref=\"page-").append(i).append("\"/>\n");
         }
+        if (access != null) spine.append("    <itemref idref=\"nav\" linear=\"no\" properties=\"rendition:layout-reflowable\"/>\n");
         manifest.append(tail);
         String metaExtra = (cover ? "<meta name=\"cover\" content=\"cover-image\"/>\n" : "")
-                + dublinCore(doc.meta()) + accessibilityMeta(doc, true);
-        return packageOpf(uid, title(doc), lang(doc), metaExtra, manifest.toString(), spine.toString(), true, modified);
+                + dublinCore(doc.meta()) + (access != null ? access.meta() : accessibilityMeta(doc, true));
+        return packageOpf(uid, title(doc), lang(doc), metaExtra, manifest.toString(), spine.toString(), true, modified, access != null);
     }
 
     /** One manifest {@code <item>}; {@code properties} null when it has none. */
@@ -411,6 +466,13 @@ public final class EpubPackage {
      *  so identical models serialize to identical bytes (writer idempotence — the identity gate). */
     public static String packageOpf(String uid, String title, String lang, String metaExtra,
                              String manifest, String spine, boolean prePaginated, String modifiedOpt) {
+        return packageOpf(uid, title, lang, metaExtra, manifest, spine, prePaginated, modifiedOpt, false);
+    }
+
+    /** {@code xmlLang}: the package names its language on its root too ({@code xml:lang}), the language of its
+     *  metadata's text — what an accessibility checker asks of an accessible book (Ace's epub-lang). */
+    private static String packageOpf(String uid, String title, String lang, String metaExtra,
+                             String manifest, String spine, boolean prePaginated, String modifiedOpt, boolean xmlLang) {
         String modified = modifiedOpt != null ? modifiedOpt
                 : Instant.ofEpochMilli(JxClock.millis()).truncatedTo(ChronoUnit.SECONDS).toString();
         String rendition = prePaginated ? """
@@ -420,7 +482,7 @@ public final class EpubPackage {
                 """ : "";
         return """
                 <?xml version="1.0" encoding="UTF-8"?>
-                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" \
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id"%s \
                 prefix="rendition: http://www.idpf.org/vocab/rendition/#%s">
                 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                 <dc:identifier id="pub-id">%s</dc:identifier>
@@ -433,7 +495,7 @@ public final class EpubPackage {
                 <spine toc="ncx">
                 %s</spine>
                 </package>
-                """.formatted(prePaginated ? "" : " " + IBOOKS, uid, JxText.text(title), JxText.text(lang), modified, rendition, metaExtra, manifest, spine);
+                """.formatted(xmlLang ? " xml:lang=\"" + JxText.attr(lang) + "\"" : "", prePaginated ? "" : " " + IBOOKS, uid, JxText.text(title), JxText.text(lang), modified, rendition, metaExtra, manifest, spine);
     }
 
     // ── metadata (Dublin Core + accessibility) ──────────────────────────────────
@@ -546,6 +608,56 @@ public final class EpubPackage {
                 + "colours are the reader's." + (figures ? described ? " Every picture has a text alternative." : " Some pictures have no text alternative." : ""));
         if (pageList) meta.accept("pageBreakSource", pageSource);
         return sb.toString();
+    }
+
+    /**
+     * EPUB Accessibility discovery metadata of the ACCESSIBLE fixed-layout book ({@code write.EpubWriter}): each page
+     * a picture of the source's page with its text laid over it in reading order, under its headings. What it claims
+     * is what the writer made: both access modes, the text sufficient only when every figure has a text alternative;
+     * navigation by structure, contents, page list and page breaks, a reading order; MathML only when written. The
+     * summary says what a fixed layout cannot offer: its text is not resized or reflowed. Conformance is claimed at
+     * WCAG Level A at most, and only when every figure is described — never AA, which a fixed layout fails (1.4.4
+     * resize text, 1.4.12 text spacing) — and never certified: no {@code certifiedBy}.
+     *
+     * @param figures    figures shown as images
+     * @param described  of those, the ones with a text alternative
+     * @param headings   the text layer has headings
+     * @param math       the text layer holds MathML
+     * @param pageSource what its page numbers are the pages of ({@link #pageBreakSource})
+     * @return the {@code <meta>} lines
+     */
+    public static String fixedAccessibility(int figures, int described, boolean headings, boolean math, String pageSource) {
+        boolean all = described == figures;
+        var sb = new StringBuilder();
+        java.util.function.BiConsumer<String, String> meta = (k, v) -> sb.append("<meta property=\"").append(k).append("\">").append(JxText.text(v)).append("</meta>\n");
+        if (all) meta.accept("dcterms:conformsTo", "EPUB Accessibility 1.2 - WCAG 2.2 Level A");
+        meta.accept("schema:accessMode", "textual");
+        meta.accept("schema:accessMode", "visual");
+        if (all) meta.accept("schema:accessModeSufficient", "textual");
+        meta.accept("schema:accessModeSufficient", "textual,visual");
+        if (headings) meta.accept("schema:accessibilityFeature", "structuralNavigation");
+        for (String f : List.of("tableOfContents", "readingOrder", "pageNavigation", "pageBreakMarkers")) meta.accept("schema:accessibilityFeature", f);
+        if (figures > 0 && all) meta.accept("schema:accessibilityFeature", "alternativeText");
+        if (math) meta.accept("schema:accessibilityFeature", "MathML");
+        meta.accept("schema:accessibilityHazard", "none");
+        meta.accept("schema:accessibilitySummary", "A fixed-layout replica of its source: each page is the picture of the "
+                + "source's page, with the page's text laid over it in reading order" + (headings ? ", under its headings" : "")
+                + ", selectable and read aloud; a table of contents and a page list lead to every page. As in print, the "
+                + "text cannot be resized or reflowed, nor its spacing or colours changed."
+                + (figures == 0 ? "" : all ? " Every figure has a text alternative." : " Some figures have no text alternative."));
+        meta.accept("pageBreakSource", pageSource);
+        return sb.toString();
+    }
+
+    /** What a book's page numbers are the pages of: its ISBN when its identifier is one, else the source document —
+     *  its title and its content-addressed id.
+     *
+     * @param doc the document
+     * @param uid the book's identifier ({@link #uniqueId})
+     * @return the {@code pageBreakSource} value
+     */
+    public static String pageBreakSource(OCDDocument doc, String uid) {
+        return uid.startsWith("urn:isbn:") ? uid : title(doc) + ", PDF " + doc.id();
     }
 
     private static boolean hasAlt(OCDStructNode s) {
