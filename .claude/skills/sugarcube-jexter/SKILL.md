@@ -431,7 +431,13 @@ Analysis (`ocd.analysis`)
   paragraph's own shortest wrapped line (ragged text), and a one-line block never runs on (a label, a
   number, a contents entry: two side by side were each "full"). Fixtures `doc_magazine`,
   `doc_columns_page_break`, gate FURNITURE.
-- Code, formulas and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
+- A displayed formula is FOUND, not read (`Formulas`, ANALYSIS 6d): maths-font paragraphs gathered with the
+  pieces TeX's segmentation leaves around them, drawn by the reflow as a vector cut of the page
+  (`HtmlWriter.formulaSvg`: glyph outlines and the rules in the region, `currentColor`, the box from what is
+  DRAWN — the runs' boxes clipped an italic M). A single flat paragraph (one baseline, one size, no rule) stays
+  text; a formula cut in pieces never does (as text its pieces read apart — p106 « (i) Z ≠ » / « ∅, da M »).
+  Judge a change on the bench's `geotopo` pages in Chromium, at 800 px and 390 px, light and dark.
+- Code, a formula's MathML and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
   § 8; the engine holds no model) — do not add a heuristic for those. The engine's HALF of that pass is
   `assist` (PageView, Tree, TexMath, FormulaPass): data in, data out, gate FORMULA. Its rules, paid for:
   the view and the tree prompt are a CONTRACT — `Tree.FINGERPRINT` keys every recorded answer, so a change to

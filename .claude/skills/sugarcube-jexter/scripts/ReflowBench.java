@@ -917,7 +917,7 @@ public class ReflowBench {
             hp = heads.isEmpty() ? 0.0 : heads.stream().filter(x -> t.headings.stream().anyMatch(h -> same(h, x))).count() / (double) heads.size();
         }
         int tables = (int) scope.all().stream().filter(e -> e.tag.equals("table")).count();
-        int maths = (int) scope.all().stream().filter(e -> e.tag.equals("math")).count();
+        int maths = (int) scope.all().stream().filter(e -> e.tag.equals("math") || e.tag.equals("svg") && "formula".equals(e.attrs.get("class"))).count();
         Set<Integer> present = new HashSet<>();
         text.codePoints().forEach(present::add);
         scope.text().codePoints().forEach(present::add);       // a formula's symbols are in its MathML, its alttext the page's words
@@ -970,7 +970,7 @@ public class ReflowBench {
         Files.writeString(out.resolve("results.json"), j.end().toString());
 
         StringBuilder md = new StringBuilder("# Reflow bench\n\nOne row per arm and source: the mean over its pages.\n\n");
-        md.append("| source | arm | model | pages | words R | words P | order | headings R/P | headings (truth) | lists / items | captions | tables (truth) | symbols | <math> | tokens in/out a page | s a page |")
+        md.append("| source | arm | model | pages | words R | words P | order | headings R/P | headings (truth) | lists / items | captions | tables (truth) | symbols | formulas | tokens in/out a page | s a page |")
           .append(price == null ? "" : " $ a page |").append(" notes |\n");
         md.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|").append(price == null ? "" : "---|").append("---|\n");
         Map<String, List<Result>> rows = new LinkedHashMap<>();
@@ -1015,7 +1015,7 @@ public class ReflowBench {
         md.append("\nOrder truth: the tag tree for a tagged PDF, the content stream for the others. ")
           .append("Headings: the outline's titles or the heading tags; - where the page has none. ")
           .append("Headings (truth): every heading written, against the outline's titles or heading tags — a theorem label made a heading counts against precision. ")
-          .append("Lists, captions, <math>: what each arm writes, counted (the truth has none). ")
+          .append("Lists, captions, formulas (MathML or drawn): what each arm writes, counted (the truth has none). ")
           .append("Symbols: the page's math characters still in the output. Answers: ").append(out.resolve("answers")).append('\n');
         Files.writeString(out.resolve("report.md"), md);
         System.out.println(md);
@@ -1074,6 +1074,7 @@ public class ReflowBench {
         private void read(StringBuilder b) {
             if (SKIP.contains(tag)) return;
             if (tag.equals("math") && attrs.containsKey("alttext")) { b.append(' ').append(attrs.get("alttext")).append(' '); return; }   // the page's own words for it
+            if (tag.equals("svg") && attrs.containsKey("aria-label")) { b.append(' ').append(attrs.get("aria-label")).append(' '); return; }   // a formula drawn: its words
             boolean apart = !INLINE.contains(tag) && !(inMath() && !tag.equals("mo") && !tag.equals("math"));
             if (apart) b.append(' ');
             for (Object k : kids) {

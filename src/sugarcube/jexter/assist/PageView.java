@@ -4,6 +4,7 @@
 package sugarcube.jexter.assist;
 
 import sugarcube.jexter.core.JxRect;
+import sugarcube.jexter.ocd.analysis.Formulas;
 import sugarcube.jexter.ocd.analysis.Furniture;
 import sugarcube.jexter.ocd.model.*;
 
@@ -52,7 +53,7 @@ public final class PageView {
     public record Block(String id, String kind, String raw, String text, int[] box, double size, boolean bold, boolean italic,
                  boolean mathFont, Map<String, Double> doubtful, List<OCDNode> nodes) {}
 
-    public static final Pattern MATH_FONT = Pattern.compile("(?i).*(cmmi|cmsy|cmex|msam|msbm|math|symbol|esint|stmary|eufm|rsfs).*");
+    public static final Pattern MATH_FONT = Formulas.MATH_NAME;
 
     public static List<Block> blocks(OCDDocument d, int pi) {
         OCDPage page = d.page(pi);
@@ -237,9 +238,7 @@ public final class PageView {
                 + (f != null && f.isItalic() && !f.isTexMath() ? " italic" : "") + (isMathFont(f) ? " math" : "");
     }
 
-    public static boolean isMathFont(OCDFont f) {
-        return f != null && (f.isTexMath() || f.name() != null && MATH_FONT.matcher(f.name()).matches());
-    }
+    public static boolean isMathFont(OCDFont f) { return Formulas.isMathFont(f); }
 
     /** The book's style table, once: S1 is the style most of its characters are set in. */
     public static Map<String, String> styles(OCDDocument d) {

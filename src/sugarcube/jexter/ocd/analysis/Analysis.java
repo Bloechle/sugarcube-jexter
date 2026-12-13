@@ -55,6 +55,7 @@ public final class Analysis {
             buildOutline(doc, opts, pdfTagged);
             var tables = Tables.place(doc);                                        // the tables drawn with rules or bands → TABLEs, in place of the blocks they cover
             Figures.place(doc, tables);                                            // the body's pictures → FIGUREs, in reading order (not a tagged PDF's own tree); a table's rules are none
+            Formulas.place(doc);                                                   // the displayed formulas (maths fonts, gathered by place) → FORMULAs, drawn as the page draws them
             HeadingRoles.project(doc);                                             // best structure → page-level heading roles (all three worlds)
             doc.headingsDetected(true);
         }
@@ -110,6 +111,7 @@ public final class Analysis {
         if (opts.get(ConvertOptions.DETECT_HEADERS)) Furniture.detect(doc);   // running heads/feet → roles (excluded from headings)
         StructureBuilder.build(doc, StyleRoles.of(opts));                     // FontProfile recurrence → HEADING/PARAGRAPH, the caller's style rules first
         Figures.place(doc, Tables.place(doc));                                // and the tables and the body's pictures, as in run
+        Formulas.place(doc);                                                  // and the displayed formulas
         doc.defaultStructureId("heuristic");
         HeadingRoles.project(doc);                                            // heuristic structure → page roles
         doc.headingsDetected(true);

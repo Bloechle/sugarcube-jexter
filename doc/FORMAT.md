@@ -37,7 +37,7 @@ The format is the canonical model of a document, not a container that accretes o
 | 2 | 2026-08 | the self-contained page: text stream, reading order, lines, links and boxes in the page; fonts once in `fonts.svg` |
 | 3 | 2026-10-04 | **recognized text is native**: OCR text is a *recognition layer* over the picture (§B4b) naming the engine that read it, every word carrying its confidence (§B4 `data-conf`) |
 | 4 | 2026-10-19 | **lossless gradients and a cover that knows its page**: a radial gradient states its start radius (`fr`) and a gradient whose ends do not extend says so (`data-extend`, §B3); `meta.json` names the page the cover was rasterized from (`cover`, §A2), so a cover outlives no edit of page 1. Gone: the rotation carrier and `data-crop` of v2 pages, a clip stated on the node itself, and a container that states no version |
-| 5 | 2026-12-13 | **a formula is a structure element**: `formula`, whose `math` is its MathML `<math>` element, the LaTeX it was written from kept as an `application/x-tex` annotation (§A4). Its refs still name the runs it stands for, so its words are never lost. Written by a host's model pass (`assist.FormulaPass`) only where the page's glyphs prove it, in a structure of source `model` |
+| 5 | 2026-12-13 | **a formula is a structure element**: `formula`, its refs the runs it stands for (its words are never lost). The analysis finds the displayed ones (`Formulas`); the reflow draws each as the page draws it. Its optional `math` is its MathML `<math>` element, the LaTeX it was written from kept as an `application/x-tex` annotation (§A4), given by a host's model pass (`assist.FormulaPass`) only where the page's glyphs prove it |
 
 ---
 

@@ -141,6 +141,17 @@ public final class FormulaPass {
         List<OCDStructNode[]> holders = new ArrayList<>();                 // {parent, paragraph}, in reading order
         holders(root, null, pi, ids, byId, holders);
         if (holders.isEmpty()) return "its lines are in no element of the structure";
+        if (holders.size() == 1 && holders.get(0)[1].type() == OCDStructNode.Type.FORMULA) {   // a formula the engine found: the MathML is its
+            OCDStructNode drawn = holders.get(0)[1];
+            Set<String> its = new HashSet<>();
+            for (OCDStructNode.Ref r : drawn.refs()) {
+                OCDNode n = r.page() == pi ? byId.get(r.nodeId()) : null;
+                if (n != null) n.stream().forEach(x -> { if (x instanceof OCDText t && !OCDIndex.text(t).isBlank()) its.add(t.id()); });
+            }
+            if (!its.equals(ids)) return "it covers other lines than the formula the engine found";
+            drawn.math(f.mathml());
+            return null;
+        }
         OCDStructNode parent = holders.get(0)[0];
         int first = parent == null ? -1 : parent.children().indexOf(holders.get(0)[1]);
         for (int i = 0; i < holders.size(); i++) {

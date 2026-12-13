@@ -117,6 +117,12 @@ public final class ReflowEpubWriter {
         zip.deflated(OPF + "toc.ncx", EpubPackage.ncx(uid, EpubPackage.title(doc), EpubPackage.ncxPoints(toc(chapters))));
     }
 
+    /** EPUB 3: a document says when it holds MathML or an inline SVG (a formula drawn as the page draws it). */
+    private static String properties(String html) {
+        String p = (html.contains("<math ") ? " mathml" : "") + (html.contains("<svg ") ? " svg" : "");
+        return p.isEmpty() ? "" : " properties=\"" + p.strip() + "\"";
+    }
+
     /** The table of contents: every heading of the book at its level, reached by its anchor; a chapter with
      *  no heading is one entry at the top level, under its title. */
     private static List<EpubPackage.TocEntry> toc(List<HtmlWriter.Chapter> chapters) {
@@ -150,7 +156,7 @@ public final class ReflowEpubWriter {
         for (HtmlWriter.Chapter c : chapters) {
             manifest.append("    <item id=\"").append(safe(c.id())).append("\" href=\"").append(c.id())
                     .append(".xhtml\" media-type=\"application/xhtml+xml\"")
-                    .append(c.html().contains("<math ") ? " properties=\"mathml\"" : "").append("/>\n");   // EPUB 3: a document with MathML says so
+                    .append(properties(c.html())).append("/>\n");
             spine.append("    <itemref idref=\"").append(safe(c.id())).append("\"/>\n");
         }
         String coverMeta = hasCover ? "<meta name=\"cover\" content=\"cover-image\"/>\n" : "";

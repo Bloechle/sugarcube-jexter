@@ -10,6 +10,13 @@ import sugarcube.jexter.ocd.model.OCDMedia;
 import sugarcube.jexter.ocd.model.OCDVideo;
 import sugarcube.jexter.ocd.model.OCDNode;
 import sugarcube.jexter.ocd.model.OCDStructNode;
+import sugarcube.jexter.ocd.model.OCDFont;
+import sugarcube.jexter.ocd.model.OCDGlyph;
+import sugarcube.jexter.ocd.model.OCDGroup;
+import sugarcube.jexter.ocd.model.OCDPage;
+import sugarcube.jexter.ocd.model.OCDPath;
+import sugarcube.jexter.ocd.model.OCDText;
+import sugarcube.jexter.core.JxTransform;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -348,12 +355,96 @@ public final class HtmlWriter {
         }
     }
 
-    /** A formula: its MathML, the page's own words as its text alternative; with no MathML, its words as a paragraph. */
+    /** A formula: its MathML when a model's pass gave one, else the page's drawing of it ({@link #formulaSvg}), the
+     *  page's own words as its text alternative; with neither, its words as a paragraph. */
     private static void formula(OCDStructNode s, Out o, StringBuilder sb) {
-        if (s.math().isEmpty() || !s.math().startsWith("<math ")) { marked(sb, "p", s, o); return; }
         String words = content(s, o.ix).strip();
         if (words.isEmpty()) return;                                   // on a page left out
-        sb.append(o.marks(s)).append("<math alttext=\"").append(attr(words)).append("\"").append(s.math().substring("<math".length())).append('\n');
+        if (s.math().startsWith("<math ")) {
+            sb.append(o.marks(s)).append("<math alttext=\"").append(attr(words)).append("\"").append(s.math().substring("<math".length())).append('\n');
+            return;
+        }
+        String svg = formulaSvg(s, o, words);
+        if (svg == null) { marked(sb, "p", s, o); return; }
+        sb.append(o.marks(s)).append(svg).append('\n');
+    }
+
+    /**
+     * A formula as the page draws it: its glyphs and the rules in its region (a fraction's bar, a radical's top),
+     * cut from the page as vector paths in the text's colour ({@code currentColor}: light and dark paper alike),
+     * sized so its body is the reading text's size. One inline SVG, its words its accessible name; {@code null}
+     * when it spans pages or draws nothing.
+     */
+    private static String formulaSvg(OCDStructNode s, Out o, String words) {
+        java.util.Set<OCDNode> runs = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        int page = -1;
+        sugarcube.jexter.core.JxRect box = sugarcube.jexter.core.JxRect.EMPTY;
+        java.util.Map<Double, Integer> sizes = new java.util.HashMap<>();
+        for (OCDStructNode.Ref r : s.refs()) {
+            OCDNode n = o.ix.node(r.page(), r.nodeId());
+            if (n == null) continue;
+            if (page >= 0 && r.page() != page) return null;
+            page = r.page();
+            for (OCDNode x : n.stream().toList())
+                if (x instanceof OCDText t && !t.isInvisible() && t.text() != null && !t.text().isBlank()) {
+                    runs.add(t);
+                    box = box.union(t.bounds());
+                    sizes.merge(t.fontSize(), t.text().length(), Integer::sum);
+                }
+        }
+        if (page < 0 || box.isEmpty()) return null;
+        OCDPage p = o.doc.page(page);
+        double pad = 1, size = java.util.Collections.max(sizes.entrySet(), java.util.Map.Entry.comparingByValue()).getKey();
+        sugarcube.jexter.core.JxRect reach = box.inflate(3, 3);           // a radical's top, a bar a hair past the glyphs
+        java.util.List<OCDNode> drawn = new java.util.ArrayList<>();
+        region(o.doc, p.content(), runs, reach, drawn);
+        java.util.List<java.awt.geom.Path2D> fills = new java.util.ArrayList<>(), strokes = new java.util.ArrayList<>();   // in page space
+        java.util.List<Double> widths = new java.util.ArrayList<>();
+        for (OCDNode n : drawn) {
+            if (n instanceof OCDText t) {
+                OCDFont font = o.doc.findFont(t.fontId());
+                if (font == null) continue;
+                for (OCDText.Glyph g : t.glyphs()) {
+                    OCDGlyph fg = font.glyph(g.gid());
+                    if (fg == null || fg.isSpace()) continue;
+                    fills.add(fg.outline().transformed(t.transform().concat(JxTransform.translate(g.x(), 0)).concat(JxTransform.scale(t.fontSize())).awt()));
+                }
+            } else if (n instanceof OCDPath path && path.geometry() != null) {
+                java.awt.geom.Path2D geom = path.geometry().transformed(path.transform().awt());
+                if (path.isFilled()) fills.add(geom);
+                if (path.isStroked()) { strokes.add(geom); widths.add(Math.max(0.5, path.pen().width() * Math.sqrt(Math.abs(path.transform().det())))); }
+            }
+        }
+        if (fills.isEmpty() && strokes.isEmpty()) return null;
+        box = sugarcube.jexter.core.JxRect.EMPTY;                       // what is drawn, not the runs' boxes: an italic's overhang, a radical's top
+        for (var g : fills) box = box.union(sugarcube.jexter.core.JxRect.of(g.getBounds2D()));
+        for (int i = 0; i < strokes.size(); i++) box = box.union(sugarcube.jexter.core.JxRect.of(strokes.get(i).getBounds2D()).inflate(widths.get(i) / 2, widths.get(i) / 2));
+        java.awt.geom.AffineTransform flip = new JxTransform(1, 0, 0, -1, pad - box.minX(), box.maxY() + pad).awt();   // page (y up) → the cut (y down)
+        StringBuilder d = new StringBuilder();
+        for (var g : fills)
+            d.append("<path d=\"").append(new sugarcube.jexter.core.JxPath(flip.createTransformedShape(g)).toSvg())
+             .append(g.getWindingRule() == java.awt.geom.Path2D.WIND_EVEN_ODD ? "\" fill-rule=\"evenodd" : "").append("\"/>");
+        for (int i = 0; i < strokes.size(); i++)
+            d.append("<path fill=\"none\" stroke=\"currentColor\" stroke-width=\"").append(sugarcube.jexter.core.JxNum.fmt(widths.get(i)))
+             .append("\" d=\"").append(new sugarcube.jexter.core.JxPath(flip.createTransformedShape(strokes.get(i))).toSvg()).append("\"/>");
+        if (d.isEmpty()) return null;
+        double w = box.width() + 2 * pad, h = box.height() + 2 * pad;
+        return "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"formula\" role=\"img\" aria-label=\"" + attr(words) + "\" viewBox=\"0 0 "
+                + sugarcube.jexter.core.JxNum.fmt(w) + " " + sugarcube.jexter.core.JxNum.fmt(h) + "\" style=\"width:" + sugarcube.jexter.core.JxNum.fmt(FORMULA_SCALE * w / size) + "em\" fill=\"currentColor\">"
+                + d + "</svg>";
+    }
+
+    /** A TeX face reads smaller than a reading sans at one size (its x-height): the cut is set this much larger. */
+    static final double FORMULA_SCALE = 1.15;
+
+    /** The formula's runs and the rules inside its region, in paint order; a group is entered when it only groups. */
+    private static void region(OCDDocument doc, java.util.List<OCDNode> nodes, java.util.Set<OCDNode> runs, sugarcube.jexter.core.JxRect reach, java.util.List<OCDNode> out) {
+        for (OCDNode n : OCDNode.inPaintOrder(nodes)) {
+            if (doc.hides(n)) continue;
+            if (n instanceof OCDText t) { if (runs.contains(t)) out.add(t); }
+            else if (n instanceof OCDPath path) { if (!path.ink().isEmpty() && reach.contains(path.ink())) out.add(path); }
+            else if (n instanceof OCDGroup g && (g.transform() == null || g.transform().isIdentity()) && !g.hasClip()) region(doc, g.children(), runs, reach, out);
+        }
     }
 
     /** {@code s}'s words as HTML with their inline marks ({@link InlineMarks}), led by the marks of the pages it
@@ -582,6 +673,7 @@ public final class HtmlWriter {
         "figure{margin:1.6em 0;text-align:center}" +
         "figure img{max-width:100%;height:auto}" +
         "figcaption{margin-top:.5em;font-size:.9rem;color:#666}" +
+        "svg.formula{display:block;margin:1em auto;max-width:100%;height:auto}" +   // its width in em, set on it: the page's size
         "blockquote{margin:1.2em 0;padding-left:1em;border-left:3px solid #ddd;color:#444}" +
         "pre{background:#f5f5f5;padding:1em;overflow:auto;border-radius:6px}" +
         "table{border-collapse:collapse;margin:1.2em 0}td{border:1px solid #ccc;padding:.4em .7em}" +

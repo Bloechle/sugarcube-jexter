@@ -39,8 +39,10 @@ At read-out, **`OCDIndex`** is a plain concatenation of run text (every space al
 the only transform is the **soft-hyphen rejoin** (the line-break hyphen stays painted, so it can only be
 resolved at read time).
 
-**Code, formulas and the tables only white space suggests are deferred to a language model's pass, which
-runs in the HOST** (§ 8) — the geometric pass does not guess them. Figures are placed by geometry (`Figures`,
+**Code and the tables only white space suggests are deferred to a language model's pass, which runs in
+the HOST** (§ 8) — the geometric pass does not guess them. A displayed formula is FOUND, not read: set in a
+maths font, it becomes a `FORMULA` the reflow draws as the page draws it (`Formulas`, 6d); its MathML is the
+host's pass's. Figures are placed by geometry (`Figures`,
 6b), with the caption set against each one; so are the tables the page draws (`Tables`, 6c); list items are
 read from geometry too (`Lists`: a marker set off its text, a hang or an indent). Enumerator-bold heading motifs (bold lead, long regular title)
 are likewise deferred to a future custom-rules re-pass; the whole-line-bold guard stays. Ambiguous numbering and unusual layouts are left to the human in
@@ -144,6 +146,7 @@ Cleaner.clean                          normalize to the shared ink base; mints l
   → IdStamper.fill                     mint the wrapper ids created above
   → buildOutline()          [STRUCTURE] BookmarkStructureBuilder | StructureBuilder (see below)
   → Figures.place           [STRUCTURE] the body's pictures → FIGUREs, in reading order
+  → Formulas.place          [STRUCTURE] the displayed formulas (maths fonts, gathered by place) → FORMULAs
   → HeadingRoles.project    [STRUCTURE] best structure → page-level heading roles
 ```
 
@@ -385,6 +388,20 @@ and reading order see them as drawn. A second analysis finds them cut: a fixed p
 block reaching out of it — in `outline` and `heuristic` (a tagged PDF's own tree stands); `Figures` keeps
 out of its box. Gate TABLES; measured on ICDAR 2013 (156 tables, borderless ones included): regions
 precision 0.93, recall 0.46 — the recall is the drawn tables' share, the rest is the host's (§ 8).
+
+### 6d. Formulas — the ones the page sets in a maths font
+
+A TeX formula reaches the reflow in pieces — « → », « R² », « (x₀ : ⋯ : xₙ) », a fraction's two halves —
+each its own paragraph, and read as words it says nothing. `Formulas.place` finds the regions the eye sees
+as formulas, from fonts and place only: a paragraph mostly in a maths font (a TeX math face, or a name that
+says maths) is a seed; its neighbours in reading order join while they stay close (another seed within a
+line and a half) or sit on its lines (a short piece with any maths, or a symbol); the region stays when it
+holds enough maths (4 characters, 30 % of it). It becomes one `FORMULA` holding every ref of what it
+gathered, in `outline` and `heuristic` (a tagged PDF's own tree stands). The reflow draws it as the page does
+— its glyphs and the rules in its region, cut as vector paths in the text's colour, sized to the reading
+text, the page's words its accessible name — so nothing is read wrong and no word is lost; a host's pass may
+add its MathML (§ 8). A line split by the reading order (prose, then its formula's pieces elsewhere) is not
+mended here. Measured on GeoTopo's seven bench pages: 10 formulas drawn, words and symbols unchanged.
 
 ### 7. Reading order — `XYCut.order`
 
@@ -670,8 +687,9 @@ confidence; everything else is deferred to a model's pass in the host (§ 8) or 
   right under or over each one
 - lists — items set off by a marker, a hang or an indent (`Lists`)
 - tables — the ones the page draws: a ruled grid, or three rules / bands with columns in the white (`Tables`, 6c)
+- displayed formulas — regions set in a maths font, drawn as the page draws them (`Formulas`, 6d)
 
-**Deferred to a model's pass in the host** (§ 8) — code, formulas, and the tables only white space
+**Deferred to a model's pass in the host** (§ 8) — code, a formula's MathML, and the tables only white space
 suggests. The heuristic pass does not guess these: they need a notation or a texture opinion that geometry
 alone cannot commit safely. A table the page DRAWS is a fact, not a guess (6c).
 

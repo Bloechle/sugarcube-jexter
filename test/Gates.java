@@ -75,7 +75,9 @@
 //             the engine's given decisions (a bookmarked book's headings) hold over the model's; an answer that
 //             starts over is read from its last tree, and a run of lines (b2.1-3) is one ref.
 //
-//   FORMULA   once: a host's formula pass (assist.FormulaPass) asks only the pages set in a maths font, and keeps
+//   FORMULA   once: a displayed formula set in a maths font is found by the analysis and drawn in the reflow as
+//             the page draws it (an inline SVG, its words its accessible name, declared in the book); a host's
+//             formula pass (assist.FormulaPass) asks only the pages set in a maths font, and keeps
 //             a model's displayed formula only where the page proves it — whole lines, LaTeX written as MathML,
 //             every glyph of the lines drawn as often as the page draws it, none invented — as a FORMULA element in a MODEL structure that
 //             keeps the lines' words (no word lost: the reflow writes them as the formula's alttext), survives a
@@ -1078,16 +1080,27 @@ public final class Gates {
             var sans = new org.apache.pdfbox.pdmodel.font.PDType1Font(org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA);
             var sym = new org.apache.pdfbox.pdmodel.font.PDType1Font(org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.SYMBOL);
             try (var cs = new org.apache.pdfbox.pdmodel.PDPageContentStream(d, p)) {
-                Object[][] lines = { { sans, 72f, 700f, "The two angles of the triangle are bound by the rule" },
-                                     { sym, 250f, 676f, "\u03B1 \u2264 \u03B2 + 1" },
-                                     { sans, 72f, 652f, "for every triangle drawn in the plane of the page." } };
-                for (Object[] l : lines) {
-                    cs.beginText(); cs.setFont((org.apache.pdfbox.pdmodel.font.PDFont) l[0], 12); cs.newLineAtOffset((Float) l[1], (Float) l[2]);
-                    cs.showText((String) l[3]); cs.endText();
+                Object[][] runs = { { sans, 12f, 72f, 700f, "The two angles of the triangle are bound by the rule" },
+                                    { sym, 12f, 250f, 676f, "\u03B1 \u2264 \u03B2" },
+                                    { sym, 8f, 250f + sym.getStringWidth("\u03B1 \u2264 \u03B2") / 1000 * 12, 681f, "2" },   // β², raised: two dimensions, drawn
+                                    { sym, 12f, 250f + sym.getStringWidth("\u03B1 \u2264 \u03B2") / 1000 * 12 + 5, 676f, " + 1" },
+                                    { sans, 12f, 72f, 652f, "for every triangle drawn in the plane of the page." },
+                                    { sym, 12f, 72f, 628f, "\u03B3 \u2265 \u03B4 + 2" } };                  // one baseline, one size: stays text
+                for (Object[] r : runs) {
+                    cs.beginText(); cs.setFont((org.apache.pdfbox.pdmodel.font.PDFont) r[0], (Float) r[1]); cs.newLineAtOffset((Float) r[2], (Float) r[3]);
+                    cs.showText((String) r[4]); cs.endText();
                 }
             }
             d.save(pdf.toFile());
         }
+        // found by the analysis, with no model: drawn as the page draws it, its words its name
+        OCDDocument plain = Conversion.load(pdf.toFile(), ConvertOptions.fromMap(Map.of()));
+        String drawn = new String(Conversion.convert(plain, "html", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8);
+        if (!drawn.matches("(?s).*<svg [^>]*class=\"formula\"[^>]*aria-label=\"α ≤ β2 \\+ 1\".*<path d=\"M.*") || !drawn.contains("plane of the page"))
+            bad.add("the analysis's formula is not drawn with its words: " + drawn.replaceAll("(?s).*<body>|</body>.*", "").replaceAll("<path[^>]*>", ""));
+        if (!drawn.contains("<p>γ ≥ δ + 2</p>")) bad.add("a formula on one baseline, in one size, is not left as its text");
+        if (!member(Conversion.convert(plain, "epub-reflow", Map.<String, String>of()).bytes(), ".opf").contains("properties=\"svg\""))
+            bad.add("the reflow book does not declare its drawn formula");
         java.util.function.Function<String, Object[]> run = latex -> {
             try {
                 OCDDocument doc = Conversion.load(pdf.toFile(), ConvertOptions.fromMap(Map.of()));
@@ -1104,7 +1117,7 @@ public final class Gates {
                 return new Object[] { doc, pass.apply(Map.of(0, answer.toString()), "a model") };
             } catch (Exception e) { throw new RuntimeException(e); }
         };
-        Object[] good = run.apply("\\alpha \\le \\beta + 1");
+        Object[] good = run.apply("\\alpha \\le \\beta^2 + 1");
         OCDDocument doc = (OCDDocument) good[0];
         FormulaPass.Outcome o = (FormulaPass.Outcome) good[1];
         if (o.kept() != 1) bad.add("the page's formula is not kept: " + o.refused());
@@ -1114,11 +1127,11 @@ public final class Gates {
         if (model == null || !FormulaPass.STRUCTURE.equals(model.id()) || model.source() != OCDStructure.Source.MODEL || formulas.size() != 1)
             bad.add("no MODEL structure with one FORMULA: " + (model == null ? null : model.id()));
         String html = new String(Conversion.convert(doc, "html", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8);
-        if (!html.contains("<mi>α</mi>") || !html.matches("(?s).*<math alttext=\"α ≤ β \\+ 1\".*")) bad.add("the reflow lacks the MathML or its words: " + html.replaceAll("(?s).*<body>|</body>.*", ""));
+        if (!html.contains("<mi>α</mi>") || !html.matches("(?s).*<math alttext=\"α ≤ β2 \\+ 1\".*")) bad.add("the reflow lacks the MathML or its words: " + html.replaceAll("(?s).*<body>|</body>.*", ""));
         for (String w : List.of("bound by the rule", "plane of the page")) if (!html.contains(w)) bad.add("a word around the formula is lost: " + w);
         String opf = member(Conversion.convert(doc, "epub-reflow", Map.<String, String>of()).bytes(), ".opf");
         if (!opf.contains("properties=\"mathml\"")) bad.add("the reflow book does not declare its MathML");
-        if (!new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8).contains("$$\n\\alpha \\le \\beta + 1\n$$"))
+        if (!new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8).contains("$$\n\\alpha \\le \\beta^2 + 1\n$$"))
             bad.add("the Markdown lacks the formula's LaTeX");
         Path c = tmp.resolve("formula.ocd.epub");
         Files.write(c, Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes());
@@ -1128,9 +1141,9 @@ public final class Gates {
         if (again.size() != 1 || formulas.isEmpty() || !again.get(0).math().equals(formulas.get(0).math()) || again.get(0).refs().size() != formulas.get(0).refs().size())
             bad.add("the FORMULA does not survive the container");
         // refused, each said: a symbol invented, a symbol left out, an unknown command
-        for (String[] r : new String[][] { { "\\alpha \\le \\gamma + 1", "draws what its lines do not" }, { "\\alpha \\le 1", "leaves out" },
-                                          { "\\alpha \\lesssim \\beta + 1", "not written" }, { "PART \\alpha", "part of line" },
-                                          { "\\alpha \\le \\beta + 1 + 1", "draws what its lines do not: 1" } }) {
+        for (String[] r : new String[][] { { "\\alpha \\le \\gamma^2 + 1", "draws what its lines do not" }, { "\\alpha \\le 1", "leaves out" },
+                                          { "\\alpha \\lesssim \\beta^2 + 1", "not written" }, { "PART \\alpha", "part of line" },
+                                          { "\\alpha \\le \\beta^2 + 1 + 1", "draws what its lines do not: 1" } }) {
             FormulaPass.Outcome no = (FormulaPass.Outcome) run.apply(r[0])[1];
             if (no.kept() != 0 || no.refused().isEmpty() || !no.refused().get(0).why().contains(r[1])) bad.add(r[0] + " is not refused for « " + r[1] + " »: " + no.refused());
         }
