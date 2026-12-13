@@ -91,6 +91,7 @@ final class Fixtures {
         FEATURES.put("image_1bit", (Page) Fixtures::bilevel);
         FEATURES.put("image_pictures", (Page) Fixtures::pictures);
         FEATURES.put("image_shared", (Whole) Fixtures::sharedImages);
+        FEATURES.put("font_subsets", (Whole) Fixtures::fontSubsets);
         FEATURES.put("page_mixed_sizes", (Whole) Fixtures::mixedSizes);
         FEATURES.put("page_rotate", (Whole) Fixtures::rotate);
         FEATURES.put("page_mediabox_cropbox", (Whole) Fixtures::cropBox);
@@ -1041,6 +1042,32 @@ final class Fixtures {
                     cs.drawImage(LosslessFactory.createFromImage(d.pdf, reduced), 20 * MM, H - 230 * MM, 150 * MM, 100 * MM);
                 }
             }
+    }
+
+    /** One face embedded again and again, as a page-by-page producer does: Liberation Sans as a fresh subset on each
+     *  of two pages (their own codes for the same glyphs) — one font to the model; then once more, whole, with a
+     *  ToUnicode that names the « a » glyph « q »: the same character as the subsets' « q », another glyph — it
+     *  must stay apart. */
+    private static void fontSubsets(Doc d) throws IOException {
+        String[] lines = { "Alpha bravo charlie on the first page of the booklet.", "Delta echo foxtrot quebec on the second page, set anew." };
+        for (String line : lines)
+            try (var cs = d.page(A4)) {
+                d.header(cs, "font_subsets");
+                text(cs, PDType0Font.load(d.pdf, liberation()), 12, 20 * MM, H - 40 * MM, line);
+            }
+        PDTrueTypeFont odd = PDTrueTypeFont.load(d.pdf, liberation(), WinAnsiEncoding.INSTANCE);
+        try (var cs = d.page(A4)) {
+            d.header(cs, "font_subsets");
+            text(cs, odd, 12, 20 * MM, H - 40 * MM, "Golf hotel india, and an a read as another letter.");
+        }
+        StringBuilder cmap = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
+                + "/CMapName /Odd def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange\n");
+        cmap.append("95 beginbfchar\n");
+        for (int c = 32; c < 127; c++) cmap.append(String.format("<%02X> <%04X>%n", c, c == 'a' ? (int) 'q' : c));
+        cmap.append("endbfchar endcmap CMapName currentdict /CMap defineresource pop end end\n");
+        var stream = d.pdf.getDocument().createCOSStream();
+        try (var out = stream.createOutputStream()) { out.write(cmap.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII)); }
+        odd.getCOSObject().setItem(org.apache.pdfbox.cos.COSName.TO_UNICODE, stream);
     }
 
     // ── pages and documents ──────────────────────────────────────────────────────

@@ -116,6 +116,7 @@ public final class PdfImporter extends PdfStreamEngine {
                 doc.add(page);
             }
             fonts.finish();                 // sanitise implausible space widths (see FontExtractor)
+            SubsetMerger.merge(doc);        // one font for one face: the subsets a page-by-page producer embeds
             PdfCatalog.formFields(pdf, doc);  // AcroForm → per-page form fields
             var st = pdf.getDocumentCatalog().getStructureTreeRoot();
             boolean tagged = opts.get(ConvertOptions.STRUCTURE)

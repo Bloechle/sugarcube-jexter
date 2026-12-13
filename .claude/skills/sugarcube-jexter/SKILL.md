@@ -279,6 +279,14 @@ Import (`pdfimport`)
   own way. `GlyphNames` maps them by name (data, never a guess); `negationslash` is an overlay painted BEFORE its
   base, moved after it at read-out (`OCDIndex`) so NFKC composes ≠. A brace's tip or a radical's extension stays
   unmapped: a formula's layout is the model's pass, not the importer's.
+- **One font for one face** (`SubsetMerger`, after `FontExtractor.finish`, before the analysis): a page-by-page
+  producer embeds a face once a page, each a subset with its own codes — a 145-page booklet carried 6,502 fonts,
+  15 MB of its 10 MB EPUB. Fonts merge only when the model sees one face (name, family, weight, style, embedding,
+  serif, every metric) and no character both map names two different glyphs; a glyph is its outline, advance AND
+  text (two glyphs drawn alike for a hyphen and a minus stay two — keyed by drawing alone, a cmap entry named another
+  character's glyph, gate MODEL); glyphs are matched by drawing, ids remapped where they collide, every run rewritten.
+  Merged blindly, a subset whose « a » reads « q » took the face's « q » and the tagged PDF lost every one of those
+  letters. Fixture `font_subsets`, gate CALLER.
 - JPEG 2000 hides in a SOFT MASK too, and the declared filter lies: `JpxImage` checks the BYTES.
 - **A baked group keeps its words.** A low-alpha group is baked into one image; its runs follow it as
   invisible text (`emitBaked`), as under a soft mask. Before, a column of copy set over a translucent

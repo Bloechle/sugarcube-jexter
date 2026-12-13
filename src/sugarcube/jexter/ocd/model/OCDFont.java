@@ -74,7 +74,7 @@ public final class OCDFont {
 
     // ── glyphs (keyed by gid) ──────────────────────────────────────────────────
     public OCDFont add(OCDGlyph g) {
-        if (g != null) glyphs.put(g.gid(), g);
+        if (g != null) { glyphs.put(g.gid(), g); drawCodepoints = null; }   // every glyph gets a codepoint: a new one too
         return this;
     }
     /** A font BUILT character by character (a loaded TTF, a drawn hand): the next glyph id, its outline, and

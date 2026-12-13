@@ -2151,6 +2151,7 @@ public final class Gates {
         for (String u : want) if (!page.contains("href=\"" + u + "\"")) bad.add("fixed EPUB: no anchor to " + u);
         bad.addAll(pictures());
         bad.addAll(sharedImages(tmp));
+        bad.addAll(subsets());
         bad.addAll(styleRoles());
         return bad;
     }
@@ -2217,6 +2218,22 @@ public final class Gates {
             if (w == 600 && !e.getKey().endsWith(".jpg")) bad.add("image_shared: under imageQuality the photograph reduced to 200 colours stays " + e.getKey());
             if (w == 120 && e.getKey().endsWith(".png") != graphic) bad.add("image_shared: under imageQuality " + e.getKey() + " is " + (graphic ? "a graphic gone JPEG" : "a gradient kept lossless"));
         }
+        return bad;
+    }
+
+    /** One font for one face: Liberation Sans embedded as three subsets (two pages and the header's) is one font
+     *  to the model; the same face embedded whole with a character naming ANOTHER glyph stays apart. Each run
+     *  paints the glyph it painted (PIXELS, per document), and reads what its source said. */
+    private static List<String> subsets() throws Exception {
+        List<String> bad = new ArrayList<>();
+        OCDDocument doc = PdfImporter.convert(CORPUS.resolve("font_subsets.pdf").toFile());
+        List<String> ids = new ArrayList<>(doc.fonts().keySet());
+        if (ids.size() != 2) bad.add("font_subsets: fonts " + ids + ", expected the subsets as one and the odd font apart");
+        Set<String> used = new java.util.TreeSet<>();
+        for (OCDPage p : doc.pages()) p.texts().forEach(t -> used.add(t.fontId()));
+        if (!used.equals(new java.util.TreeSet<>(ids))) bad.add("font_subsets: runs paint with " + used + ", the document holds " + ids);
+        String page3 = doc.page(2).texts().map(OCDText::text).collect(java.util.stream.Collectors.joining(" "));
+        if (!page3.contains("reqd")) bad.add("font_subsets: the odd font's text reads « " + page3 + " », not what its ToUnicode says");
         return bad;
     }
 
