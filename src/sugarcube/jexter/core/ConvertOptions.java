@@ -234,16 +234,18 @@ public final class ConvertOptions {
             "Picture resolution, at most (EPUB, HTML)",
             "For the reading targets (both EPUBs, HTML): no picture keeps more pixels than this resolution "
                     + "needs at the largest size the document shows it — a 600 dpi scan shown two inches wide "
-                    + "becomes what a screen needs. 0 keeps every picture as it is; a PDF or an OCD-EPUB always does.",
-            Type.INT, 0, Group.EXPORT);
+                    + "becomes what a screen needs. 200 by default — a tablet's sharpness at a full page; 0 keeps "
+                    + "every picture as it is, and a PDF or an OCD-EPUB always does.",
+            Type.INT, 200, Group.EXPORT);
 
     public static final Opt<Integer> IMAGE_QUALITY = new Opt<>(
             "imageQuality",
             "Photograph quality, JPEG (EPUB, HTML)",
-            "For the reading targets: an opaque picture of many colours (a photograph) is written as a JPEG of "
-                    + "this quality, 1 to 100; a picture with transparency, or of few colours (a diagram, text, a "
-                    + "logo), stays lossless. A picture is only ever replaced by fewer bytes. 0 keeps the source's encoding.",
-            Type.INT, 0, Group.EXPORT);
+            "For the reading targets: an opaque photograph is written as a JPEG of this quality, 1 to 100 (85 by "
+                    + "default); a picture with transparency, or a graphic (a diagram, text, a logo: few colours in "
+                    + "flat areas), stays lossless. A picture is only ever replaced by fewer bytes. 0 keeps the source's "
+                    + "encoding; a PDF or an OCD-EPUB always does.",
+            Type.INT, 85, Group.EXPORT);
 
     public static final Opt<String> LOOK = new Opt<>(
             "look",

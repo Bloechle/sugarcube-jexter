@@ -420,13 +420,14 @@ Writers (`write`)
   indexed photograph decoded to 24-bit took twice its source's bytes). Under `imageQuality`, few colours alone do not
   make a GRAPHIC (`Pictures.graphic`: flat areas too, or 64 colours at most): a photograph reduced to 256 colours is a
   photograph and goes JPEG (a report's full-page pictures, 1.2 MB of PNG each). Fixture `image_shared`, gate CALLER.
-- **Pictures for reading** (`write.Pictures`, options `imageMaxDpi` · `imageQuality`, both 0 = off): Conversion fits the
+- **Pictures for reading** (`write.Pictures`, options `imageMaxDpi` · `imageQuality`, 200 dpi / 85 by default, 0 = off): Conversion fits the
   MODEL's pictures for the reading targets only (both EPUBs, HTML) — each sized to its LARGEST placement (group
-  transforms composed), a photograph (opaque, over 256 colours sampled) as JPEG, transparency and few colours kept
+  transforms composed), a photograph (opaque, not a graphic) as JPEG, transparency and graphics kept
   PNG, a picture replaced only by fewer bytes, renamed with every image and poster ref. The reflow book often DRAWS
   a figure (several pictures, a chart) instead of shipping a source picture: `HtmlWriter` draws it at
   `drawnDpi` and encodes it through `Pictures.drawn`, the same rule. Measured: a pdfLaTeX thesis with scans, fixed
-  EPUB 5.7 → 2.4 MB, reflow 4.1 → 1.7 MB at 150 dpi / 80. The PDF and the OCD-EPUB never see the setting (CALLER).
+  EPUB 5.7 → 2.4 MB, reflow 4.1 → 1.7 MB at 150 dpi / 80; the default, 200 / 85, took an illustrated report's
+  fixed EPUB from 21 to 9 MB with the same pixel score. The PDF and the OCD-EPUB never see the setting (CALLER).
 - **Inline marks read the read-out's own words** (`OCDIndex.pieces`: each run's share, the space before it
   included, a hyphen the next run took back excluded) — joined they ARE `text(node)`; where NFKC composes
   across two runs the block is written plain. A mark is contrast with the block's own style; a link is cut

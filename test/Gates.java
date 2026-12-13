@@ -78,7 +78,7 @@
 //
 //   CALLER    once: what a caller states over the source — the style rules (styleRoles: the styles target's verdict
 //             rebuilds the headings, a rule wins over bookmarks, skip and unnamed styles), the picture settings
-//             (imageMaxDpi, imageQuality: the reading books only), the metadata options reach the OPF of every EPUB, the
+//             (imageMaxDpi, imageQuality, 200 dpi / 85 by default: the reading books only), the metadata options reach the OPF of every EPUB, the
 //             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
 //             text a link (its sentence's punctuation left out), drawn in the fixed EPUB, never doubling a source link.
 //   ALIGN     once: the reflow bench's alignment (the skill's ReflowBench, compiled here) shares a block's words
@@ -2158,13 +2158,15 @@ public final class Gates {
 
     /** imageMaxDpi / imageQuality: the photograph comes down to what 150 dpi needs at its size and goes JPEG, the
      *  transparent and the 1-bit pictures stay PNG, every image named exists; the OCD-EPUB and the PDF keep every
-     *  pixel; with no option, the reading book ships the source's pictures. */
+     *  pixel; at 0 / 0 the reading book ships the source's pictures, and with no option it is fitted at 200 dpi / 85. */
     private static List<String> pictures() throws Exception {
         List<String> bad = new ArrayList<>();
         byte[] src = Files.readAllBytes(CORPUS.resolve("image_pictures.pdf"));
-        Map<String, String> fit = Map.of("imageMaxDpi", "150", "imageQuality", "80");
+        Map<String, String> fit = Map.of("imageMaxDpi", "150", "imageQuality", "80"), none = Map.of("imageMaxDpi", "0", "imageQuality", "0");
         for (String target : List.of("epub", "epub-reflow")) {
-            Map<String, byte[]> plain = images(to(src, target)), fitted = images(Conversion.convert(src, target, fit).bytes());
+            if (!Arrays.equals(to(src, target), Conversion.convert(src, target, Map.of("imageMaxDpi", "200", "imageQuality", "85")).bytes()))
+                bad.add(target + ": with no option, the pictures are not fitted at 200 dpi / 85");
+            Map<String, byte[]> plain = images(Conversion.convert(src, target, none).bytes()), fitted = images(Conversion.convert(src, target, fit).bytes());
             long before = plain.values().stream().mapToLong(b -> b.length).sum(), after = fitted.values().stream().mapToLong(b -> b.length).sum();
             if (after * 4 > before) bad.add(target + ": pictures " + before + " → " + after + " bytes, expected 4× fewer at least");
             int jpeg = 0, png = 0;
