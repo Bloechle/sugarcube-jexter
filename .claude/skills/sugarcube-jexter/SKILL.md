@@ -447,7 +447,12 @@ Writers (`write`)
   the same metrics), and a change of face or size starts a new box; the page's fonts hold no space, so a space fell
   back to the reading system's face and every justified line drifted — the layer's spaces are `jx-space`, a two-glyph
   face of known width, and a line spreads by `word-spacing` (`scaleX` only where it has no space). TeX switches fonts
-  per symbol: a maths line is many boxes. Ace asks the package's `xml:lang` (epub-lang, serious): the accessible
+  per symbol: a maths line is many boxes — and its negation slash is a run of its own, painted BEFORE the sign: per box,
+  the read-out's overlay rule could not compose ≠ (a stray slash, then « = », once composed with the tag's `>` into
+  ≯); `TextLayer.overlays` applies the rule across the pieces, then each box is NFKC'd alone (never `OCDIndex.nfkc`
+  again: it would move the slash a second time). Run FIXED on GeoTopo after a layer change (`java … Gates
+  GeoTopo.pdf`; its STABLE, MODEL, PIXELS, FURNITURE, TABLES and UA are red on the code before too) — the fixtures
+  hold no ≠ and no `<` in text (the gate once stripped « < δ … > » as a tag). Ace asks the package's `xml:lang` (epub-lang, serious): the accessible
   package states it (the OCD-EPUB's and the reflow's packages are untouched). Judge a change with the layer made visible:
   append `.jx-text{color:rgba(230,0,0,.6) !important} .jx-text .l{outline:.5px solid blue}` to `OEBPS/layer.css` of an
   unzipped book and screenshot a page (`google-chrome --headless --screenshot --window-size=596,842

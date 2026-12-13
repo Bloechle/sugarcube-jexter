@@ -637,7 +637,8 @@ public final class Gates {
                     if (!layer.contains("href=\"" + href + "\"")) bad.add(at + "the link to " + href + " is not in the text layer");
                 }
             // every block's words on this page, in the structure's order (the layer's DOM order)
-            String text = squeeze(layer.replaceAll("<[^>]*>", "").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&"));
+            // the words as a reader meets them: the markup gone, then the entities read (a « < » in the text is no tag)
+            String text = layer.replaceAll("<[^>]*>", "").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&").replaceAll("\\s+", "");
             List<String> want = new ArrayList<>();
             if (model.structure() != null) for (OCDStructNode c : OCDStructNode.flow(model.structure().children())) blocks(c, ix, p, want);
             int from = 0;
@@ -649,7 +650,7 @@ public final class Gates {
             }
             String body = String.join("", want);
             for (OCDText t : model.page(p).texts().filter(t -> "page-header".equals(t.role()) || "page-footer".equals(t.role())).toList()) {
-                String f = squeeze(OCDIndex.text(t));
+                String f = OCDIndex.text(t).replaceAll("\\s+", "");
                 if (f.length() >= 3 && text.contains(f) && !body.contains(f)) { bad.add(at + "running furniture in the text layer: " + f); break; }
             }
             all.append(layer);
@@ -680,7 +681,7 @@ public final class Gates {
         return bad;
     }
 
-    /** The words the text layer writes for {@code s} on page {@code p}, squeezed, in the order it writes them: a
+    /** The words the text layer writes for {@code s} on page {@code p}, white space gone, in the order it writes them: a
      *  heading's, a paragraph's, an item's or a cell's own words, then its blocks; a figure's blocks, then its
      *  captions (its picture is an image, a displayed formula a named one: no text). */
     private static void blocks(OCDStructNode s, OCDIndex ix, int p, List<String> out) {
@@ -691,7 +692,7 @@ public final class Gates {
             }
             case FORMULA -> { }
             case HEADING, PARAGRAPH, CAPTION, CODE, ITEM, QUOTE, NOTE, CELL -> {
-                String t = squeeze(ix.text(s, p));
+                String t = ix.text(s, p).replaceAll("\\s+", "");
                 if (!t.isEmpty()) out.add(t);
                 boolean leaf = s.type() == OCDStructNode.Type.PARAGRAPH || s.type() == OCDStructNode.Type.CAPTION || s.type() == OCDStructNode.Type.CODE;
                 if (!leaf) for (OCDStructNode c : s.children()) if (!c.isInline()) blocks(c, ix, p, out);
@@ -703,7 +704,7 @@ public final class Gates {
             default -> {
                 OCDStructNode own = new OCDStructNode(OCDStructNode.Type.PARAGRAPH);
                 if (!s.type().equals(OCDStructNode.Type.LIST) && !s.type().equals(OCDStructNode.Type.ROW)) own.refs().addAll(s.refs());
-                String t = squeeze(ix.text(own, p));
+                String t = ix.text(own, p).replaceAll("\\s+", "");
                 if (!t.isEmpty()) out.add(t);
                 for (OCDStructNode c : s.type() == OCDStructNode.Type.ROW ? s.children() : OCDStructNode.flow(s.children())) blocks(c, ix, p, out);
             }

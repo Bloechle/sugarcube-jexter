@@ -16,6 +16,7 @@ import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDStructNode;
 import sugarcube.jexter.ocd.model.OCDText;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.IdentityHashMap;
@@ -302,6 +303,7 @@ final class TextLayer {
     private String lines(OCDStructNode s, Page pg) {
         List<OCDIndex.Piece> pieces = new ArrayList<>();
         for (OCDIndex.Piece p : ix.pieces(s)) if (p.page() == pg.index) pieces.add(p);
+        overlays(pieces);
         var out = new StringBuilder();
         List<OCDIndex.Piece> seg = new ArrayList<>();
         int segLink = -2;
@@ -319,6 +321,40 @@ final class TextLayer {
         if (!seg.isEmpty()) segment(seg, segLink, pg, out);
         return out.toString().strip();
     }
+
+    /** The read-out's overlay rule ({@link OCDIndex#nfkc}: TeX paints its negation slash BEFORE the sign it crosses,
+     *  and the slash follows it, the one space between them dropped) applied ACROSS the pieces, the slash going into
+     *  the piece of the sign it crosses: each box is then composed alone ({@link #segment}) and reads ≠, as the
+     *  read-out does, not a stray slash and an equals sign — the slash is often a run of its own. */
+    private static void overlays(List<OCDIndex.Piece> pieces) {
+        List<int[]> cps = new ArrayList<>();                     // {code point, piece}
+        for (int i = 0; i < pieces.size(); i++) {
+            int owner = i;
+            pieces.get(i).text().codePoints().forEach(c -> cps.add(new int[] { c, owner }));
+        }
+        boolean moved = false;
+        for (int j = 0; j < cps.size(); j++) {
+            if (cps.get(j)[0] != 0x0338) continue;
+            int b = j + 1;
+            if (b < cps.size() && regexSpace(cps.get(b)[0])) b++;
+            if (b >= cps.size() || regexSpace(cps.get(b)[0])) continue;
+            int[] slash = cps.get(j), base = cps.get(b);
+            for (int k = b; k >= j; k--) cps.remove(k);          // the slash, the space, the sign…
+            cps.add(j, base);                                    // …become the sign, then the slash, in the sign's piece
+            cps.add(j + 1, new int[] { slash[0], base[1] });
+            moved = true;
+            j++;
+        }
+        if (!moved) return;
+        var texts = new StringBuilder[pieces.size()];
+        for (int i = 0; i < texts.length; i++) texts[i] = new StringBuilder();
+        for (int[] c : cps) texts[c[1]].appendCodePoint(c[0]);
+        for (int i = 0; i < texts.length; i++)
+            pieces.set(i, new OCDIndex.Piece(pieces.get(i).page(), pieces.get(i).run(), texts[i].toString()));
+    }
+
+    /** The white space of the read-out's pattern ({@code \\s}: ASCII's six). */
+    private static boolean regexSpace(int c) { return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r'; }
 
     /** Whether {@code cur} goes on {@code prev}'s line: its baseline within half its size, and further along. */
     private static boolean sameLine(OCDText prev, OCDText cur, Page pg) {
@@ -360,7 +396,7 @@ final class TextLayer {
     private void segment(List<OCDIndex.Piece> seg, int link, Page pg, StringBuilder out) {
         var text = new StringBuilder();
         for (OCDIndex.Piece p : seg) text.append(p.text());
-        String words = OCDIndex.nfkc(text.toString());
+        String words = Normalizer.normalize(text, Normalizer.Form.NFKC);   // overlays already set after their sign
         String strip = words.strip();
         String style = strip.isEmpty() ? null : box(seg, strip, pg);
         boolean before = !words.isEmpty() && Character.isWhitespace(words.charAt(0)), after = !words.isEmpty() && Character.isWhitespace(words.charAt(words.length() - 1));
