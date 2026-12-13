@@ -203,7 +203,8 @@ public final class Spacer {
     public static void endLine(OCDText lineEnd) {
         if (lineEnd == null || lineEnd.glyphs().isEmpty()) return;
         OCDText.Glyph last = lineEnd.glyphs().get(lineEnd.glyphs().size() - 1);
-        if (last.isBlank() || "-".equals(last.unicode())) return;     // already spaced, or hyphen → defer to read-out
+        String u = last.unicode();
+        if (last.isBlank() || u != null && u.length() == 1 && sugarcube.jexter.ocd.model.OCDIndex.isBreakHyphen(u.charAt(0))) return;   // already spaced, or hyphen → defer to read-out
         lineEnd.add(new OCDText.Glyph(SENTINEL, last.x(), " "));
     }
 

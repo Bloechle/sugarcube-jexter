@@ -266,14 +266,16 @@ export function vocabulary(texts) {
     return { whole, compounds };
 }
 
-/** `before` ends on a hyphen that splits a word `after` continues (a letter or digit on both sides). */
+/** `before` ends on a hyphen that splits a word `after` continues (a letter or digit on both sides): the ASCII
+ *  one, the Unicode hyphen, the non-breaking one or the soft one (`OCDIndex.isBreakHyphen`). */
 export const splitsWord = (before, after) =>
-    /[\p{L}\p{N}]-$/u.test(before) && WORD.test(after.trimStart().charAt(0));
+    /[\p{L}\p{N}][-\u2010\u2011\u00AD]$/u.test(before) && WORD.test(after.trimStart().charAt(0));
 
 /** Whether that hyphen stays when the word joins again (always with no space): what the book writes
  *  decides — the compound and never the word keeps it, the reverse drops it; with no evidence, a lowercase
  *  continuation is a syllable break and a capital one a compound ("Saint-" + "Gall"). */
 export function keepsHyphen(before, after, vocab) {
+    if (before.endsWith('\u00AD')) return false;                      // a soft hyphen is only ever a break
     const l = (before.slice(0, -1).match(/[\p{L}\p{N}]+$/u) || [''])[0].toLowerCase();
     const a = after.trimStart(), r = (a.match(/^[\p{L}\p{N}]+/u) || [''])[0].toLowerCase();
     const c = !!vocab?.compounds.has(l + '-' + r), w = !!vocab?.whole.has(l + r);

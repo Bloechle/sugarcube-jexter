@@ -1443,6 +1443,25 @@ public final class Gates {
         String tightOrder = String.join(" ", tightRead.read(gout.toByteArray(), null).stream().map(sugarcube.jexter.core.OcrClient.Word::text).toList());
         if (!tightOrder.equals(String.join(" ", tightLines)) || tightRead.unplaced() != 0)
             bad.add("transcript: lines the picture merged were left out (" + tightRead.unplaced() + "): " + tightOrder);
+        // a line ending on the hyphen a transcript writes — the Unicode one, the soft one — joins its word again:
+        // read only as « - », « con‐ » + « sectetuer » came out as two words
+        for (String hy : List.of("\u2010", "\u00AD")) {
+            String[] broken = { "Lorem ipsum dolor sit amet, con" + hy, "sectetuer adipiscing elit." };
+            BufferedImage hp = new BufferedImage(900, 160, BufferedImage.TYPE_INT_RGB);
+            var hg = hp.createGraphics();
+            hg.setColor(java.awt.Color.WHITE); hg.fillRect(0, 0, 900, 160);
+            hg.setColor(java.awt.Color.BLACK); hg.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.PLAIN, 34));
+            hg.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            hg.drawString("Lorem ipsum dolor sit amet, con-", 40, 60);
+            hg.drawString(broken[1], 40, 110);
+            hg.dispose();
+            var hout = new ByteArrayOutputStream();
+            ImageIO.write(hp, "png", hout);
+            OCDDocument hd = sugarcube.jexter.imageimport.ImageImporter.convert(hout.toByteArray(), sugarcube.jexter.core.ConvertOptions.fromMap(Map.of()),
+                    new sugarcube.jexter.imageimport.TranscriptOcr("gate", (img, lang) -> List.of(broken)));
+            String hmd = sugarcube.jexter.write.MarkdownWriter.toMarkdown(hd).strip();
+            if (!hmd.contains("amet, consectetuer adipiscing")) bad.add("transcript: a line-final U+" + String.format("%04X", (int) hy.charAt(0)) + " did not join its word: " + hmd);
+        }
         // an engine that fails stops the conversion, its reason said: never a page silently without its words
         sugarcube.jexter.core.OcrClient down = new sugarcube.jexter.core.OcrClient() {
             @Override public List<Word> read(byte[] image, String lang) throws java.io.IOException { throw new java.io.IOException("the endpoint does not resolve"); }

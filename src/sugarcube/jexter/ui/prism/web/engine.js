@@ -351,7 +351,7 @@ P.hooks.ttsNodes = (doc, idx) => {
         const nodes = [];
         lines.forEach((line, li) => {
             line.forEach((el, ri) => {
-                let text = (el.getAttribute('data-text') || '').replace(/\u00AD/g, '').replace(/\s+/g, ' ');
+                let text = (el.getAttribute('data-text') || '').replace(/\u00AD(?!\s*$)/g, '').replace(/\s+/g, ' ');   // a line-final soft hyphen stays: it joins the split word
                 const lastOfLine = ri === line.length - 1, lastLine = li === lines.length - 1;
                 if (lastOfLine) {
                     text = text.replace(/\s+$/, '');

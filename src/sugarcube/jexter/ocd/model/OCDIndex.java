@@ -71,7 +71,7 @@ public final class OCDIndex {
      *  spacing mechanism.) */
     private static int join(StringBuilder b, OCDText cur, OCDText prev, Vocabulary words) {
         String x = cur.text();
-        if (prev != null && b.length() > 0 && b.charAt(b.length() - 1) == '-' && lowerLine(prev, cur)) {
+        if (prev != null && b.length() > 0 && isBreakHyphen(b.charAt(b.length() - 1)) && lowerLine(prev, cur)) {
             int taken = 0;
             if (splitsWord(b, x)) { if (!keepsHyphen(b, x, words)) { b.deleteCharAt(b.length() - 1); taken = 1; } }   // a syllable break → the word rejoins
             else if (!x.isEmpty() && !Character.isWhitespace(x.charAt(0))) b.append(' ');   // a dash ending a line: Spacer left it no space
@@ -144,12 +144,20 @@ public final class OCDIndex {
      *  does — by far the common case) and a capital one a compound ({@code Saint-} / {@code Gall}). */
     private static boolean keepsHyphen(StringBuilder b, String next, Vocabulary words) {
         int i = b.length() - 1;                                        // the hyphen
+        if (b.charAt(i) == '\u00AD') return false;                    // a soft hyphen is only ever a break
         while (i > 0 && Character.isLetterOrDigit(b.charAt(i - 1))) i--;
         String s = next.stripLeading();
         int j = 0;
         while (j < s.length() && Character.isLetterOrDigit(s.charAt(j))) j++;
         Boolean said = words == null ? null : words.compound(b.substring(i, b.length() - 1), s.substring(0, j));
         return said != null ? said : !Character.isLowerCase(s.charAt(0));
+    }
+
+    /** A hyphen a line may end on to split a word: the ASCII one, and those a transcript or a producer writes
+     *  instead — the Unicode hyphen, the non-breaking one, the soft one. Read only as {@code -}, a model's OCR
+     *  that wrote {@code con‐} read « con sectetuer » for « consectetuer ». */
+    public static boolean isBreakHyphen(char c) {
+        return c == '-' || c == '\u2010' || c == '\u2011' || c == '\u00AD';
     }
 
     /** Slack on the "reading went back to a margin" test — above the export rounding, below any advance. */
