@@ -406,6 +406,7 @@ public final class PdfWriter {
         PDFont pdFont = fonts.computeIfAbsent(t.fontId(), k -> loadFont(font));
         if (pdFont == null) { if (!invisible) paintTextOutline(cs, t, doc); return; }
         Map<Integer, Integer> rev = font.reverseCmap();   // gid → encodable codepoint (cached)
+        Map<Integer, Integer> draw = font.drawCodepoints();   // + a ligature's presentation form, a letter's alternate
 
         int fill = t.fill();
         double fs = t.fontSize();
@@ -417,7 +418,12 @@ public final class PdfWriter {
         AffineTransform base = t.transform().awt();
         boolean inText = false;
         for (OCDText.Glyph gl : t.glyphs()) {
+            // A glyph the cmap does not name — a ligature (« ffi » in one glyph), a letter's second glyph — is shown by
+            // the codepoint the compiled font draws it with (OCDFont.drawCodepoints): its presentation form or its
+            // letter, so the text reads. Before, it fell back to an outline and « office » read « o ice ». A
+            // Private Use codepoint stands for nothing a reader knows: that glyph stays an outline.
             Integer cp = rev.get(gl.gid());
+            if (cp == null && !isPrivateUse(draw.get(gl.gid()))) cp = draw.get(gl.gid());
             // A Spacer sentinel is in no font (gid -1), so the reverse cmap cannot answer for it: name the
             // space here or the text layer loses every word break the geometry re-derived. Only when the face
             // maps U+0020 itself. That guard is not only defensive — showing a space a face cannot encode
@@ -456,6 +462,8 @@ public final class PdfWriter {
         }
         if (inText) cs.endText();
     }
+
+    private static boolean isPrivateUse(Integer cp) { return cp == null || cp >= 0xE000 && cp <= 0xF8FF; }
 
     private PDFont loadFont(OCDFont font) {
         try {
