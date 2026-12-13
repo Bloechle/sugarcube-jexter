@@ -414,6 +414,14 @@ is excluded via `Furniture.isRunning`: a block made of it alone never enters a l
 `FURNITURE` gate). Paint order is carried separately by each node's `z`. The read-out (`OCDIndex`)
 follows the content's order too — never the ids, which a restructure leaves behind.
 
+An uncut region is read **row by row**: top to bottom, the items sharing a row (half the smaller one's
+height in common) left to right — sorted by centre alone, a line whose left piece carries a lowered index
+read its right half first. And a vertical gap is **no gutter when one side is a single line that goes on a
+line of the other side** (the same band, less than a line's height apart): on a page of maths the median
+block is a fragment, so a formula's wide space (TeX sets a relation 0.7 em off) passed for a column, and
+« Seien (X, T_X) … f : X » was cut from « → Y eine Abbildung. » and read after it. Gate ORDER; GeoTopo's
+bench pages read 93 → 94 % in order, no word lost, two captions set side by side still two.
+
 ### 8. A model's pass — in the host, never in the engine
 
 The engine holds no language model: no key, no network call, no bill. A host (a service built on the

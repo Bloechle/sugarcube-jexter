@@ -84,6 +84,11 @@
 //             container trip, and reaches the reflow book as MathML its manifest declares; a formula inventing a
 //             symbol, leaving one out, taking part of a line or written with an unknown command is refused, said.
 //
+//   ORDER     once: XY-Cut reads a line a formula's wide space cuts in pieces as ONE line, left to right — the left
+//             piece's index lowered its box, and on a page of fragments the space passed for a gutter: GeoTopo
+//             p. 13 read « → Y eine Abbildung. » before « Seien (X, T_X) … f : X », then the page's fragments
+//             between; an uncut region reads row by row, each row left to right.
+//
 //   READ      once: a picture's words, both readings — invisible over the picture (the picture is the page), or
 //             redrawn: each confident word erased from the picture and drawn as selectable text, a doubtful
 //             word kept in its pixels, a picture left with no ink dropped; an engine's padded boxes give the
@@ -197,6 +202,7 @@ public final class Gates {
         gate("BOUNDS",   () -> bounds(tmp));
         gate("ALIGN",    Gates::align);
         gate("FORMULA",  () -> formula(tmp));
+        gate("ORDER",    Gates::order);
         gate("READ",     Gates::read);
         gate("CALLER",   () -> caller(tmp));
         System.out.println(failed == 0 ? "ALL GATES GREEN: " + checks + " checks on " + args.length + " PDFs" : failed + " GATE(S) FAILED");
@@ -1148,6 +1154,22 @@ public final class Gates {
             if (no.kept() != 0 || no.refused().isEmpty() || !no.refused().get(0).why().contains(r[1])) bad.add(r[0] + " is not refused for « " + r[1] + " »: " + no.refused());
         }
         return bad;
+    }
+
+    // ── ORDER ────────────────────────────────────────────────────────────────────
+
+    private static List<String> order() {
+        Map<String, sugarcube.jexter.core.JxRect> b = new LinkedHashMap<>();                     // GeoTopo p. 13, in points
+        b.put("eine Abbildung.", new sugarcube.jexter.core.JxRect(394.6, 525.0, 77.5, 10.9));
+        b.put("Y", new sugarcube.jexter.core.JxRect(382.2, 525.0, 5.5, 10.9));
+        b.put("→", new sugarcube.jexter.core.JxRect(368.3, 525.0, 5.5, 10.9));
+        b.put("Seien (X, T_X) … f : X", new sugarcube.jexter.core.JxRect(110.0, 523.9, 250.8, 12.0));   // the index lowers it
+        b.put("Definition 12", new sugarcube.jexter.core.JxRect(90.1, 538.5, 69.9, 10.9));
+        for (int i = 0; i < 12; i++) b.put("x" + i, new sugarcube.jexter.core.JxRect(110 + 40 * (i % 4), 450 - 20 * (i / 4), 6, 10.9));
+        List<String> got = sugarcube.jexter.ocd.analysis.XYCut.order(new ArrayList<>(b.keySet()), b::get, k -> true);
+        List<String> want = new ArrayList<>(List.of("Definition 12", "Seien (X, T_X) … f : X", "→", "Y", "eine Abbildung."));
+        for (int i = 0; i < 12; i++) want.add("x" + i);
+        return got.equals(want) ? ok() : List.of("read " + got);
     }
 
     // ── HOSTILE ──────────────────────────────────────────────────────────────────

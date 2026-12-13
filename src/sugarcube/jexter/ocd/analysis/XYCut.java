@@ -205,12 +205,54 @@ public final class XYCut {
             // than twice the text's line: a label and its value set apart on ONE line are not two columns.
             boolean columns = vV.span >= m.medianWidth * BLOCK_GUTTER
                     || bbox(left).height() > 2 * m.line && bbox(right).height() > 2 * m.line;
-            if (!left.isEmpty() && !right.isEmpty() && columns) { splitInto(left, m, leaves); splitInto(right, m, leaves); return; }
+            if (!left.isEmpty() && !right.isEmpty() && columns && !continuesLine(left, right, m)) { splitInto(left, m, leaves); splitInto(right, m, leaves); return; }
         }
         if (headed(items, m, leaves)) return;
-        List<Item<T>> leaf = new ArrayList<>(items);
-        leaf.sort(Comparator.comparingDouble((Item<T> it) -> -it.cy).thenComparingDouble(it -> it.cx));
-        leaves.add(leaf);
+        leaves.add(rows(items));
+    }
+
+    /** A vertical gap is no gutter when one side is ONE line that goes on a line of the other side — the same
+     *  band, less than a line's height apart (the median item's: a subscript is no line). A formula's wide spaces
+     *  (TeX sets a relation 0.7 em off) passed for a gutter on a page of maths, where the median block is a
+     *  fragment and 15 % of it a few points: « Seien … f : X » was cut from « → Y eine Abbildung. » and read
+     *  after it. Columns hold lines on both sides; two captions side by side stand further apart than a line. */
+    private static <T> boolean continuesLine(List<Item<T>> left, List<Item<T>> right, Metrics m) {
+        return oneBand(left) && goesOn(left, right, m) || oneBand(right) && goesOn(right, left, m);
+    }
+
+    private static <T> boolean oneBand(List<Item<T>> side) {
+        JxRect b = bbox(side);
+        return side.stream().allMatch(it -> vOverlap(it.b, b) >= 0.5 * b.height());
+    }
+
+    private static <T> boolean goesOn(List<Item<T>> line, List<Item<T>> other, Metrics m) {
+        JxRect l = bbox(line);
+        for (Item<T> o : other)
+            if (vOverlap(o.b, l) >= 0.5 * Math.min(o.b.height(), l.height())
+                    && Math.max(o.b.x() - l.right(), l.x() - o.b.right()) < m.medianHeight) return true;
+        return false;
+    }
+
+    /** An uncut region read row by row: top to bottom, and the items sharing a row (half the smaller one's
+     *  height in common) left to right. Sorted by centre alone, a line cut in pieces read its right half
+     *  first: a subscript lowered the left piece's box, and so its centre (« → Y eine Abbildung. » before
+     *  « Seien (X, T_X) … f : X »). */
+    private static <T> List<Item<T>> rows(List<Item<T>> items) {
+        List<Item<T>> byTop = new ArrayList<>(items);
+        byTop.sort(Comparator.comparingDouble((Item<T> it) -> -it.cy).thenComparingDouble(it -> it.cx));
+        List<Item<T>> out = new ArrayList<>();
+        List<Item<T>> row = new ArrayList<>();
+        for (Item<T> it : byTop) {
+            if (!row.isEmpty() && row.stream().noneMatch(r -> vOverlap(r.b, it.b) >= 0.5 * Math.min(r.b.height(), it.b.height()))) {
+                row.sort(Comparator.comparingDouble(r -> r.cx));
+                out.addAll(row);
+                row.clear();
+            }
+            row.add(it);
+        }
+        row.sort(Comparator.comparingDouble(r -> r.cx));
+        out.addAll(row);
+        return out;
     }
 
     /** The L-shape no projection can cut: a heading set over two columns with no gap under it — a short

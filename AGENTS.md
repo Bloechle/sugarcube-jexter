@@ -103,8 +103,8 @@ what a tab shows, recount its figures (never copy them), revise its date, and op
   NAV, TAGS, PIXELS (the model's render against PDFBox's and against the direct render), LAYERS, AGAIN (a second analysis
   changes nothing), FURNITURE, STRADDLE, CLIPS, COPY, DRAWN, WORDS, EDITED, FIGURES, BOOK, TABLES (a table drawn with rules or bands, cell by cell), REFLOW (what the reflow book says:
   marks, lists, captions, the page-list, the bookmarks' order, a ruled table, a tagged TOC), HOSTILE, and once BOUNDS, ALIGN
-  (the skill's ReflowBench alignment), FORMULA (the formula pass: kept where the page proves it, refused and said
-  where not), READ and CALLER,
+  (the skill's ReflowBench alignment), FORMULA (a formula found, drawn, and the model's pass: kept where the page
+  proves it, refused and said where not), ORDER (a line a formula's space cuts reads as one), READ and CALLER,
   one JVM, ~1.5 min on two cores. A red STABLE names the container: `test/ContainerDiff.java` shows
   which member moved. A change is done when this is green; a new defect class gets its check here.
   JDK 21 is the gate, and CI also compiles under JDK 25 (its lints are stricter) — which is what `nimbus --run=jar` uses on a
