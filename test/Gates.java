@@ -47,7 +47,8 @@
 //             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
 //             a number is none (and a page selected alone writes no empty list of the pages left out); paragraphs
 //             parted by a first-line indent alone are one each (doc_indented: an item's hang, a centred line, a full
-//             last line, a page break kept as they are); a paragraph set right under or over a figure is its <figcaption>, the text
+//             last line, a page break kept as they are), and a line set alone takes no indent (centred, a byline, a
+//             date; at an opening, a label) and opens nothing: the text after the title block opens flush; a paragraph set right under or over a figure is its <figcaption>, the text
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
 //             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, a
 //             heading's own text comes before the sections nested in it, and a
@@ -1196,6 +1197,11 @@ public final class Gates {
                 bad.add("the item's hanging line is not the item's, or the paragraph after it joined it");
             if (md.stream().noneMatch(l -> l.startsWith("Gorse") && l.endsWith("harbour gate at last.")))
                 bad.add("the paragraph the page break cut is not joined to its short last line");
+            for (String line : List.of("Anna Keeper", "March 3, 2025"))     // a line set alone, centred, is no running text
+                if (!book.contains("<p class=\"centred\">" + line + "</p>")) bad.add("« " + line + " », centred alone on its line, is not set centred");
+            if (!book.contains("<p class=\"opener\">Abstract</p>")) bad.add("« Abstract », a line set alone over the text, takes the first-line indent");
+            if (!java.util.regex.Pattern.compile("<p class=\"opener[^\"]*\">Alder").matcher(book).find()) bad.add("the abstract, the first paragraph after the title block, is no opener");
+            if (!book.contains("<p>Birch")) bad.add("the paragraph after the abstract is set as an opener");
         }
         if (name.startsWith("doc_chapters_outline")) {           // a part's own text, then its sections
             List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank()).toList();

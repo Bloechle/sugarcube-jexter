@@ -1219,7 +1219,8 @@ final class Fixtures {
      * over a flush paragraph, then two justified columns of paragraphs opened by a first-line indent with no space
      * between them — one ending on a full line, one holding a centred line, a bulleted item whose wrapped line
      * hangs, and the last one carried over the page break to a short line. Each paragraph opens on a word of its
-     * own (Alder, Birch… Hazel): one block each, never two in one, and the item and the centred line kept whole.
+     * own (Alder, Birch… Hazel): one block each, never two in one, and the item and the centred line kept whole. The
+     * reflow sets the author and the date centred and opens its text on the abstract, flush.
      */
     private static void indented(Doc d) throws IOException {
         PDFont roman = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), bold = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
@@ -1265,7 +1266,7 @@ final class Fixtures {
                 if (p == 0) {
                     centred(cs, bold, 17, top, "On the Keeping of Lighthouses");
                     centred(cs, roman, 12, top - 34, "Anna Keeper");
-                    centred(cs, roman, 12, top - 52, "March 3, 2025");
+                    centred(cs, roman, 12, top - 58, "March 3, 2025");
                     y0 = top - 90;
                     text(cs, bold, 12, x1, y0, "Abstract");
                     y0 -= 18;

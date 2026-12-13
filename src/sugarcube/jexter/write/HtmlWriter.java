@@ -75,6 +75,7 @@ public final class HtmlWriter {
         int marked;                                        // pages 1..marked have their mark
         List<Integer> pages = new ArrayList<>();           // the pages marked into the current chapter
         boolean opens = true, lead;                        // the next paragraph opens (the chapter, after a heading…), as its standfirst
+        boolean front = true;                              // no running text yet in the chapter: its title block, its labels
         Out(OCDDocument doc, OCDIndex ix, Assets assets, Pictures pictures, BookIdentity id) {
             this.doc = doc; this.ix = ix; this.assets = assets; this.pictures = pictures; this.id = id;
         }
@@ -223,7 +224,7 @@ public final class HtmlWriter {
             var heads = new ArrayList<Heading>();
             String title = null, at = null;                          // its title: the chapter-level heading
             int most = -1, here = 0;                                  // with the most to read under it
-            o.opens = true;
+            o.opens = o.front = true;
             o.lead = false;
             for (Unit u : part) {
                 if (u.title == null) {
@@ -387,12 +388,18 @@ public final class HtmlWriter {
     /** A paragraph; the one that opens — the chapter, or after a heading, a figure, a table, a list, a quote or a
      *  displayed formula — is an {@code opener} (set flush where paragraphs are indented: a class, not a sibling
      *  selector, which a reading system's injected spans break), and the one right after the heading that opens a
-     *  chapter its {@code lead} too. */
+     *  chapter its {@code lead} too. A line set alone is no running text and opens nothing: centred on its page (a
+     *  byline, a date, a scene break) it is {@code centred} and the paragraph after it opens; before the chapter's
+     *  first running text, at an opening (a label over the text, a title block's line), it is an {@code opener} and
+     *  leaves the opening to the paragraph after it. */
     private static void paragraph(OCDStructNode s, Out o, StringBuilder sb) {
         String html = inline(s, o);
         if (html.isBlank()) return;
+        BookIdentity.Alone alone = o.id.alone(s);
+        if (alone == BookIdentity.Alone.CENTRED) { sb.append("<p class=\"centred\">").append(html).append("</p>\n"); o.opens = true; return; }
+        if (alone == BookIdentity.Alone.LINE && o.opens && o.front) { sb.append("<p class=\"opener\">").append(html).append("</p>\n"); return; }
         sb.append(o.opens ? o.lead ? "<p class=\"opener lead\">" : "<p class=\"opener\">" : "<p>").append(html).append("</p>\n");
-        o.opens = o.lead = false;                                   // a paragraph left out (its page not selected) opens nothing
+        o.opens = o.lead = o.front = false;                         // a paragraph left out (its page not selected) opens nothing
     }
 
     /** A formula: its MathML when a model's pass gave one, else the page's drawing of it ({@link #formulaSvg}), the

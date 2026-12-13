@@ -449,7 +449,12 @@ Writers (`write`)
   `nav.xhtml`, which must then be a spine item (`linear="no"`, last) or epubcheck says RSC-011; `pageBreakSource` is a
   bare `<meta property>` — `a11y:pageBreakSource` is OPF-027. The deck's `test` stages `src/`'s resources beside the
   classes (deck 1.12): a class that reads a resource fails on a classpath of bare classes. The identity reads the
-  indents line by line, column by column, whatever blocks the analysis cut. Judge a look on the bench's `geotopo` and `multicolumn` and on `doc_look_book`, in Chromium at 800 and 390 px
+  indents line by line, column by column, whatever blocks the analysis cut. A line set alone is no running text
+  (`BookIdentity.alone`): centred three ems clear of both edges of its column it is `centred` and the paragraph
+  after it opens (a title page's byline and date were indented body text; at 1.5 em, every line of an indented
+  definition block in GeoTopo passed for centred); one line before a chapter's first running text (« Abstract »,
+  « Definition 1 ») is an `opener` and leaves the opening to the next — only at the chapter's front: after every
+  list, a run of one-line sentences went flush. Judge a look on the bench's `geotopo` and `multicolumn` and on `doc_look_book`, in Chromium at 800 and 390 px
   (`google-chrome --headless --screenshot --window-size=800,1000 file:///…/OEBPS/chapter-2.xhtml`).
 
 Analysis (`ocd.analysis`)

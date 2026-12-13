@@ -37,6 +37,8 @@ public final class BookIdentity {
     static final double MIN_SCALE = 1.1, MAX_SCALE = 1.6, DEFAULT_SCALE = 1.25;
     /** A figure narrower than this share of its column is small, wider than {@link #WIDE} is wide. */
     static final double SMALL = 0.55, WIDE = 0.90;
+    /** × the body's size: a line centred alone stands this clear of both edges of its column at least. */
+    static final double CLEAR = 3;
     /** The two papers an accent must read on, 3:1 at least (WCAG's ratio for large text): white, and a night blue. */
     static final int LIGHT = 0xFFFFFF, DARK = 0x151C2E;
 
@@ -46,12 +48,14 @@ public final class BookIdentity {
     private final boolean indent, justify, headCentred;
     private final Map<Integer, List<JxRect>> columns;   // page → the boxes of its body paragraphs
     private final double column;          // the median body paragraph's width: a figure's column when its page has none
+    private final double em;              // the body's size
+    private final OCDDocument doc;
     private final OCDIndex ix;
 
     private BookIdentity(Face face, double scale, int accent, boolean indent, boolean justify, boolean headCentred,
-                         Map<Integer, List<JxRect>> columns, double column, OCDIndex ix) {
+                         Map<Integer, List<JxRect>> columns, double column, double em, OCDDocument doc, OCDIndex ix) {
         this.face = face; this.scale = scale; this.accent = accent; this.indent = indent; this.justify = justify;
-        this.headCentred = headCentred; this.columns = columns; this.column = column; this.ix = ix;
+        this.headCentred = headCentred; this.columns = columns; this.column = column; this.em = em; this.doc = doc; this.ix = ix;
     }
 
     /** @return the body face's class */
@@ -98,6 +102,26 @@ public final class BookIdentity {
         if (width <= 0) return null;
         double share = ink.width() / width;
         return share < SMALL ? "small" : share > WIDE ? "wide" : null;
+    }
+
+    /** How a paragraph is set on its page, when the reflow must say it: {@code CENTRED} one line in the middle of its
+     *  column, three ems clear of both its edges at least (a byline, a date, a scene break — a line of an indented
+     *  block is as far from both edges, but by less); {@code LINE} one line otherwise (a label, a
+     *  line set alone); else {@code null}, running text. */
+    public enum Alone { CENTRED, LINE }
+
+    /**
+     * Whether {@code paragraph} stands alone on one line, and how.
+     *
+     * @param paragraph a PARAGRAPH of the structure
+     * @return {@link Alone#CENTRED}, {@link Alone#LINE}, or {@code null} for a paragraph of two lines or more
+     */
+    public Alone alone(OCDStructNode paragraph) {
+        Block b = block(paragraph, doc, ix);
+        if (b.lines.size() != 1) return null;
+        Line l = b.lines.get(0);
+        JxRect col = em > 0 ? column(l, columns) : null;
+        return col != null && centred(l, col, em) && Math.min(l.left - col.x(), col.right() - l.right) >= CLEAR * em ? Alone.CENTRED : Alone.LINE;
     }
 
     /** The column beside {@code box} on {@code page}: the body paragraphs it overlaps across, else all of them. */
@@ -180,7 +204,7 @@ public final class BookIdentity {
         }
         Setting set = setting(body, em);
         return new BookIdentity(face, scale, accent(doc, heads), set.indent(), set.justify(),
-                centred(heads, columns, em), columns, widths.isEmpty() ? 0 : median(widths), ix);
+                centred(heads, columns, em), columns, widths.isEmpty() ? 0 : median(widths), em, doc, ix);
     }
 
     /** The body paragraphs and the headings of the tree, in reading order; what a figure, a table, a list, a
@@ -333,17 +357,26 @@ public final class BookIdentity {
         if (em <= 0) return false;
         int seen = 0, centred = 0;
         for (Block h : heads) {
-            if (h.lines.isEmpty()) continue;
-            Line l = h.lines.get(0);
-            JxRect col = JxRect.EMPTY, all = JxRect.EMPTY;
-            for (JxRect b : columns.getOrDefault(l.page, List.of())) { all = all.union(b); if (b.x() < l.right && l.left < b.right()) col = col.union(b); }
-            if (col.isEmpty()) col = all;
-            if (col.isEmpty()) continue;
+            JxRect col = h.lines.isEmpty() ? null : column(h.lines.get(0), columns);
+            if (col == null) continue;
             seen++;
-            double mid = (l.left + l.right) / 2;
-            if (Math.abs(mid - col.cx()) <= Math.max(0.04 * col.width(), 0.5 * em) && l.left - col.x() >= 1.5 * em) centred++;
+            if (centred(h.lines.get(0), col, em)) centred++;
         }
         return seen > 0 && 2 * centred > seen;
+    }
+
+    /** The column beside {@code l}: the body paragraphs of its page it overlaps across, else all of them; {@code null}
+     *  when its page has none. */
+    private static JxRect column(Line l, Map<Integer, List<JxRect>> columns) {
+        JxRect col = JxRect.EMPTY, all = JxRect.EMPTY;
+        for (JxRect b : columns.getOrDefault(l.page, List.of())) { all = all.union(b); if (b.x() < l.right && l.left < b.right()) col = col.union(b); }
+        return !col.isEmpty() ? col : !all.isEmpty() ? all : null;
+    }
+
+    /** {@code l} stands in the middle of its column {@code col}, clear of its left edge. */
+    private static boolean centred(Line l, JxRect col, double em) {
+        double mid = (l.left + l.right) / 2;
+        return Math.abs(mid - col.cx()) <= Math.max(0.04 * col.width(), 0.5 * em) && l.left - col.x() >= 1.5 * em;
     }
 
     /** The headings' own colour when it is one (not black, not a grey) and paints a third of their glyphs at least,
