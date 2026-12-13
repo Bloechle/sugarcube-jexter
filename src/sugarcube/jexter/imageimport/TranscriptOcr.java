@@ -215,16 +215,47 @@ public final class TranscriptOcr implements OcrClient {
                 cost[i][j] = Math.min(pair, Math.min(skipText, skipLine));
                 move[i][j] = cost[i][j] == pair ? 0 : cost[i][j] == skipText ? 1 : 2;
             }
-        List<Word> out = new ArrayList<>();
-        Deque<int[]> pairs = new ArrayDeque<>();
+        int[] on = new int[n];                                               // the picture line each text line is on, -1 none
+        Arrays.fill(on, -1);
         for (int i = n, j = m; i > 0 || j > 0; ) {
             switch (move[i][j]) {
-                case 0 -> { pairs.push(new int[] { i - 1, j - 1 }); i--; j--; }
-                case 1 -> { unplaced++; i--; }
+                case 0 -> { on[i - 1] = j - 1; i--; j--; }
+                case 1 -> i--;
                 default -> j--;
             }
         }
-        for (int[] p : pairs) words(text.get(p[0]), lines.get(p[1]), p[1], out);
+        // two printed lines the picture took as one (a descender touching the next line's ascender): the line left
+        // out beside a line twice as tall shares it — a line the picture does not have has no such neighbour
+        double[] hs = lines.stream().mapToDouble(l -> l.box().height()).sorted().toArray();
+        double one = hs.length == 0 ? 0 : hs[hs.length / 4];                // a line's height: few lines may be merged ones
+        for (boolean moved = true; moved; ) {                                // three merged lines: the middle one first
+            moved = false;
+            for (int i = 0; i < n; i++) {
+                if (on[i] >= 0) continue;
+                for (int near : new int[] { i - 1, i + 1 })
+                    if (near >= 0 && near < n && on[near] >= 0 && lines.get(on[near]).box().height() > 1.6 * one
+                            && Arrays.stream(on).filter(x -> x == on[near]).count() < lines.get(on[near]).box().height() / one + 0.4) {
+                        on[i] = on[near]; moved = true; break;
+                    }
+            }
+        }
+        for (int x : on) if (x < 0) unplaced++;
+        List<Word> out = new ArrayList<>();
+        for (int i = 0; i < n; ) {
+            int j = on[i], end = i;
+            if (j < 0) { i++; continue; }
+            while (end < n && on[end] == j) end++;                             // the text lines on picture line j
+            if (end - i == 1) words(text.get(i), lines.get(j), j, out);
+            else {                                                             // stacked: each its band of the line
+                JxRect b = lines.get(j).box();
+                double h = b.height() / (end - i);
+                for (int t = i; t < end; t++) {
+                    JxRect band = new JxRect(b.x(), b.y() + h * (t - i), b.width(), h);
+                    words(text.get(t), new Line(band, List.of()), j, out);
+                }
+            }
+            i = end;
+        }
         return out;
     }
 

@@ -1426,6 +1426,23 @@ public final class Gates {
                 double x = 40 + fm.stringWidth("The ");
                 if (Math.abs(wd.box().x() - x) > 6 || wd.confidence() < 0.8) bad.add("transcript: « jetty » not on its own box: " + wd.box() + " (" + wd.confidence() + "), drawn at " + x);
             }
+        // lines set so tight that a descender touches the next line's ascender: the picture finds one line where
+        // three are printed, and the transcript's lines share it rather than being left out
+        BufferedImage tight = new BufferedImage(900, 260, BufferedImage.TYPE_INT_RGB);
+        var gg = tight.createGraphics();
+        gg.setColor(java.awt.Color.WHITE); gg.fillRect(0, 0, 900, 260);
+        gg.setColor(java.awt.Color.BLACK); gg.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.PLAIN, 36));
+        gg.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        String[] tightLines = { "The keeper of the lighthouse", "jumping quietly gypsy poppy", "Bold kids fight the lamp", "and the tide turns again" };
+        int[] baselines = { 60, 110, 136, 162 };
+        for (int i = 0; i < tightLines.length; i++) gg.drawString(tightLines[i], 40, baselines[i]);
+        gg.dispose();
+        var gout = new ByteArrayOutputStream();
+        ImageIO.write(tight, "png", gout);
+        var tightRead = new sugarcube.jexter.imageimport.TranscriptOcr("gate", (img, lang) -> List.of(tightLines));
+        String tightOrder = String.join(" ", tightRead.read(gout.toByteArray(), null).stream().map(sugarcube.jexter.core.OcrClient.Word::text).toList());
+        if (!tightOrder.equals(String.join(" ", tightLines)) || tightRead.unplaced() != 0)
+            bad.add("transcript: lines the picture merged were left out (" + tightRead.unplaced() + "): " + tightOrder);
         // an engine that fails stops the conversion, its reason said: never a page silently without its words
         sugarcube.jexter.core.OcrClient down = new sugarcube.jexter.core.OcrClient() {
             @Override public List<Word> read(byte[] image, String lang) throws java.io.IOException { throw new java.io.IOException("the endpoint does not resolve"); }
