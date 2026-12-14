@@ -580,8 +580,12 @@ Analysis (`ocd.analysis`)
   one height on its baseline. The scan's page 1 then reads word for word as the PDF does (508 words, same
   paragraphs). What remains on the maths page is the measure: the model writes `Pₙ`, `x²` where the truth has
   `P n`, `x 2`, and it reads the running head the truth leaves out.
-  Gate READ's « redrawn: the container drifts when written again » failed twice in about ten runs on 2026-12-13,
-  in a path these changes do not touch: a flake to chase, not to rerun until green.
+  Gate READ's « redrawn: the container drifts when written again » failed twice in about ten runs on 2026-12-13.
+  Chased on 2026-12-14: 0 drifts in 550 runs of that very case (alone, and between corpus conversions), 0 in a
+  dozen full gate runs. Its one known cause is the clock: unpinned, 2 % of the containers drift, every member
+  equal and only the ZIP entries' times apart (`JxZip` stamps `JxClock`, two-second steps) — the gates pin
+  `SOURCE_DATE_EPOCH`, a harness of your own must too. If it comes back, keep the two containers and diff their
+  members before anything else.
 - Code, a formula's MathML and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
   § 8; the engine holds no model) — do not add a heuristic for those. The engine's HALF of that pass is
   `assist` (PageView, Tree, TexMath, FormulaPass): data in, data out, gate FORMULA. Its rules, paid for:
