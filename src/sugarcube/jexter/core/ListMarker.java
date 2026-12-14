@@ -33,6 +33,9 @@ public final class ListMarker {
         return isBullet(token) || ENUMERATOR.matcher(token).matches() ? token : null;
     }
 
+    /** {@code true} when {@code s}, stripped, is one bullet glyph and nothing else: a list's bullet set apart. */
+    public static boolean isBulletAlone(String s) { return s != null && isBullet(s.strip()); }
+
     private static boolean isBullet(String token) {
         if (token.codePointCount(0, token.length()) != 1) return false;
         int c = token.codePointAt(0);

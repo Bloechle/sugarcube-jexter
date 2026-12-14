@@ -70,6 +70,7 @@ final class Fixtures {
         FEATURES.put("text_tex_bold", (Page) Fixtures::texBold);
         FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
         FEATURES.put("doc_lists", (Whole) Fixtures::lists);
+        FEATURES.put("doc_bullets_tabbed", (Whole) Fixtures::bulletsTabbed);
         FEATURES.put("doc_captions", (Whole) Fixtures::captions);
         FEATURES.put("doc_front_matter", (Whole) Fixtures::frontMatter);
         FEATURES.put("doc_ruled_table", (Whole) Fixtures::ruledTable);
@@ -460,6 +461,32 @@ final class Fixtures {
         }
         try (var cs = d.page(A4)) {                              // a page with no list: selected alone, it shows none
             text(cs, d.sans(), 11, 20 * MM, H - 30 * MM, "The second page holds a paragraph and nothing else, as the last page of a notice does.");
+        }
+    }
+
+    /**
+     * Bullets as a word processor sets them at its default tab: the bullet at the list's indent, the item's
+     * text 1.5 em further on (the bullet in Symbol at 0.84 of the text's size, a space after it in another face, the item opening on a bold name), each item wrapping over two lines under its text, the items set at the line pitch. Cut at the bullet's gap, the
+     * bullets stood as a column of their own, read before every item.
+     */
+    private static void bulletsTabbed(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            PDFont f = d.sans();
+            float x = 20 * MM, y = H - 30 * MM;
+            text(cs, f, 11, x, y, "Three machines changed how offices wrote their letters, one after the other:"); y -= 26;
+            String[][] items = {
+                { "The tape typewriter recorded what was typed, so a letter could be corrected", "and typed again by the machine itself, without the typist." },
+                { "The dedicated word processor showed a few lines on a small screen and kept", "its documents on floppy disks, ready to be printed again." },
+                { "The personal computer ran the same programs as any other software, and its", "word processors soon replaced the dedicated machines." } };
+            PDFont symbol = new PDType1Font(Standard14Fonts.FontName.SYMBOL), bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+            for (String[] it : items) {                          // the bullet in Symbol, the item opening on a bold name
+                text(cs, symbol, 9.24f, x + 18, y, "\u2022"); text(cs, f, 9.24f, x + 18 + symbol.getStringWidth("\u2022") / 1000 * 9.24f, y, " ");
+                String name = it[0].substring(0, it[0].indexOf(' ', 4));
+                text(cs, bold, 11, x + 36, y, name); text(cs, f, 11, x + 36 + bold.getStringWidth(name + " ") / 1000 * 11, y, it[0].substring(name.length() + 1)); y -= 13;
+                text(cs, f, 11, x + 36, y, it[1]); y -= 13;      // no space between items: one block, cut by no gap
+            }
+            y -= 13;
+            text(cs, f, 11, x, y, "Each of them is still in use somewhere, kept by someone who learnt on it."); y -= 15;
         }
     }
 

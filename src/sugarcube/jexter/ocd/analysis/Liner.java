@@ -37,6 +37,11 @@ final class Liner {
      *  here costs nothing: XY-Cut only cuts where every line leaves the gap, and inside its leaf the band is
      *  read whole again ({@code splitColumns=false}). */
     private static final double COLUMN_GAP = 0.5;
+    /** × em: a bullet alone, set this far or less before the text of its band, opens that line — Word sets its
+     *  « Symbol » bullet at the list's indent and the text at the next tab, about 1.5 em on; cut there, the bullets
+     *  stood as a column read before all the items. A bullet opens its band and words follow it; an operator of a
+     *  formula (« a · b », « ∗ ») sits inside a line or before another sign. */
+    private static final double BULLET_GAP = 3.0;
     /** Size ratio from which a run under another is on another line: runs of one line stand side by side, so a
      *  9 pt line set under a 103 pt word, inside the band its descenders reserve, is the next line of text —
      *  read as one line, the title's last word was glued to the body's first. A superscript sits beside its
@@ -160,7 +165,9 @@ final class Liner {
                 if (splitColumns && prev != null) {
                     double em = Math.min(prev.fontSize(), t.fontSize());
                     double gap = em > 0 ? (box.of(t).minX() - box.of(prev).maxX()) / em : 0;
-                    if (gap > COLUMN_GAP) { out.add(lineOf(seg, box)); seg = new ArrayList<>(); }   // gutter / margin → new proto-line
+                    boolean bullet = out.isEmpty() && seg.size() == 1 && gap <= BULLET_GAP      // it opens the band, words follow
+                            && sugarcube.jexter.core.ListMarker.isBulletAlone(prev.text()) && t.text().codePoints().anyMatch(Character::isLetter);
+                    if (gap > COLUMN_GAP && !bullet) { out.add(lineOf(seg, box)); seg = new ArrayList<>(); }   // gutter / margin → new proto-line
                 }
                 seg.add(t);
                 prev = t;

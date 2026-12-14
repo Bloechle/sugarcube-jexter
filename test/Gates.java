@@ -1370,6 +1370,13 @@ public final class Gates {
             var empty = java.util.regex.Pattern.compile("<(li|ul|ol|tr|table)>\\s*</\\1>").matcher(alone);
             if (empty.find()) bad.add("page 2 alone writes the lists of page 1 as empty elements: " + empty.group());
         }
+        if (name.startsWith("doc_bullets_tabbed")) {             // a bullet a tab before its text opens its item
+            String md = new String(to(src, "md"), StandardCharsets.UTF_8);
+            for (String w : List.of("The tape typewriter", "The dedicated word processor", "The personal computer"))
+                if (!java.util.regex.Pattern.compile("(?m)^\\s*[-*\u2022]\\s+" + w).matcher(md).find()) bad.add("the item « " + w + " » is not read right after its bullet");
+            var ul = java.util.regex.Pattern.compile("(?s)<ul>(.*?)</ul>").matcher(book);  // its bullet a little smaller than its text
+            if (!ul.find() || ul.group(1).split("<li>", -1).length - 1 != 3) bad.add("the three tabbed bullets are no <ul> of three items");
+        }
         if (name.startsWith("doc_indented")) {                   // paragraphs parted by a first-line indent alone
             List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().map(String::strip).filter(l -> !l.isEmpty()).toList();
             for (String w : List.of("Alder", "Birch", "Cedar", "Damson", "Elder", "Fir", "Gorse", "Hazel"))

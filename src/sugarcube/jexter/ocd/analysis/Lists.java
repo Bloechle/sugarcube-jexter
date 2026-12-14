@@ -65,18 +65,21 @@ final class Lists {
     }
 
     /** The marker {@code ln} opens on, as the page sets one: in the line's own size (a raised, smaller glyph is an
-     *  exponent or a degree, no marker), and a bare number ({@code 3}, no {@code .} or {@code )}) only when a wide
+     *  exponent or a degree, no marker; a bullet may be a little smaller), and a bare number ({@code 3}, no {@code .} or {@code )}) only when a wide
      *  gap stands it off its text — set on, it is the text's first word. */
     private static String lead(Line ln) {
         String m = ListMarker.lead(ln.text);
         if (m == null || ln.runs.isEmpty()) return null;
-        if (ln.runs.get(0).fontSize() < SMALLER * ln.size) return null;
+        if (ln.runs.get(0).fontSize() < (ordered(m) ? SMALLER : BULLET_SMALLER) * ln.size) return null;
         if (m.chars().allMatch(Character::isDigit) && !ln.enumLead) return null;
         return m;
     }
 
     /** × the line's size: a marker set smaller than this is an exponent or an index, not a marker. */
     static final double SMALLER = 0.88;
+    /** × the line's size: a bullet glyph may be set smaller than its text — a word processor's « Symbol » bullet is
+     *  0.84 of it — and stays a bullet; below this it is a dot of the text, no marker. */
+    static final double BULLET_SMALLER = 0.75;
 
     /** An enumerator (letters or digits: 1., a), (iv)) orders its list; a bullet does not. */
     static boolean ordered(String marker) {

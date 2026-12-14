@@ -14,7 +14,9 @@ and each concern has a single owner.
    and `OCDBreak`, return pure-ink runs. Idempotent (re-analysis re-derives everything).
 2. **`Liner`** — the **line authority**, pure geometry. Bands runs by **vertical overlap alone** (≥ 1/3 of
    the smaller band), so a raised/shrunk **sub/superscript naturally belongs to its line** — no size gate,
-   no lexicon, OCR-robust. `lines(·, true)` cuts columns at a gap over ½ em (proto-lines for XY-Cut);
+   no lexicon, OCR-robust. `lines(·, true)` cuts columns at a gap over ½ em (proto-lines for XY-Cut) —
+   but a bullet glyph that opens its band, words after it within 3 em, stays on its line (a word processor
+   sets its bullet a tab before the text: cut there, the bullets stood as a column read before every item);
    `lines(·, false)` keeps the whole band (clean final lines inside a leaf).
 3. **`XYCut`** (XY-Cut++) — one engine: `segment` (grouped leaves) for blocks, `order` (flattened) for
    reading order. Cross-layout masking, relative-depth valleys, adaptive thresholds.
