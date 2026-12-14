@@ -1195,11 +1195,29 @@ public final class Gates {
 
     // ── FIGURES ──────────────────────────────────────────────────────────────────
 
+    /** Every painted leaf the elements reach (a ref to a paragraph or a group reaches its leaves), and those two
+     *  elements reach. */
+    private static void owners(OCDStructNode n, OCDIndex ix, Map<String, OCDStructNode> owner, List<String> twice) {
+        for (OCDStructNode.Ref r : n.refs()) {
+            OCDNode at = ix.node(r.page(), r.nodeId());
+            if (at == null) continue;
+            at.stream().filter(x -> !(x instanceof OCDGroup) && x.id() != null).forEach(x -> {
+                OCDStructNode was = owner.putIfAbsent(r.page() + "/" + x.id(), n);
+                if (was != null && was != n) twice.add("p" + (r.page() + 1) + " " + x.id() + " (" + was.type() + ", " + n.type() + ")");
+            });
+        }
+        for (OCDStructNode c : n.children()) owners(c, ix, owner, twice);
+    }
+
     private static List<String> figures(OCDDocument model, byte[] src) throws Exception {
         List<String> bad = new ArrayList<>();
         OCDStructure s = model.structureById(model.defaultStructureId());
         int figs = 0;
         if (s != null && !"pdf".equals(s.id())) {
+            Map<String, OCDStructNode> owner = new HashMap<>();              // one owner a node: a tagged PDF marks it once
+            List<String> twice = new ArrayList<>();
+            owners(s.root(), OCDIndex.of(model), owner, twice);
+            if (!twice.isEmpty()) bad.add(twice.size() + " node(s) read by two elements, " + twice.subList(0, Math.min(4, twice.size())));
             Set<String> shown = new HashSet<>();
             figs = figureRefs(s.root(), model, shown);
             for (int p = 0; p < model.pageCount(); p++) {

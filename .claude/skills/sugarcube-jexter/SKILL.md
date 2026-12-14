@@ -586,6 +586,13 @@ Analysis (`ocd.analysis`)
   pgf's fine hatch as dashes (poppler draws lines), and the crop bakes that in. A reference raster at 4 px/pt
   instead of 2 was tried: page 39 better, page 55 worse, 10 % more bytes — reverted. The fix is a tiling pattern
   the model and the PDF writer carry as vectors: postponed (not essential, and fidelity is at stake).
+  Also on GeoTopo: TikZ's « m S S » (the second S strokes no path) made 43 paths with no segment, each holding a
+  reading slot the container could not give back — no longer imported, the container now reads back as written.
+  FIGURES checks that no painted leaf is read by two elements; GeoTopo went from 140 to 15. Left: page 23's
+  legend box (a frame round swatches and three words) is read as a ruled TABLE whose cells share runs, and on
+  page 79 a FORMULA and a CAPTION take runs the FIGURE also holds (passes after `Figures`). UA's read-back then
+  differs at a formula whose pieces the tagged PDF's own analysis orders otherwise: tried, cutting a marked
+  sequence where the reading goes back changed nothing — reverted. FURNITURE: the outline reads running heads.
   Gate READ's « redrawn: the container drifts when written again » failed twice in about ten runs on 2026-12-13.
   Chased on 2026-12-14: 0 drifts in 550 runs of that very case (alone, and between corpus conversions), 0 in a
   dozen full gate runs. Its one known cause is the clock: unpinned, 2 % of the containers drift, every member

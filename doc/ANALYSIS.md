@@ -344,7 +344,9 @@ at the place of the first thing it holds in reading order. Pure geometry, no lex
   more) stays body whatever lies under it — a magazine sets its articles over photographs — and text set
   larger than the document's body is a title, never a label.
 - Labels within the drawing (its ink, or overlapping it) join the FIGURE; a paragraph wholly inside is
-  replaced by it.
+  replaced by it. A paragraph only partly inside stays text and keeps its words — the FIGURE takes none of
+  them, only a picture set among them: one owner a word, as a tagged PDF can mark it only once (GeoTopo's
+  axis labels, read by the figure and by the paragraph they were set in, came back in one of them alone).
 - **The caption**: the paragraph next in reading order (or the one before), set right against the picture
   — under it or over it, the nearer side, within two text sizes — and set FOR it: centred on it, within its
   width or flush with its left edge, a few lines at most, moves into the FIGURE as its CAPTION. The words

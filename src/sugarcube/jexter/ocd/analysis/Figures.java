@@ -187,6 +187,12 @@ public final class Figures {
         Entry(OCDStructNode node, OCDStructNode parent, int at, java.util.Set<Integer> reads) { this.node = node; this.parent = parent; this.at = at; this.reads = reads; }
     }
 
+    /** The pictures {@code n} holds: set in a paragraph the text keeps, they still go with the figure. */
+    private static void pictures(OCDNode n, java.util.function.Consumer<OCDNode> to) {
+        if (n instanceof OCDImage) to.accept(n);
+        else if (n instanceof OCDGroup g) for (OCDNode c : g.children()) pictures(c, to);
+    }
+
     /** Everything the node reads lies in the region: a paragraph only half inside a figure stays text. */
     private static boolean within(Entry e, java.util.Set<Integer> region) { return region.containsAll(e.reads); }
 
@@ -202,9 +208,13 @@ public final class Figures {
             int at = region.first();                                     // the first thing it holds
             int page = tokens.get(at).page();
             OCDStructNode fig = new OCDStructNode(OCDStructNode.Type.FIGURE);
-            for (int i : region) fig.addRef(page, tokens.get(i).node().id());
-            for (OCDNode g : r.reach()) fig.addRef(page, g.id());
             Entry made = absorb(fig, region, entries);
+            java.util.Set<Integer> read = new java.util.HashSet<>();      // the words a paragraph left as text still
+            for (Entry e : entries) read.addAll(e.reads);                 // reads stay its own: one owner a word — a
+            for (int i : region)                                          // tagged PDF marks it once
+                if (!read.contains(i) || tokens.get(i).picture()) fig.addRef(page, tokens.get(i).node().id());
+                else pictures(tokens.get(i).node(), p -> fig.addRef(page, p.id()));   // a picture set in the text
+            for (OCDNode g : r.reach()) fig.addRef(page, g.id());
             if (made == null) made = after(fig, at, entries, root, leading);
             entries.add(made);
             caption(made, r, tokens, entries);
