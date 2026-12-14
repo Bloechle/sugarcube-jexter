@@ -591,7 +591,11 @@ Analysis (`ocd.analysis`)
   FIGURES checks that no painted leaf is read by two elements; GeoTopo went from 140 to 2. Page 23's sine chart
   (frame, dashed guides, legend box) was a ruled TABLE: a grid a drawing crosses, or whose cells overlap, is no
   table now (`vector_chart`). Left: on page 79 a FORMULA and a CAPTION take runs the FIGURE also holds (passes
-  after `Figures`). UA's read-back then
+  after `Figures`). The same on 2203.01017 p8: an illustration (a graphic cluster) that draws a table, whose cells
+  `Tables` reads, and on many pages a drawing whose labels a paragraph reads. Tried: the FIGURE reading only the
+  leaves no other element reads — the double reads went, but the reflow figure is drawn from its refs, so every
+  diagram lost its labels (redp5110 p10 and p11 became empty boxes): reverted. The way is to draw a figure from
+  everything painted in its box while the tags keep one owner a node — a writer change, postponed. UA's read-back then
   differs at a formula whose pieces the tagged PDF's own analysis orders otherwise: tried, cutting a marked
   sequence where the reading goes back changed nothing — reverted. FURNITURE: the outline reads running heads.
   Gate READ's « redrawn: the container drifts when written again » failed twice in about ten runs on 2026-12-13.
