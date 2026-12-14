@@ -1372,7 +1372,8 @@ public final class Gates {
             for (String run : List.of("Anchor, 12<br/>\nbower, 14<br/>\nkedge, 15<br/>\nBeacon, 3<br/>\nBell, 22<br/>\nBuoy<br/>\ncan, 31",
                                       "Fog signal, 60<br/>\nFoghorn worked by compressed air from the engine house, 61<br/>\nGallery, 70"))
                 if (!book.contains(run)) bad.add("the index's lines are not kept, one entry a line, the wrapped one whole: " + run.replace("<br/>\n", " / "));
-        } else if (book.contains("class=\"lines\"")) bad.add("running text is set line by line");
+        } else if (Files.exists(CORPUS.resolve(name)) && book.contains("class=\"lines\""))   // a fixture's text runs on;
+            bad.add("running text is set line by line");                                   // a book of yours may hold an index
         if (name.startsWith("doc_chapters_outline")) {           // a part's own text, then its sections
             List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank()).toList();
             int one = md.indexOf("## 1 The first part");
@@ -2295,7 +2296,8 @@ public final class Gates {
         List<OCDStructNode> found = new ArrayList<>();
         collect(model.structure(), OCDStructNode.Type.TABLE, found);
         if (want == null) {                                     // every other fixture: no table drawn, none found
-            if (!found.isEmpty() && model.structureById("pdf") == null) bad.add(found.size() + " table(s) found where none is drawn");
+            if (!found.isEmpty() && model.structureById("pdf") == null && Files.exists(CORPUS.resolve(name)))   // a book of yours may draw some
+                bad.add(found.size() + " table(s) found where none is drawn");
             return bad;
         }
         if (want.isEmpty()) { if (!found.isEmpty()) bad.add("copy read as a table"); return bad; }
