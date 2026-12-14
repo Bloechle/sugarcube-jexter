@@ -84,7 +84,8 @@
 //   BOUNDS    once, not per PDF: a small hostile input costs bounded memory — a zip bomb in a container, a
 //             picture declaring 40000² pixels (in a container and in a PDF), a transparency group on a
 //             4000-pt page, a cyclic outline and tag tree, a page selection repeating a page 3000 times —
-//             and a host whose locale writes its own digits writes the same bytes.
+//             and a host whose locale writes its own digits writes the same bytes; one font program named by 3000
+//             dictionaries is parsed once, not 3000 times.
 //
 //   CALLER    once: what a caller states over the source — the style rules (styleRoles: the styles target's verdict
 //             rebuilds the headings, a rule wins over bookmarks, skip and unnamed styles), the picture settings
@@ -2044,6 +2045,32 @@ public final class Gates {
             try (var cs = new org.apache.pdfbox.pdmodel.PDPageContentStream(d, p)) { cs.drawImage(img, 20, 20, 100, 100); }
         });
         byte[] ocd = to(picture, "ocd");
+
+        // One font program named by 3000 font dictionaries that say the same thing (a page-by-page producer: 6,501
+        // for 31 distinct). PDFBox caches a font by the object naming it, and parsed the program 3000 times.
+        byte[] named = pdf(new org.apache.pdfbox.pdmodel.common.PDRectangle(400, 400), (d, p) -> {
+            var face = org.apache.pdfbox.pdmodel.font.PDTrueTypeFont.load(d,
+                    org.apache.pdfbox.pdmodel.font.PDFont.class.getResourceAsStream("/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf"),
+                    org.apache.pdfbox.pdmodel.font.encoding.WinAnsiEncoding.INSTANCE);
+            var fonts = new org.apache.pdfbox.cos.COSDictionary();
+            StringBuilder ops = new StringBuilder();
+            face.encode("Ab");                                       // the subset is the whole face: two codes used
+            for (int i = 0; i < 3000; i++) {
+                var same = new org.apache.pdfbox.cos.COSDictionary(face.getCOSObject());
+                same.setDirect(false);
+                fonts.setItem("F" + i, same);
+                ops.append("BT /F").append(i).append(" 8 Tf ").append(10 + i % 30 * 12).append(' ').append(380 - i / 30 * 3.5).append(" Td (Ab) Tj ET\n");
+            }
+            var res = new org.apache.pdfbox.pdmodel.PDResources();
+            res.getCOSObject().setItem(org.apache.pdfbox.cos.COSName.FONT, fonts);
+            p.setResources(res);
+            p.setContents(new org.apache.pdfbox.pdmodel.common.PDStream(d, new java.io.ByteArrayInputStream(ops.toString().getBytes(StandardCharsets.US_ASCII))));
+        });
+        long t0 = System.nanoTime();
+        OCDDocument once = PdfImporter.convert(named, ConvertOptions.defaults());
+        long ms = (System.nanoTime() - t0) / 1_000_000;
+        if (once.fonts().size() != 1) bad.add("3000 dictionaries of one font: " + once.fonts().size() + " fonts");
+        if (ms > 4000) bad.add("3000 dictionaries of one font took " + ms + " ms to import, expected the program parsed once");
 
         // 300 MB of zeros in a 300 KB member: once an OutOfMemoryError, now refused by the container's door.
         Path bomb = tmp.resolve("bounds-bomb.ocd.epub");

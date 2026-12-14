@@ -97,6 +97,7 @@ public final class PdfImporter extends PdfStreamEngine {
             PDRectangle first = total > 0 ? pdf.getPage(0).getMediaBox() : new PDRectangle(0, 0);
             opts.at(JxProgress.Stage.OPEN, 0, total,
                     JxNum.fmt(first.getWidth()) + "x" + JxNum.fmt(first.getHeight()));
+            pdf.setResourceCache(new FontCache());   // one font loaded once, however many dictionaries name it
             TrueTypeRepair.repair(pdf, opts);
             PdfCatalog.read(pdf, doc);
             OutputIntentCmyk intentCmyk = OutputIntentCmyk.of(doc.outputIntent());

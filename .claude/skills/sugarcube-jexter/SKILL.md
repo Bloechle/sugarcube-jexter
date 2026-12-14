@@ -292,6 +292,14 @@ Import (`pdfimport`)
   a letter's SECOND glyph (an alternate, a glyph a source's ToUnicode names as another letter), shown by a Private
   Use codepoint, read nothing, and was filled as an outline: the tagged PDF lost the letter. Fixture
   `font_shared_char`, gate UA.
+- **A font is loaded once, however many dictionaries name it** (`FontCache`, the document's `ResourceCache`):
+  PDFBox caches a font by the object naming it, and a page-by-page producer names one program from thousands of
+  dictionaries (a 145-page booklet: 6,501 dictionaries, 31 distinct, 14 programs) — the program was inflated and
+  parsed 6,501 times, and `TrueTypeRepair` inflated it again per descriptor. Keyed by what the dictionary SAYS
+  (every entry; small streams by their encoded bytes, never inflated; a large one by identity, how a program is
+  shared; the subset tag left out), screened once per program, ids suffixed from a counter (`FontExtractor.unique`
+  was quadratic): 28 s → 5.7 s, the same pages to the pixel; the analysis then read the booklet's contents
+  better (one font per face from the start). Gate BOUNDS (3000 dictionaries: 13.7 s before).
 - **One font for one face** (`SubsetMerger`, after `FontExtractor.finish`, before the analysis): a page-by-page
   producer embeds a face once a page, each a subset with its own codes — a 145-page booklet carried 6,502 fonts,
   15 MB of its 10 MB EPUB. Fonts merge only when the model sees one face (name, family, weight, style, embedding,

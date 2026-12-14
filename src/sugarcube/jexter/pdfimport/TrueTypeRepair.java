@@ -43,11 +43,14 @@ final class TrueTypeRepair {
         opts.at(JxProgress.Stage.FONTS, 0, 0);
         java.util.List<COSObject> descriptors = pdf.getDocument().getObjectsByType(COSName.getPDFName("FontDescriptor"));
         int seen = 0;
+        // One font program can serve thousands of descriptors (a page-by-page producer: 6,501 for 14 files) and is
+        // inflated and screened ONCE — a repair rewrites the stream itself, so every descriptor sees it.
+        java.util.Set<COSStream> screened = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (COSObject obj : descriptors) {
             if (seen % 25 == 0) opts.at(JxProgress.Stage.FONTS, seen, descriptors.size());
             seen++;
             if (!(obj.getObject() instanceof COSDictionary d)) continue;
-            if (!(d.getDictionaryObject(COSName.FONT_FILE2) instanceof COSStream s)) continue;
+            if (!(d.getDictionaryObject(COSName.FONT_FILE2) instanceof COSStream s) || !screened.add(s)) continue;
             try {
                 byte[] b = readStream(s);
                 // Screen on the post table before parsing: every repair below rewrites post, so a font

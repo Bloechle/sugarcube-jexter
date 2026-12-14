@@ -94,15 +94,17 @@ final class FontExtractor {
         return JxName.safe(base + style);
     }
 
-    /** {@code slug} if free in the document, else {@code slug-2}, {@code slug-3}, … —
-     *  distinct font programs that share a family+style still get distinct ids. */
+    /** {@code slug} if free in the document, else {@code slug-2}, {@code slug-3}, … — distinct font programs that
+     *  share a family+style still get distinct ids. N is counted on from the last one given: a page-by-page
+     *  producer embeds one face thousands of times, and trying 2, 3… each time was quadratic. */
     private String unique(String slug) {
         if (doc.font(slug) == null) return slug;
-        for (int i = 2; ; i++) {
+        for (int i = suffix.getOrDefault(slug, 2); ; i++) {
             String cand = slug + "-" + i;
-            if (doc.font(cand) == null) return cand;
+            if (doc.font(cand) == null) { suffix.put(slug, i + 1); return cand; }
         }
     }
+    private final java.util.Map<String, Integer> suffix = new java.util.HashMap<>();
 
     private static OCDFont newFont(PDFont font, String name) {
         OCDFont f = new OCDFont(name).embedded(font.isEmbedded());
