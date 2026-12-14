@@ -636,7 +636,10 @@ Analysis (`ocd.analysis`)
   the item needs a gap after it, a hang, an indent or a column of the same BULLET under it (never an
   enumerator: a glossary's « z. B. », « z. z. » read as one), and its wrapped lines never go back to the margin (a line
   of dialogue). Real Word and LaTeX lists (docling's multi_page, 2305.03393) showed the two cases the fixtures had
-  missed: a bullet 0.84 of its text a tab before it, and a one-line first item with only the column to say so. TeX's fragmented formulas tried every shape of false item: a single letter « Q. », a bare « 0 »,
+  missed: a bullet 0.84 of its text a tab before it, and a one-line first item with only the column to say so.
+  Tried and left: a column of SUCCESSIVE enumerators (« 1. », « 2. »…) as items — an item whose body sits on the
+  lines after its label (« 3. Cross cell rule: » then its text) cut the list, and the next ones were renumbered
+  from 1 by `<ol>`: the page's « 4. » read as « 1. », worse than one paragraph. TeX's fragmented formulas tried every shape of false item: a single letter « Q. », a bare « 0 »,
   a raised « ◦ » (interior), Adobe's bracket pieces U+F8E5–F8FF and primes — each is excluded by geometry or by
   character class (`ListMarker`). A FIGURE read after an item goes after its LIST: a `<figure>` in a `<ul>` broke
   epubcheck.
