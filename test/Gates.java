@@ -1453,7 +1453,7 @@ public final class Gates {
     }
 
     /** The fonts a reflow book embeds, by file name, each checked: declared font/ttf, given an @font-face, a TrueType
-     *  that loads and maps a letter. */
+     *  that loads, maps a letter and kerns the pairs its source kerns. */
     private static List<String> embedded(Map<String, byte[]> m, List<String> bad) throws Exception {
         String opf = new String(m.getOrDefault("OEBPS/content.opf", new byte[0]), StandardCharsets.UTF_8);
         String css = new String(m.getOrDefault("OEBPS/style.css", new byte[0]), StandardCharsets.UTF_8);
@@ -1465,7 +1465,18 @@ public final class Gates {
             if (!opf.contains("href=\"" + href + "\" media-type=\"font/ttf\"")) bad.add(href + " is not declared font/ttf");
             if (!css.contains("url(\"" + href + "\")")) bad.add(href + " has no @font-face");
             try (var ttf = new org.apache.fontbox.ttf.TTFParser().parse(new org.apache.pdfbox.io.RandomAccessReadBuffer(e.getValue()))) {
-                if (ttf.getUnicodeCmapLookup().getGlyphId('e') <= 0) bad.add(href + " does not draw an « e »");
+                var cmap = ttf.getUnicodeCmapLookup();
+                if (cmap.getGlyphId('e') <= 0) bad.add(href + " does not draw an « e »");
+                var kern = ttf.getKerning() == null ? null : ttf.getKerning().getHorizontalKerningSubtable();
+                boolean held = false, kerned = false;                // a pair its source kerns, among the letters it holds
+                for (String pair : List.of("To", "Te", "Ta", "Yo", "Vo", "Wo", "AV", "AT", "LT", "P.", "F.", "r.")) {
+                    int l = cmap.getGlyphId(pair.charAt(0)), r = cmap.getGlyphId(pair.charAt(1));
+                    if (l <= 0 || r <= 0) continue;
+                    held = true;
+                    kerned |= kern != null && kern.getKerning(l, r) < 0;
+                }
+                boolean mono = ttf.getPostScript() != null && ttf.getPostScript().getIsFixedPitch() != 0;   // a fixed pitch kerns nothing
+                if (held && !kerned && !mono) bad.add(href + " lost its kerning: no pair of « To Te Ta Yo Vo Wo AV AT LT P. F. r. » it holds is kerned");
             }
         }
         return out;

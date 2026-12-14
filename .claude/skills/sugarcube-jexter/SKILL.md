@@ -486,8 +486,10 @@ Writers (`write`)
 - **The reflow's look** (`BookIdentity`, `Look`, `write/look/`): one markup, one sheet, four looks under
   `:root[data-jx-look]`; the reading system owns size, measure, margins and paper (REFLOW checks the sheet). Traps paid for:
   FontBox's `TTFSubsetter` keeps GSUB/GPOS/GDEF WHOLE by default — tables naming glyph ids the subset renumbers, so a
-  ligature or a kern lands on the wrong glyph: pass the table list (`Look.Font.KEEP`; kerning is lost, measured 20–35 KB a
-  face for a book's characters). A run's last glyph may be a BLANK the source set at the line's end: an edge taken from it
+  ligature or a kern lands on the wrong glyph: pass the table list (`Look.Font.KEEP`), and the GPOS pair kerning is carried
+  over as a legacy `kern` table (`KernTable`: every shaper applies it to a face without GPOS; HarfBuzz splits each
+  kern over the two glyphs, the line's width the same — measured with uharfbuzz against the full face), 30–35 KB a
+  face for a book's characters, some 8 KB of it the kerns. A run's last glyph may be a BLANK the source set at the line's end: an edge taken from it
   read a justified column as ragged (`BookIdentity.extent` skips blanks). The landmarks' `toc` entry leads into
   `nav.xhtml`, which must then be a spine item (`linear="no"`, last) or epubcheck says RSC-011; `pageBreakSource` is a
   bare `<meta property>` — `a11y:pageBreakSource` is OPF-027. The deck's `test` stages `src/`'s resources beside the

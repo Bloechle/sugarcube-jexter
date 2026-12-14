@@ -27,7 +27,7 @@ import java.util.TreeSet;
  * <p>The fonts are vendored under {@code look/fonts/} (SIL Open Font License 1.1, the licence beside each):
  * Literata and Inter in four styles, JetBrains Mono regular. A book embeds only the family its look reads in,
  * only the styles its text uses, each SUBSET to the characters of the book (and basic Latin) — the layout tables
- * are left out, since they name glyphs the subset renumbers.
+ * are left out, since they name glyphs the subset renumbers, and their pair kerning rides in a {@code kern} table.
  */
 public enum Look {
     ORIGINAL, BOOK, CLEAN, EDITORIAL;
@@ -94,7 +94,8 @@ public enum Look {
         /** @return where the book carries it, beside its stylesheet */
         public String href() { return "fonts/" + file + ".ttf"; }
 
-        /** The face cut down to {@code chars}: the outlines, metrics, hinting and names, no layout tables.
+        /** The face cut down to {@code chars}: the outlines, metrics, hinting and names, no layout tables — its pair
+         *  kerning carried over as a {@code kern} table ({@link KernTable}).
          *
          * @param chars the code points to keep
          * @return the subset font program
@@ -107,7 +108,9 @@ public enum Look {
                     s.addAll(chars);
                     ByteArrayOutputStream out = new ByteArrayOutputStream();
                     s.writeToStream(out);
-                    return out.toByteArray();
+                    var gpos = ttf.getTableMap().get("GPOS");
+                    var pairs = KernTable.pairs(gpos == null ? null : ttf.getTableBytes(gpos), s.getGIDMap());
+                    return pairs.isEmpty() ? out.toByteArray() : KernTable.with(out.toByteArray(), "kern", KernTable.table(pairs));
                 }
             } catch (IOException e) { throw new UncheckedIOException(e); }
         }
