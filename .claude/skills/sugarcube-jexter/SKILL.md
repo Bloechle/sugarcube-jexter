@@ -444,7 +444,7 @@ Writers (`write`)
   its first text — valid in a `<li>`, a `<td>`, a caption) and its nav carries a page-list in PDF numbers.
 - **A tagged TOCI is an ITEM**: mapped to TOC, its own words were dropped and the book showed empty nested
   `<nav>`s. A TOC is one `<nav class="toc">` with an `<ol>` of its entries.
-- **The fixed EPUB is a facsimile under a text layer** (`SvgWriter.facsimile`, `TextLayer`, gate FIXED). The facsimile
+- **With `textLayer`, the fixed EPUB is a facsimile under a text layer** (off by default: the default replica is the page picture alone, byte for byte what it was before the layer) (`SvgWriter.facsimile`, `TextLayer`, gate FIXED). The facsimile
   is the page's paint byte for byte (FIXED compares it to `SvgWriter.render` minus the links; Chromium screenshots of
   the old and new page diff to 0 pixels) — `aria-hidden`, and a link inside it would be a focusable element in a hidden
   tree (axe: serious), so the links are `<a>` boxes of their own words in the layer. Traps paid for: a box spanning a

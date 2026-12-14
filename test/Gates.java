@@ -602,7 +602,12 @@ public final class Gates {
      *  page-list; the package claiming only what the pages hold. */
     private static List<String> fixed(String name, OCDDocument model, byte[] src) throws Exception {
         List<String> bad = new ArrayList<>();
-        Map<String, byte[]> m = entries(to(src, "epub"));
+        Map<String, byte[]> plain = entries(to(src, "epub"));                                  // the default: no layer
+        for (var e : plain.entrySet())
+            if (e.getKey().endsWith(".xhtml") && new String(e.getValue(), StandardCharsets.UTF_8).contains("jx-text"))
+                bad.add(e.getKey() + ": a text layer written without the option textLayer");
+        if (plain.containsKey("OEBPS/layer.css")) bad.add("the default replica carries the text layer's sheet");
+        Map<String, byte[]> m = entries(Conversion.convert(src, "epub", Map.of("textLayer", "true")).bytes());   // the option's replica
         String opf = new String(m.getOrDefault("OEBPS/content.opf", new byte[0]), StandardCharsets.UTF_8);
         String nav = new String(m.getOrDefault("OEBPS/nav.xhtml", new byte[0]), StandardCharsets.UTF_8);
         OCDIndex ix = OCDIndex.of(model);

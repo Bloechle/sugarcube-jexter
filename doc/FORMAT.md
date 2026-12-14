@@ -482,8 +482,8 @@ are `data:font/otf;base64,…` — the font rides inside. The same renderer feed
 fixed-layout EPUB, where the pages sit in `OEBPS/pages/` beside a real
 `OEBPS/fonts/` and a relative URL is both correct and necessary: repeating the font
 bytes on every page of a 60-page book would be ruinous. One renderer, two
-containers, and the caller states which (`SvgWriter.FontSrc`). In the fixed-layout EPUB the page is a
-FACSIMILE (`SvgWriter.facsimile`): the same paint, hidden from assistive technology (`aria-hidden`), its links
+containers, and the caller states which (`SvgWriter.FontSrc`). In the fixed-layout EPUB written with the
+option `textLayer` the page is a FACSIMILE (`SvgWriter.facsimile`): the same paint, hidden from assistive technology (`aria-hidden`), its links
 moved into the page's text layer (`write.TextLayer`), which carries the words a reader meets. A single file that
 links to a directory nobody wrote does not fail loudly — the browser falls back to
 a default serif and renders the page in the wrong font with the right glyph

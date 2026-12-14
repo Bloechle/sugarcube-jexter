@@ -283,6 +283,17 @@ public final class ConvertOptions {
                     + "paints exactly as without it. Only affects the PDF target.",
             Type.BOOL, Boolean.FALSE, Group.EXPORT);
 
+    public static final Opt<Boolean> TEXT_LAYER = new Opt<>(
+            "textLayer",
+            "Accessible replica: a text layer (EPUB)",
+            "Write the fixed-layout EPUB accessible: each page's picture is silent (hidden from assistive "
+                    + "technology) under a text layer — the page's words as semantic HTML in reading order (headings, "
+                    + "paragraphs, lists, tables, figures with their alternate text, formulas, links), each line over its "
+                    + "glyphs — with the landmarks, a page-list to each page's break and the accessibility metadata. Off: "
+                    + "each page is its picture alone, its text the picture's own. The page paints exactly as without it. "
+                    + "Only affects the EPUB target.",
+            Type.BOOL, Boolean.FALSE, Group.EXPORT);
+
     public static final Opt<String> DEFAULT_STRUCTURE = new Opt<>(
             "defaultStructure",
             "Default structure (export)",
@@ -362,7 +373,7 @@ public final class ConvertOptions {
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
             GRAPHICS, GENERATE_OUTLINE, STYLE_ROLES, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
             TITLE, AUTHORS, DESCRIPTION, PUBLISHER, IDENTIFIER, LANGUAGE, RIGHTS,
-            NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, LOOK, PAGE, PAGES, SELECTABLE, TAGGED, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
+            NAV_PER_PAGE, DETECT_LINKS, IMAGE_MAX_DPI, IMAGE_QUALITY, LOOK, PAGE, PAGES, SELECTABLE, TAGGED, TEXT_LAYER, DEFAULT_STRUCTURE, REDACT, REDACT_FILL, REDACT_META, MATCH, ADD_FONT, ADD_FONT_CHARS);
 
     /** The options that name a FILE of the machine running the engine. The command line may set them;
      *  a request may not ({@link #fromRequest}) — over HTTP that path is the server's disk, never the
