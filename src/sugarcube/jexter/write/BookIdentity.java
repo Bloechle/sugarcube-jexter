@@ -39,6 +39,10 @@ public final class BookIdentity {
     static final double SMALL = 0.55, WIDE = 0.90;
     /** × the body's size: a line centred alone stands this clear of both edges of its column at least. */
     static final double CLEAR = 3;
+    /** × the column: a line ending short of this did not run out of room (the analysis's own measure). */
+    static final double RAGGED = 0.75;
+    /** Points: two lines this close in size are set in one text size (the analysis's own). */
+    static final double SIZE_TOL = 0.5;
     /** The two papers an accent must read on, 3:1 at least (WCAG's ratio for large text): white, and a night blue. */
     static final int LIGHT = 0xFFFFFF, DARK = 0x151C2E;
 
@@ -49,13 +53,16 @@ public final class BookIdentity {
     private final Map<Integer, List<JxRect>> columns;   // page → the boxes of its body paragraphs
     private final double column;          // the median body paragraph's width: a figure's column when its page has none
     private final double em;              // the body's size
+    private final Map<Integer, List<Line>> lines;      // page → the lines of its body paragraphs of three lines or more
     private final OCDDocument doc;
     private final OCDIndex ix;
 
     private BookIdentity(Face face, double scale, int accent, boolean indent, boolean justify, boolean headCentred,
-                         Map<Integer, List<JxRect>> columns, double column, double em, OCDDocument doc, OCDIndex ix) {
+                         Map<Integer, List<JxRect>> columns, Map<Integer, List<Line>> lines, double column, double em,
+                         OCDDocument doc, OCDIndex ix) {
         this.face = face; this.scale = scale; this.accent = accent; this.indent = indent; this.justify = justify;
-        this.headCentred = headCentred; this.columns = columns; this.column = column; this.em = em; this.doc = doc; this.ix = ix;
+        this.headCentred = headCentred; this.columns = columns; this.lines = lines; this.column = column; this.em = em;
+        this.doc = doc; this.ix = ix;
     }
 
     /** @return the body face's class */
@@ -124,6 +131,49 @@ public final class BookIdentity {
         return col != null && centred(l, col, em) && Math.min(l.left - col.x(), col.right() - l.right) >= CLEAR * em ? Alone.CENTRED : Alone.LINE;
     }
 
+    /**
+     * The lines of {@code paragraph} when it is SET LINE BY LINE — an index, a poem, an address: most of its lines but
+     * the last end well short ({@code RAGGED}) of their column's measure, the longest line in their size that starts
+     * where they do in a body paragraph of three lines or more, and one of them short of the paragraph's own widest
+     * too — where running text fills every line but its last, and a narrower column set ragged fills its own. Each is
+     * a PARAGRAPH referencing the runs of its line; a line that ran out of room (or ends on a break hyphen) carries on
+     * into the next when that one is set further in (an index entry wrapped under its hang). {@code null} for running
+     * text, or when a run spans two lines.
+     *
+     * @param paragraph a PARAGRAPH of the structure
+     * @return its lines, each a PARAGRAPH, or {@code null}
+     */
+    public List<OCDStructNode> lines(OCDStructNode paragraph) {
+        if (!paragraph.children().isEmpty()) return null;          // an inline element (a link, a span) keeps it whole
+        Block b = block(paragraph, doc, ix);
+        int n = b.lines.size();
+        if (n < 3 || b.straddles || em <= 0) return null;
+        boolean[] full = new boolean[n];
+        int shortOnes = 0;
+        boolean uneven = false;                                     // a line short of the paragraph's own measure
+        for (int i = 0; i < n; i++) {                              // the measure of the column the line is in: the
+            Line l = b.lines.get(i);                                // paragraph's own there (carried into the next
+            double left = Double.MAX_VALUE, right = -Double.MAX_VALUE;   // column, it spans two), or the widest body
+            for (Line o : b.lines)                                  // paragraph starting where it does on its page
+                if (o.page == l.page && o.left < l.right && l.left < o.right) { left = Math.min(left, o.left); right = Math.max(right, o.right); }
+            double measure = right - left;
+            for (Line o : lines.getOrDefault(l.page, List.of()))
+                if (Math.abs(o.left - left) <= em && Math.abs(o.size - l.size) <= SIZE_TOL) measure = Math.max(measure, o.right - left);
+            full[i] = l.right - left >= RAGGED * measure || b.hyphened.get(i);   // a line cut in a word ran out of room
+            if (!full[i] && i < n - 1) shortOnes++;
+            if (i < n - 1 && l.right - left < RAGGED * (right - left)) uneven = true;
+        }
+        if (shortOnes * 2 <= n - 1 || !uneven) return null;       // most lines run full, or all alike: running text
+        List<OCDStructNode> out = new ArrayList<>();
+        OCDStructNode cur = null;
+        for (int i = 0; i < n; i++) {
+            boolean carries = i > 0 && full[i - 1] && b.lines.get(i).left > b.lines.get(i - 1).left + 0.5 * em;   // wrapped under its hang
+            if (cur == null || !carries) { cur = new OCDStructNode(OCDStructNode.Type.PARAGRAPH); out.add(cur); }
+            for (OCDStructNode.Ref r : b.refs.get(i)) cur.addRef(r.page(), r.nodeId());
+        }
+        return out;
+    }
+
     /** The column beside {@code box} on {@code page}: the body paragraphs it overlaps across, else all of them. */
     private JxRect column(int page, JxRect box) {
         List<JxRect> body = columns.getOrDefault(page, List.of());
@@ -147,6 +197,9 @@ public final class BookIdentity {
         final Map<String, Integer> fonts = new HashMap<>();
         final Map<Double, Integer> sizes = new HashMap<>();
         final Map<Integer, Integer> colours = new HashMap<>();
+        final List<List<OCDStructNode.Ref>> refs = new ArrayList<>();   // the runs of each line, in order
+        boolean straddles;                                                // a run on two lines, or one with no id
+        final List<Boolean> hyphened = new ArrayList<>();                 // each line ends on a break hyphen
         Block(OCDStructNode node) { this.node = node; }
 
         /** Its lines on the page it starts on. */
@@ -195,6 +248,10 @@ public final class BookIdentity {
         }
 
         Map<Integer, List<JxRect>> columns = new HashMap<>();
+        Map<Integer, List<Line>> lines = new HashMap<>();
+        for (Block b : body)                                   // a block of three lines or more: a pair of lines (a row of a
+            if (b.lines.size() >= 3)                            // table set in white space, a byline) sets no measure
+                for (Line l : b.lines) lines.computeIfAbsent(l.page, k -> new ArrayList<>()).add(l);
         List<Double> widths = new ArrayList<>();
         for (Block b : body) {
             if (b.lines.isEmpty()) continue;
@@ -204,7 +261,7 @@ public final class BookIdentity {
         }
         Setting set = setting(body, em);
         return new BookIdentity(face, scale, accent(doc, heads), set.indent(), set.justify(),
-                centred(heads, columns, em), columns, widths.isEmpty() ? 0 : median(widths), em, doc, ix);
+                centred(heads, columns, em), columns, lines, widths.isEmpty() ? 0 : median(widths), em, doc, ix);
     }
 
     /** The body paragraphs and the headings of the tree, in reading order; what a figure, a table, a list, a
@@ -241,10 +298,25 @@ public final class BookIdentity {
                 boolean same = cur != null && cur.page == r.page() && Math.abs(base - cur.base) < 0.6 * Math.max(size, cur.size)
                         && x01[0] > cur.left - size;
                 if (same) { cur = new Line(cur.page, Math.min(cur.left, x01[0]), Math.max(cur.right, x01[1]), cur.size >= size ? cur.base : base, Math.max(cur.size, size)); b.lines.set(b.lines.size() - 1, cur); }
-                else { cur = new Line(r.page(), x01[0], x01[1], base, size); b.lines.add(cur); }
+                else { cur = new Line(r.page(), x01[0], x01[1], base, size); b.lines.add(cur); b.refs.add(new ArrayList<>()); b.hyphened.add(false); }
+                b.hyphened.set(b.hyphened.size() - 1, endsOnHyphen(t));
+                OCDStructNode.Ref run = new OCDStructNode.Ref(r.page(), t.id());
+                b.straddles |= t.id() == null || b.refs.stream().limit(b.refs.size() - 1).anyMatch(l -> l.contains(run));
+                List<OCDStructNode.Ref> line = b.refs.get(b.refs.size() - 1);
+                if (!line.contains(run)) line.add(run);
             }
         }
         return b;
+    }
+
+    /** Whether {@code t}'s last inked glyph is a break hyphen. */
+    private static boolean endsOnHyphen(OCDText t) {
+        for (int i = t.glyphs().size() - 1; i >= 0; i--) {
+            String u = t.glyphs().get(i).unicode();
+            if (t.glyphs().get(i).isBlank() || u == null || u.isEmpty()) continue;
+            return u.length() == 1 && OCDIndex.isBreakHyphen(u.charAt(0));
+        }
+        return false;
     }
 
     /** A node's refs and its inline children's, in order. */

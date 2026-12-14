@@ -1368,6 +1368,11 @@ public final class Gates {
             if (!java.util.regex.Pattern.compile("<p class=\"opener[^\"]*\">Alder").matcher(book).find()) bad.add("the abstract, the first paragraph after the title block, is no opener");
             if (!book.contains("<p>Birch")) bad.add("the paragraph after the abstract is set as an opener");
         }
+        if (name.startsWith("doc_index")) {                      // a paragraph set line by line keeps its lines
+            for (String run : List.of("Anchor, 12<br/>\nbower, 14<br/>\nkedge, 15<br/>\nBeacon, 3<br/>\nBell, 22<br/>\nBuoy<br/>\ncan, 31",
+                                      "Fog signal, 60<br/>\nFoghorn worked by compressed air from the engine house, 61<br/>\nGallery, 70"))
+                if (!book.contains(run)) bad.add("the index's lines are not kept, one entry a line, the wrapped one whole: " + run.replace("<br/>\n", " / "));
+        } else if (book.contains("class=\"lines\"")) bad.add("running text is set line by line");
         if (name.startsWith("doc_chapters_outline")) {           // a part's own text, then its sections
             List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().filter(l -> !l.isBlank()).toList();
             int one = md.indexOf("## 1 The first part");

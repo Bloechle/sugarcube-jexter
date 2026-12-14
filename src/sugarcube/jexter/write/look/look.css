@@ -23,6 +23,7 @@ p{margin:0;orphans:2;widows:2;-webkit-hyphens:auto;hyphens:auto}
 [data-align=justify] p{text-align:justify}
 [data-align=start] p{text-align:start}
 :root[data-jx-look] p.centred{text-indent:0;text-align:center}
+:root[data-jx-look] p.lines{text-indent:0;text-align:start;-webkit-hyphens:manual;hyphens:manual}
 
 ul,ol{list-style:none;/* an item keeps the page's own marker */margin:.75em 0;padding-left:1.5em}
 li{margin:.2em 0}

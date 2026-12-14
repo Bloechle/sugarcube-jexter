@@ -123,6 +123,7 @@ final class Fixtures {
         FEATURES.put("doc_chapters_outline", (Whole) Fixtures::chaptersOutline);
         FEATURES.put("doc_look_book", (Whole) Fixtures::lookBook);
         FEATURES.put("doc_indented", (Whole) Fixtures::indented);
+        FEATURES.put("doc_index", (Whole) Fixtures::index);
         FEATURES.put("rich", (Whole) Fixtures::rich);
         FEATURES.put("tagged", (Whole) Fixtures::tagged);
         FEATURES.put("tagged_empty", (Whole) Fixtures::taggedEmpty);
@@ -1224,6 +1225,34 @@ final class Fixtures {
                     }
                 }
             }
+    }
+
+    /**
+     * A back-of-book index in two columns, as LaTeX's {@code theindex} sets one: entries one a line, their
+     * sub-entries set in under them, groups parted by a blank, and one entry too long for its line wrapped under a
+     * hang. The reflow keeps the lines — each entry on its own, the wrapped one whole.
+     */
+    private static void index(Doc d) throws IOException {
+        PDFont roman = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), bold = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
+        float[] xs = { 20 * MM, 110 * MM };
+        float size = 10, lead = 12, sub = 1.5f * size, hang = 3 * size, top = H - 50 * MM;
+        String[][] cols = {
+            { "Anchor, 12", ">bower, 14", ">kedge, 15", "Beacon, 3", "Bell, 22", "Buoy", ">can, 31", ">spar, 32", "",
+              "Chart, 40", "Compass, 41", "Current, see Tide" },
+            { "Daymark, 50", "Davit, 51", "Dolphin and buoy, 52", "Drogue, 53", "", "Fog signal, 60", "Foghorn worked by compressed air from the", "]engine house, 61",
+              "Gallery, 70", "Gong, 72" } };
+        try (var cs = d.page(A4)) {
+            text(cs, bold, 17, xs[0], H - 30 * MM, "Index");
+            for (int c = 0; c < 2; c++) {
+                float y = top;
+                for (String e : cols[c]) {
+                    if (e.isEmpty()) { y -= lead; continue; }
+                    float in = e.startsWith(">") ? sub : e.startsWith("]") ? hang : 0;
+                    text(cs, roman, size, xs[c] + in, y, in > 0 ? e.substring(1) : e);
+                    y -= lead;
+                }
+            }
+        }
     }
 
     /**

@@ -391,8 +391,17 @@ public final class HtmlWriter {
      *  chapter its {@code lead} too. A line set alone is no running text and opens nothing: centred on its page (a
      *  byline, a date, a scene break) it is {@code centred} and the paragraph after it opens; before the chapter's
      *  first running text, at an opening (a label over the text, a title block's line), it is an {@code opener} and
-     *  leaves the opening to the paragraph after it. */
+     *  leaves the opening to the paragraph after it. A paragraph set line by line ({@link BookIdentity#lines}) keeps
+     *  its lines, parted by {@code <br/>}: {@code lines}. */
     private static void paragraph(OCDStructNode s, Out o, StringBuilder sb) {
+        List<OCDStructNode> lines = o.id.lines(s);
+        if (lines != null) {                                        // set line by line: an index, a poem, an address
+            String html = lines.stream().map(l -> inline(l, o)).filter(h -> !h.isBlank()).collect(java.util.stream.Collectors.joining("<br/>\n"));
+            if (html.isBlank()) return;
+            sb.append("<p class=\"lines\">").append(html).append("</p>\n");
+            o.opens = o.lead = o.front = false;
+            return;
+        }
         String html = inline(s, o);
         if (html.isBlank()) return;
         BookIdentity.Alone alone = o.id.alone(s);

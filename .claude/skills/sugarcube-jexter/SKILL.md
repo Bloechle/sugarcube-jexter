@@ -497,7 +497,13 @@ Writers (`write`)
   after it opens (a title page's byline and date were indented body text; at 1.5 em, every line of an indented
   definition block in GeoTopo passed for centred); one line before a chapter's first running text (« Definition 1 »; « Abstract » is a heading now,
   `StructureBuilder.isLoneLabel`) is an `opener` and leaves the opening to the next — only at the chapter's front: after every
-  list, a run of one-line sentences went flush. Judge a look on the bench's `geotopo` and `multicolumn` and on `doc_look_book`, in Chromium at 800 and 390 px
+  list, a run of one-line sentences went flush. A paragraph SET LINE BY LINE (`BookIdentity.lines`: an index, a
+  symbol list, a proof's steps) keeps its lines, `<p class="lines">`; its measure was paid for three times — the
+  union of the page's body boxes (a centred byline and a paragraph carried into the next column span two columns:
+  every running line read short), the paragraph's own widest (an index group of entries alike in length read
+  full), then the longest line at its left and size in blocks of three lines or more (a table row in white space
+  above a press column set its measure); a narrow ragged column at the same left as a wider one also had to be
+  uneven in itself. The Markdown keeps such a paragraph joined. Judge a look on the bench's `geotopo` and `multicolumn` and on `doc_look_book`, in Chromium at 800 and 390 px
   (`google-chrome --headless --screenshot --window-size=800,1000 file:///…/OEBPS/chapter-2.xhtml`).
 
 Analysis (`ocd.analysis`)
