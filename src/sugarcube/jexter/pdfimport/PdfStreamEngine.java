@@ -849,6 +849,9 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         if (clippedOut()) { flushText(); return; }
         flushText();   // commit any open text run first (z-order)
         if (offPage(n)) return;
+        // A path with no segment paints nothing, and the page writes no d for it: kept, it held a reading slot
+        // the container could not give back (GeoTopo: 43 of them, 15 pages that read back in another order).
+        if (n instanceof OCDPath p && (p.geometry() == null || p.geometry().getPathIterator(null).isDone())) return;
         n.z(z++);   // paint order; id minted later by IdStamper
         String cid = currentClipId();
         if (cid != null) n.clipId(cid);

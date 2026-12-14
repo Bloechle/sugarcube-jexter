@@ -311,15 +311,16 @@ public final class Gates {
         return bad;
     }
 
-    /** Every node of {@code a} found in {@code b} with the same fields. {@code fromImport}: the two
-     *  documented write-time drops (a render-transparent OCDGraphic wrapper, a path with no geometry). */
+    /** Every node of {@code a} found in {@code b} with the same fields. {@code fromImport}: the one documented
+     *  write-time drop, a render-transparent OCDGraphic wrapper. A path with no segment is never imported: kept,
+     *  it held a reading slot the page could not give back. */
     private static List<String> samePage(String where, OCDPage a, OCDPage b, boolean fromImport) {
         List<String> bad = new ArrayList<>();
         Map<String, OCDNode> A = byId(a), B = byId(b);
         for (var e : A.entrySet()) {
             OCDNode x = e.getValue(), y = B.get(e.getKey());
             if (y == null) {
-                if (fromImport && (x instanceof OCDGraphic || x instanceof OCDPath p && isEmpty(p))) continue;
+                if (fromImport && x instanceof OCDGraphic) continue;
                 bad.add(where + " lost " + e.getKey() + " (" + x.getClass().getSimpleName() + ")");
             } else for (String d : fields(x, y)) bad.add(where + " " + e.getKey() + " " + d);
         }
@@ -2559,10 +2560,6 @@ public final class Gates {
             @Override public void flush() {}
             @Override public void close() {}
         });
-    }
-
-    private static boolean isEmpty(OCDPath p) {
-        return p.geometry() == null || p.geometry().getPathIterator(null).isDone();
     }
 
     private static double delta(JxTransform a, JxTransform b) {

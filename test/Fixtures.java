@@ -660,6 +660,9 @@ final class Fixtures {
 
     private static void shapes(Doc d, PDPageContentStream cs) throws IOException {
         cs.setStrokingColor(Color.BLACK);
+        cs.moveTo(20 * MM, H - 40 * MM);                                    // « m S S », as TikZ writes it: the
+        cs.stroke();                                                        // second S strokes no path at all
+        cs.stroke();
         cs.setNonStrokingColor(new Color(230, 217, 51));
         cs.addRect(20 * MM, H - 80 * MM, 40 * MM, 25 * MM);
         cs.fillAndStroke();
