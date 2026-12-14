@@ -723,6 +723,33 @@ final class Fixtures {
         cs.shadingFill(shading(3, new float[] { 50 * MM, H - 125 * MM, 6 * MM, 50 * MM, H - 125 * MM, 20 * MM },
                 new float[] { 0.95f, 0.8f, 0.2f }, new float[] { 0.5f, 0.1f, 0.6f }, false, true));
         cs.restoreGraphicsState();
+        // A triangle filled with a mesh SHADING PATTERN (free-form, type 4: TikZ/pgfplots paints a surface's
+        // patches so): no ramp the model holds, so the page's own pixels, never a grey slab.
+        float x0 = 110 * MM, y0 = H - 150 * MM, x1 = 180 * MM, y1 = H - 100 * MM;
+        COSStream mesh = d.pdf.getDocument().createCOSStream();
+        mesh.setInt(COSName.SHADING_TYPE, 4);
+        mesh.setItem(COSName.COLORSPACE, COSName.DEVICERGB);
+        mesh.setInt(COSName.BITS_PER_COORDINATE, 16);
+        mesh.setInt(COSName.BITS_PER_COMPONENT, 8);
+        mesh.setInt(COSName.BITS_PER_FLAG, 8);
+        mesh.setItem(COSName.DECODE, floats(x0, x1, y0, y1, 0, 1, 0, 1, 0, 1));
+        try (var out = mesh.createOutputStream()) {
+            int[][] v = { { 0, 0, 230, 20, 20 }, { 65535, 0, 20, 20, 230 }, { 0, 65535, 230, 20, 230 },     // green low
+                          { 65535, 0, 20, 20, 230 }, { 65535, 65535, 120, 20, 240 }, { 0, 65535, 230, 20, 230 } };  // all over: no grey
+            for (int[] p : v) out.write(new byte[] { 0, (byte) (p[0] >> 8), (byte) p[0], (byte) (p[1] >> 8), (byte) p[1],
+                                                     (byte) p[2], (byte) p[3], (byte) p[4] });
+        }
+        var pattern = new org.apache.pdfbox.pdmodel.graphics.pattern.PDShadingPattern();
+        pattern.setShading(PDShading.create(mesh));
+        PDPage page = d.pdf.getPage(d.pdf.getNumberOfPages() - 1);
+        COSName name = page.getResources().add(pattern);
+        cs.setNonStrokingColor(new org.apache.pdfbox.pdmodel.graphics.color.PDColor(name,
+                new org.apache.pdfbox.pdmodel.graphics.color.PDPattern(null)));
+        cs.moveTo(x0 + 5 * MM, y0 + 5 * MM);
+        cs.lineTo(x1 - 5 * MM, y0 + 10 * MM);
+        cs.lineTo((x0 + x1) / 2, y1 - 5 * MM);
+        cs.closePath();
+        cs.fill();
     }
 
     /**

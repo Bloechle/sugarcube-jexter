@@ -26,7 +26,7 @@ and Unicode mapping, not glyph drawing.
 | `vector_shapes` | filled+stroked rect, circle, ellipse, a stroked Bézier |
 | `vector_clipping` | stripes clipped to a circle (`W n`) |
 | `vector_transforms` | rotate+scale and skew through `cm` |
-| `vector_gradient` | axial (Type 2) and radial (Type 3) shadings under a clip; a radial with a start radius whose start does not extend (`fr`, `data-extend`) |
+| `vector_gradient` | axial (Type 2) and radial (Type 3) shadings under a clip; a radial with a start radius whose start does not extend (`fr`, `data-extend`); a triangle filled with a mesh shading PATTERN (type 4), cropped from the reference raster, never a grey slab |
 | `vector_dash_caps` | four dash patterns, three caps, three joins |
 | `vector_svg_like` | what a producer makes of an SVG: Y-down frame, rect, circle, polygon, curve |
 | `vector_soft_mask` | a luminosity SMask over a fill, a stroke, text and an image, under text painted after; masked groups with a CMYK white `/BC` and an `/Alpha` mask; a masked fill on a `/Rotate 90` page |

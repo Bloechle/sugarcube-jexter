@@ -397,7 +397,9 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
 
     /** True when a paint in this state cannot be expressed by the model as vectors: anything under a soft
      *  mask (ExtGState /SMask) — fill, stroke, glyph, image, gradient and {@code sh} alike — or a tiling
-     *  pattern in the paint used ({@code stroking} or not). The model has a gradient; it has no mask. Checked
+     *  pattern, or a shading pattern that is neither axial nor radial (a mesh, a function: TikZ/pgfplots fills each
+     *  patch of a surface with one), in the paint used ({@code stroking} or not). The model has a gradient; it has
+     *  no mask, no mesh — a Möbius band's 300 mesh-filled patches came out as grey slabs. Checked
      *  for fills alone, a soft-masked stroke, glyph or image painted opaque, and a blue gradient fading over a
      *  photo came back as a slab hiding it (a press cover ad, measured). The importer and the reference
      *  raster ({@link ReferenceRaster}) ask the same question, so the crop holds exactly what is cropped. */
@@ -406,8 +408,12 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         PDColorSpace cs = stroking ? gs.getStrokingColorSpace() : gs.getNonStrokingColorSpace();
         if (cs instanceof PDPattern pcs) {
             try {
-                return pcs.getPattern(stroking ? gs.getStrokingColor() : gs.getNonStrokingColor())
-                        instanceof org.apache.pdfbox.pdmodel.graphics.pattern.PDTilingPattern;
+                PDAbstractPattern p = pcs.getPattern(stroking ? gs.getStrokingColor() : gs.getNonStrokingColor());
+                if (p instanceof org.apache.pdfbox.pdmodel.graphics.pattern.PDTilingPattern) return true;
+                if (p instanceof PDShadingPattern sp && sp.getShading() != null) {
+                    int type = sp.getShading().getShadingType();       // a mesh or a function: no ramp the model holds
+                    return type != 2 && type != 3;
+                }
             } catch (Exception e) { return true; }
         }
         return false;

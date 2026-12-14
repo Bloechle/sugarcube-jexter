@@ -580,6 +580,12 @@ Analysis (`ocd.analysis`)
   one height on its baseline. The scan's page 1 then reads word for word as the PDF does (508 words, same
   paragraphs). What remains on the maths page is the measure: the model writes `Pₙ`, `x²` where the truth has
   `P n`, `x 2`, and it reads the running head the truth leaves out.
+  GeoTopo (2026-12-14): a path filled with a mesh shading PATTERN (pgfplots paints each patch of a surface so)
+  came out as a grey slab — `beyondVectors` now crops any pattern that is not an axial or radial shading. The
+  HATCHES left (pages 39, 55 of the written PDF, 8–30 % of the ink) are tiling patterns: PDFBox itself draws
+  pgf's fine hatch as dashes (poppler draws lines), and the crop bakes that in. A reference raster at 4 px/pt
+  instead of 2 was tried: page 39 better, page 55 worse, 10 % more bytes — reverted. The fix is a tiling pattern
+  the model and the PDF writer carry as vectors: postponed (not essential, and fidelity is at stake).
   Gate READ's « redrawn: the container drifts when written again » failed twice in about ten runs on 2026-12-13.
   Chased on 2026-12-14: 0 drifts in 550 runs of that very case (alone, and between corpus conversions), 0 in a
   dozen full gate runs. Its one known cause is the clock: unpinned, 2 % of the containers drift, every member
