@@ -280,6 +280,12 @@ Import (`pdfimport`)
   own way. `GlyphNames` maps them by name (data, never a guess); `negationslash` is an overlay painted BEFORE its
   base, moved after it at read-out (`OCDIndex`) so NFKC composes ≠. A brace's tip or a radical's extension stays
   unmapped: a formula's layout is the model's pass, not the importer's.
+- **A written PDF's ToUnicode is the model's text, glyph by glyph** (`PdfWriter.toUnicode`): the compiled face is
+  embedded whole (the model's font is already the document's subset: sizes within 0.1 % on five books) and its
+  ToUnicode says what each glyph reads. PDFBox's own maps a code back through the cmap — one glyph a character — so
+  a letter's SECOND glyph (an alternate, a glyph a source's ToUnicode names as another letter), shown by a Private
+  Use codepoint, read nothing, and was filled as an outline: the tagged PDF lost the letter. Fixture
+  `font_shared_char`, gate UA.
 - **One font for one face** (`SubsetMerger`, after `FontExtractor.finish`, before the analysis): a page-by-page
   producer embeds a face once a page, each a subset with its own codes — a 145-page booklet carried 6,502 fonts,
   15 MB of its 10 MB EPUB. Fonts merge only when the model sees one face (name, family, weight, style, embedding,

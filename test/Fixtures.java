@@ -92,6 +92,7 @@ final class Fixtures {
         FEATURES.put("image_pictures", (Page) Fixtures::pictures);
         FEATURES.put("image_shared", (Whole) Fixtures::sharedImages);
         FEATURES.put("font_subsets", (Whole) Fixtures::fontSubsets);
+        FEATURES.put("font_shared_char", (Whole) Fixtures::fontSharedChar);
         FEATURES.put("page_mixed_sizes", (Whole) Fixtures::mixedSizes);
         FEATURES.put("page_rotate", (Whole) Fixtures::rotate);
         FEATURES.put("page_mediabox_cropbox", (Whole) Fixtures::cropBox);
@@ -1056,15 +1057,26 @@ final class Fixtures {
                 d.header(cs, "font_subsets");
                 text(cs, PDType0Font.load(d.pdf, liberation()), 12, 20 * MM, H - 40 * MM, line);
             }
+        oddFont(d, "font_subsets", "Golf hotel india, and an a read as another letter.", 'q');
+    }
+
+    /** Two glyphs that read as one character — a ToUnicode names the « a » glyph « b », the « b » glyph stays « b » —
+     *  each still reads « b » in every target: the text of the tagged PDF lost the real « b » once. */
+    private static void fontSharedChar(Doc d) throws IOException {
+        oddFont(d, "font_shared_char", "Golf hotel india, and an a read as b.", 'b');
+    }
+
+    /** One page set in Liberation Sans embedded whole, its ToUnicode naming the « a » glyph {@code as}. */
+    private static void oddFont(Doc d, String name, String line, char as) throws IOException {
         PDTrueTypeFont odd = PDTrueTypeFont.load(d.pdf, liberation(), WinAnsiEncoding.INSTANCE);
         try (var cs = d.page(A4)) {
-            d.header(cs, "font_subsets");
-            text(cs, odd, 12, 20 * MM, H - 40 * MM, "Golf hotel india, and an a read as another letter.");
+            d.header(cs, name);
+            text(cs, odd, 12, 20 * MM, H - 40 * MM, line);
         }
         StringBuilder cmap = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap\n"
                 + "/CMapName /Odd def /CMapType 2 def 1 begincodespacerange <00> <FF> endcodespacerange\n");
         cmap.append("95 beginbfchar\n");
-        for (int c = 32; c < 127; c++) cmap.append(String.format("<%02X> <%04X>%n", c, c == 'a' ? (int) 'q' : c));
+        for (int c = 32; c < 127; c++) cmap.append(String.format("<%02X> <%04X>%n", c, c == 'a' ? (int) as : c));
         cmap.append("endbfchar endcmap CMapName currentdict /CMap defineresource pop end end\n");
         var stream = d.pdf.getDocument().createCOSStream();
         try (var out = stream.createOutputStream()) { out.write(cmap.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII)); }
