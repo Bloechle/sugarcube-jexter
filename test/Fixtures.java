@@ -74,6 +74,7 @@ final class Fixtures {
         FEATURES.put("doc_front_matter", (Whole) Fixtures::frontMatter);
         FEATURES.put("doc_ruled_table", (Whole) Fixtures::ruledTable);
         FEATURES.put("vector_shapes", (Page) Fixtures::shapes);
+        FEATURES.put("vector_chart", (Page) Fixtures::chart);
         FEATURES.put("vector_clipping", (Page) Fixtures::clipping);
         FEATURES.put("vector_transforms", (Page) Fixtures::transforms);
         FEATURES.put("vector_gradient", (Page) Fixtures::gradient);
@@ -657,6 +658,36 @@ final class Fixtures {
     }
 
     // ── vector ───────────────────────────────────────────────────────────────────
+
+    /** A plot as TikZ draws one: a frame, a dashed guide down and one across, a curve, and a legend box in a
+     *  corner over the guides, its words inside. Rules that close boxes, and the boxes overlap: no table. */
+    private static void chart(Doc d, PDPageContentStream cs) throws IOException {
+        float x0 = 40 * MM, y0 = H - 140 * MM, w = 120 * MM, h = 70 * MM;
+        cs.setStrokingColor(Color.BLACK);
+        cs.setLineWidth(0.6f);
+        cs.addRect(x0, y0, w, h);
+        cs.stroke();
+        cs.setLineDashPattern(new float[] { 2, 2 }, 0);
+        cs.moveTo(x0 + 0.7f * w, y0); cs.lineTo(x0 + 0.7f * w, y0 + h);
+        cs.moveTo(x0, y0 + 0.35f * h); cs.lineTo(x0 + w, y0 + 0.35f * h);
+        cs.stroke();
+        cs.setLineDashPattern(new float[0], 0);
+        cs.setStrokingColor(new Color(200, 30, 30));
+        cs.moveTo(x0, y0 + h / 2);
+        for (int i = 1; i <= 60; i++) cs.lineTo(x0 + w * i / 60f, (float) (y0 + h / 2 + 0.4 * h * Math.sin(i / 4.0)));
+        cs.stroke();
+        cs.setStrokingColor(Color.BLACK);
+        float lx = x0 + 0.62f * w, ly = y0 + 0.62f * h;
+        cs.setNonStrokingColor(Color.WHITE);
+        cs.addRect(lx, ly, 0.35f * w, 0.33f * h);
+        cs.fillAndStroke();
+        cs.setNonStrokingColor(Color.BLACK);
+        text(cs, d.sans(), 9, lx + 4 * MM, ly + 0.33f * h - 7 * MM, "measured");
+        text(cs, d.sans(), 9, lx + 4 * MM, ly + 0.33f * h - 13 * MM, "guide line");
+        text(cs, d.sans(), 9, x0 + 0.7f * w + 1 * MM, y0 + 2 * MM, "0.7");
+        text(cs, d.sans(), 9, x0 + 1 * MM, y0 + 0.35f * h + 1 * MM, "0.35");
+        text(cs, d.sans(), 10, x0, y0 - 10 * MM, "Figure 1: a curve against its guides.");
+    }
 
     private static void shapes(Doc d, PDPageContentStream cs) throws IOException {
         cs.setStrokingColor(Color.BLACK);

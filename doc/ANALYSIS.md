@@ -379,8 +379,10 @@ holds its `<img>`, two captioned drawings are two figures (`doc_two_figures`).
 - **Rules or bands, no vertical inside** — three horizontal rules or more sharing their ends (booktabs), or
   rows on alternating bands: the columns are the white gaps (6 pt or more) every line leaves; the rows
   are the bands when more than two each hold a line, else the lines.
-- **Not a table**: cells that do not tile their box, or overlap, or are mostly empty (a chart's bars and
-  tags); a grid whose words are mostly in cells of more than 25 words (a frame round copy); between rules,
+- **Not a table**: cells that do not tile their box, or overlap — two cells covering the same ground, by
+  more than a snap — or are mostly empty (a chart's bars and tags); a grid that a drawing crosses — a curve,
+  a slanted stroke, a bar or a picture reaching over a cell's border (a plot whose frame, guides and legend
+  box close boxes); a grid whose words are mostly in cells of more than 25 words (a frame round copy); between rules,
   any mark that is no rule — a bar, a curve, a picture (a chart's gridlines); a median cell of more than
   six words (prose between rules); fewer than two rows with words.
 - **The header**: the fewest first rows set in fonts or sizes no row under them uses (no merged cell

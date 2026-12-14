@@ -23,7 +23,8 @@ and Unicode mapping, not glyph drawing.
 | `text_clip_image` | Tr 7: glyph outlines as the clip, a JPEG painted through them |
 | `text_tiny_leading` | 4.5 pt text, 4 pt leading: overlapping baselines, 40 lines |
 | `text_ligature` | one glyph whose ToUnicode is `ff` (pdfTeX's ligatures), after the single `f` — the cmap keeps `f` |
-| `vector_shapes` | filled+stroked rect, circle, ellipse, a stroked Bézier |
+| `vector_shapes` | filled+stroked rect, circle, ellipse, a stroked Bézier; « m S S » first (a stroke of no path) |
+| `vector_chart` | a plot as TikZ draws it: a frame, a dashed guide down and one across, a polyline curve, a legend box with words over the guides — boxes the rules close, and no table (TABLES) |
 | `vector_clipping` | stripes clipped to a circle (`W n`) |
 | `vector_transforms` | rotate+scale and skew through `cm` |
 | `vector_gradient` | axial (Type 2) and radial (Type 3) shadings under a clip; a radial with a start radius whose start does not extend (`fr`, `data-extend`); a triangle filled with a mesh shading PATTERN (type 4), cropped from the reference raster, never a grey slab |

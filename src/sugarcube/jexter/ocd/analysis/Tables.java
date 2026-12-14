@@ -153,7 +153,7 @@ public final class Tables {
         if (runs.isEmpty() || rules.isEmpty()) return List.of();
         List<Rule> hs = merge(rules.stream().filter(Rule::horizontal).toList(), true);
         List<Rule> vs = merge(rules.stream().filter(r -> !r.horizontal()).toList(), false);
-        List<Table> tables = new ArrayList<>(grids(page, hs, vs, runs, frames));
+        List<Table> tables = new ArrayList<>(grids(page, hs, vs, marks, runs, frames));
         tables.addAll(ruledRows(page, hs, vs, marks, runs, frames, tables));
         return tables;
     }
@@ -199,12 +199,12 @@ public final class Tables {
                     sub.add(new double[] { px, py });
                 }
                 case PathIterator.SEG_LINETO -> {
-                    if (stroked) side(px, py, c[0], c[1], out);
+                    if (stroked && !side(px, py, c[0], c[1], out)) mark = true;        // a slanted stroke: a drawing
                     px = c[0]; py = c[1];
                     sub.add(new double[] { px, py });
                 }
                 case PathIterator.SEG_CLOSE -> {
-                    if (stroked) side(px, py, sx, sy, out);
+                    if (stroked && !side(px, py, sx, sy, out)) mark = true;
                     px = sx; py = sy;
                 }
                 default -> {                                                       // a curve: no rule, and no box
@@ -219,11 +219,14 @@ public final class Tables {
         return !mark;
     }
 
-    private static void side(double x0, double y0, double x1, double y1, List<Rule> out) {
-        if (Math.abs(y1 - y0) <= 0.5 && Math.abs(x1 - x0) >= MIN_RULE)
-            out.add(new Rule(true, (y0 + y1) / 2, Math.min(x0, x1), Math.max(x0, x1)));
-        else if (Math.abs(x1 - x0) <= 0.5 && Math.abs(y1 - y0) >= MIN_RULE)
-            out.add(new Rule(false, (x0 + x1) / 2, Math.min(y0, y1), Math.max(y0, y1)));
+    /** A stroked side: a rule when it is long and axis-aligned. False when it is slanted — a stroke that is no
+     *  rule and no tick (a short axis-aligned one) either, the stuff of a curve or an arrow. */
+    private static boolean side(double x0, double y0, double x1, double y1, List<Rule> out) {
+        double dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+        if (dy <= 0.5 && dx >= MIN_RULE) out.add(new Rule(true, (y0 + y1) / 2, Math.min(x0, x1), Math.max(x0, x1)));
+        else if (dx <= 0.5 && dy >= MIN_RULE) out.add(new Rule(false, (x0 + x1) / 2, Math.min(y0, y1), Math.max(y0, y1)));
+        else return dx <= 0.5 || dy <= 0.5;
+        return true;
     }
 
     /** A filled sub-path: when it is an axis-aligned box, a thin one is a rule along its length, a wider one gives
@@ -330,7 +333,7 @@ public final class Tables {
     // ── 1 · grids ──────────────────────────────────────────────────────────────
 
     /** The ruled grids: cells closed by four rules, grouped by shared corners, read on their own lines. */
-    private static List<Table> grids(int page, List<Rule> hs, List<Rule> vs, List<OCDText> runs, Map<OCDText, JxTransform> frames) {
+    private static List<Table> grids(int page, List<Rule> hs, List<Rule> vs, List<JxRect> marks, List<OCDText> runs, Map<OCDText, JxTransform> frames) {
         List<double[]> pts = new ArrayList<>();                                    // the crossings
         for (Rule h : hs) for (Rule v : vs)
             if (v.at() >= h.lo() - SNAP && v.at() <= h.hi() + SNAP && h.at() >= v.lo() - SNAP && h.at() <= v.hi() + SNAP)
@@ -392,6 +395,8 @@ public final class Tables {
             double area = g.stream().mapToDouble(c -> c.width() * c.height()).sum();
             double box = drawn.width() * drawn.height();
             if (area < TILED * box || area > (2 - TILED) * box) continue;              // cells that do not tile a box, or overlap: a chart's bars and tags
+            if (crossed(g, marks) || overlap(g)) continue;                             // a plot: its curve runs across the
+                                                                                       // cells, its legend box over its guides
             List<Piece> ps = pieces(runs, frames, drawn, xs);
             List<Cell> table = new ArrayList<>();
             for (JxRect c : g) {
@@ -684,6 +689,35 @@ public final class Tables {
         if (!b.intersects(box)) return false;
         JxRect i = b.intersection(box);
         return i.width() * i.height() * 2 >= b.width() * b.height();
+    }
+
+    /** Whether a drawing that is no rule — a curve, a slanted stroke, a bar, a picture — reaches across a cell's
+     *  border: a table holds words, and a mark in a cell stays in it; a plot's frame and guides close boxes, and its
+     *  curve crosses them. */
+    private static boolean crossed(List<JxRect> cells, List<JxRect> marks) {
+        for (JxRect m : marks) {
+            boolean in = false, held = false;
+            for (JxRect c : cells) {
+                if (!c.intersects(m)) continue;
+                in = true;
+                if (c.inflate(SNAP, SNAP).contains(m)) { held = true; break; }
+            }
+            if (in && !held) return true;
+        }
+        return false;
+    }
+
+    /** Whether two cells cover the same ground: a grid's cells tile its box; a plot's frame, dashed guides and
+     *  legend box close boxes that cross into each other (GeoTopo's sine chart: two cells held one formula). */
+    private static boolean overlap(List<JxRect> cells) {
+        for (int i = 0; i < cells.size(); i++)
+            for (int j = i + 1; j < cells.size(); j++) {
+                JxRect a = cells.get(i), b = cells.get(j);
+                if (!a.intersects(b)) continue;
+                JxRect x = a.intersection(b);
+                if (x.width() > SNAP && x.height() > SNAP) return true;
+            }
+        return false;
     }
 
     /** Page-space boxes of a level's paragraphs and runs, by id; returns the level's union. */
