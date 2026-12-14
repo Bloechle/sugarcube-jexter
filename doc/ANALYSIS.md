@@ -46,7 +46,7 @@ the HOST** (§ 8) — the geometric pass does not guess them. A displayed formul
 maths font, it becomes a `FORMULA` the reflow draws as the page draws it (`Formulas`, 6d); its MathML is the
 host's pass's. Figures are placed by geometry (`Figures`,
 6b), with the caption set against each one; so are the tables the page draws (`Tables`, 6c); list items are
-read from geometry too (`Lists`: a marker set off its text, a hang or an indent). Enumerator-bold heading motifs (bold lead, long regular title)
+read from geometry too (`Lists`: a marker set off its text, a hang, an indent or a column of the same bullet). Enumerator-bold heading motifs (bold lead, long regular title)
 are likewise deferred to a future custom-rules re-pass; the whole-line-bold guard stays. Ambiguous numbering and unusual layouts are left to the human in
 the interactive structure editor.
 
@@ -279,7 +279,11 @@ establish.
   first line opens on a marker — a bullet glyph or a short enumerator, by character class
   (`core.ListMarker`), in the line's own size — AND the page sets it as an item: the marker stands off
   its text by a gap wider than the line's word spaces, the wrapped lines hang past it, or the block is
-  indented from the text it follows (or set where the item before it was). A paragraph that only opens
+  indented from the text it follows (or set where the item before it was), or it heads a column of the
+  same bullet, set where it is with nothing going back left of it in between (LaTeX's itemize: a dash a
+  word space from its text, flush with nothing; an enumerator never repeats, so « z. B. » / « z. z. »
+  stay words). A bullet may be set a little smaller than its text (Word's Symbol bullet is 0.84 of it).
+  A paragraph that only opens
   on « 1. », flush with its text, or whose wrapped lines go back to the margin (a line of dialogue), stays
   a paragraph; a bare number needs the gap. `Segmenter` cuts a block where an item opens; the shared
   `Paragraphs` groups consecutive items into one list, ordered when the marker holds a letter or digit.
@@ -724,7 +728,7 @@ confidence; everything else is deferred to a model's pass in the host (§ 8) or 
 - headings — typographic recurrence (`FontProfile`); everything else is a paragraph
 - figures — pictures the body shows, grown into zones free of body copy (`Figures`), and the caption set
   right under or over each one
-- lists — items set off by a marker, a hang or an indent (`Lists`)
+- lists — items set off by a marker, a hang, an indent or a column of the same bullet (`Lists`)
 - tables — the ones the page draws: a ruled grid, or three rules / bands with columns in the white (`Tables`, 6c)
 - displayed formulas — regions set in a maths font, drawn as the page draws them (`Formulas`, 6d)
 

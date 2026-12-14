@@ -1377,6 +1377,12 @@ public final class Gates {
             var ul = java.util.regex.Pattern.compile("(?s)<ul>(.*?)</ul>").matcher(book);  // its bullet a little smaller than its text
             if (!ul.find() || ul.group(1).split("<li>", -1).length - 1 != 3) bad.add("the three tabbed bullets are no <ul> of three items");
         }
+        if (name.startsWith("doc_bullets_dashed")) {             // a column of dashes: each line that opens one is an item
+            var ul = java.util.regex.Pattern.compile("(?s)<ul>(.*?)</ul>").matcher(book);
+            if (!ul.find() || ul.group(1).split("<li>", -1).length - 1 != 4 || !ul.group(1).contains("before dark"))
+                bad.add("the four dashed items are no <ul> of four, the first, one line long, among them");
+            if (!opens(book, "A boat away")) bad.add("the paragraph after the dashed list is no paragraph of its own");
+        }
         if (name.startsWith("doc_indented")) {                   // paragraphs parted by a first-line indent alone
             List<String> md = new String(to(src, "md"), StandardCharsets.UTF_8).lines().map(String::strip).filter(l -> !l.isEmpty()).toList();
             for (String w : List.of("Alder", "Birch", "Cedar", "Damson", "Elder", "Fir", "Gorse", "Hazel"))

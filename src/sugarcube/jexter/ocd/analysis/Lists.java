@@ -4,6 +4,8 @@ import sugarcube.jexter.core.ListMarker;
 import sugarcube.jexter.ocd.analysis.Segmenter.Block;
 import sugarcube.jexter.ocd.analysis.Segmenter.Line;
 
+import java.util.List;
+
 /**
  * The one authority on list items: which text block is an ITEM of a list, and whether that list is ordered.
  *
@@ -11,7 +13,8 @@ import sugarcube.jexter.ocd.analysis.Segmenter.Line;
  * or a short enumerator, {@code 1.}, {@code b)}, {@code (iv)}), in the line's own size, AND the page sets it as an
  * item: the marker stands off its text by a gap wider than the line's
  * word spaces ({@link Line#enumLead}), the lines after the first hang under the text past the marker, or the
- * block is indented from the text it follows. A paragraph that merely opens on « 1. » or a dash, flush with
+ * block is indented from the text it follows, or it heads a column of the same bullet ({@link #siblings},
+ * {@link #heads}). A paragraph that merely opens on « 1. » or a dash, flush with
  * the text around it, stays a paragraph, and so does one whose wrapped lines go back to the margin (a first-line
  * indent: a line of dialogue opening on a dash). The marker's text says nothing else: no word, no list of numerals.
  * {@link Segmenter} cuts a block where an item opens ({@link #opens}); the structure builders group the items.
@@ -56,6 +59,33 @@ final class Lists {
         double em = Math.max(ln.size, 1);
         return ln.enumLead || ln.bounds.x() >= prev.bounds.x() + INDENT * em
             || !Double.isNaN(itemX) && Math.abs(ln.bounds.x() - itemX) <= SAME_X * em;
+    }
+
+    /** {@code leaf.get(i)} opens on a bullet and the next line of {@code leaf} opening on a marker opens on the SAME
+     *  one, at the same place, with no line between them going back left of it: a column of bullets, each an item
+     *  — LaTeX's itemize sets its dash a word space from the text and flush with nothing around it. */
+    static boolean siblings(List<Line> leaf, int i) {
+        Line ln = leaf.get(i);
+        String m = lead(ln);
+        if (m == null || ordered(m)) return false;                // an enumerator never repeats: « z. B. », « z. z. » are words
+        double em = Math.max(ln.size, 1);
+        for (Line next : leaf.subList(i + 1, leaf.size())) {
+            if (next.bounds.x() < ln.bounds.x() - 0.2 * em) return false;
+            String n = lead(next);
+            if (n != null) return n.equals(m) && Math.abs(next.bounds.x() - ln.bounds.x()) <= 0.2 * em;
+        }
+        return false;
+    }
+
+    /** {@code before}, the block read just before the item {@code b} that opens a list, is that list's first item:
+     *  it opens on the same marker, where {@code b} does, and none of its lines goes back left of it — a one-line
+     *  item with nothing to show it is one but the column of bullets it heads. */
+    static boolean heads(Block before, Block b, String marker) {
+        if (before == null || before.lines.isEmpty() || before.page != b.page) return false;
+        Line first = before.lines.get(0);
+        double em = Math.max(b.size, 1);
+        if (ordered(marker) || !marker.equals(lead(first)) || Math.abs(first.bounds.x() - b.bounds.x()) > 0.2 * em) return false;
+        return before.lines.stream().allMatch(l -> l.bounds.x() >= first.bounds.x() - 0.2 * em);
     }
 
     /** {@code ln} opens on a marker as the page sets one — what {@link Segmenter} asks before reading an indent:

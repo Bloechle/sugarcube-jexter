@@ -189,8 +189,9 @@ public final class Segmenter {
         List<List<Line>> segments = new ArrayList<>();
         List<Line> seg = null; Line prev = null;
         double itemX = Double.NaN;                                   // where the last list item of the leaf started
-        for (Line ln : leaf) {
-            boolean item = Lists.opens(ln, prev, itemX);
+        for (int i = 0; i < leaf.size(); i++) {
+            Line ln = leaf.get(i);
+            boolean item = Lists.opens(ln, prev, itemX) || Lists.siblings(leaf, i);
             if (item) itemX = ln.bounds.x();
             double hi = Math.max(ln.size, prev == null ? 0 : prev.size), lo = Math.min(ln.size, prev == null ? 0 : prev.size);
             boolean hard = seg == null

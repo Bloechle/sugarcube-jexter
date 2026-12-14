@@ -71,6 +71,7 @@ final class Fixtures {
         FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
         FEATURES.put("doc_lists", (Whole) Fixtures::lists);
         FEATURES.put("doc_bullets_tabbed", (Whole) Fixtures::bulletsTabbed);
+        FEATURES.put("doc_bullets_dashed", (Whole) Fixtures::bulletsDashed);
         FEATURES.put("doc_captions", (Whole) Fixtures::captions);
         FEATURES.put("doc_front_matter", (Whole) Fixtures::frontMatter);
         FEATURES.put("doc_ruled_table", (Whole) Fixtures::ruledTable);
@@ -487,6 +488,33 @@ final class Fixtures {
             }
             y -= 13;
             text(cs, f, 11, x, y, "Each of them is still in use somewhere, kept by someone who learnt on it."); y -= 15;
+        }
+    }
+
+    /**
+     * Items as LaTeX's itemize sets them at its second level: a dash a word space from the text, the dashes set left
+     * of the paragraph's first-line indent and flush with nothing around them; the first item one line long, the
+     * second wrapping under its text. Nothing but the column of dashes says the first line is an item.
+     */
+    private static void bulletsDashed(Doc d) throws IOException {
+        try (var cs = d.page(A4)) {
+            PDFont f = d.sans();
+            float x = 20 * MM, y = H - 30 * MM;
+            text(cs, f, 11, x, y, "The harbour keeps a ledger of its boats, written by the keeper every evening of the"); y -= 13;
+            text(cs, f, 11, x, y, "season, and each line of it says what the boat did that day."); y -= 13;
+            text(cs, f, 11, x + 15, y, "The ledger uses four words, one for each kind of day:"); y -= 22;
+            String[][] items = {
+                { "\"out\" - the boat left the harbour and came back before dark" },
+                { "\"late\" - the boat came back after dark, its lights lit, and the keeper", "waited on the jetty until it was moored" },
+                { "\"in\" - the boat stayed at its mooring all day" },
+                { "\"away\" - the boat spent the night at another harbour" } };
+            float dash = f.getStringWidth("\u2013") / 1000 * 11, space = f.getStringWidth(" ") / 1000 * 11 * 1.6f;
+            for (String[] it : items) {
+                text(cs, f, 11, x + 6, y, "\u2013"); text(cs, f, 11, x + 6 + dash + space, y, it[0]); y -= 13;
+                if (it.length > 1) { text(cs, f, 11, x + 6 + dash + space, y, it[1]); y -= 13; }
+            }
+            y -= 9;
+            text(cs, f, 11, x + 15, y, "A boat away for three nights is reported to the harbour master."); y -= 13;
         }
     }
 

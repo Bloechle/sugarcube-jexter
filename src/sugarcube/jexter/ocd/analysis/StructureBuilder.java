@@ -201,6 +201,14 @@ public final class StructureBuilder {
             boolean ordered = Lists.ordered(marker);
             if (!listOpen || list.ordered() != ordered || !Lists.sameList(b, itemX)) {
                 list = new OCDStructNode(OCDStructNode.Type.LIST).ordered(ordered);
+                boolean heads = lastP != null && container.children().getLast() == lastP && lastP.refs().size() == last.nodeIds.size()
+                        && Lists.heads(last, b, marker);         // a paragraph of that one block only
+                if (heads) {                                  // the paragraph before it was its first item
+                    container.children().removeLast();
+                    OCDStructNode first = new OCDStructNode(OCDStructNode.Type.ITEM);
+                    for (OCDStructNode.Ref r : lastP.refs()) first.addRef(r.page(), r.nodeId());
+                    list.add(first);
+                }
                 container.add(list);
                 listFrom = reference;
             }

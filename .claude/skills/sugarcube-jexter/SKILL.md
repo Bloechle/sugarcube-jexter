@@ -633,8 +633,10 @@ Analysis (`ocd.analysis`)
   `Lists` reads an item from geometry, `Figures` places the body's pictures and their captions by geometry
   (doc/ANALYSIS.md 6b), gates FIGURES and REFLOW.
 - **A list item is set as one, not only worded as one.** A marker alone (« 1. », « – ») opens many a paragraph:
-  the item needs a gap after it, a hang or an indent, and its wrapped lines never go back to the margin (a line
-  of dialogue). TeX's fragmented formulas tried every shape of false item: a single letter « Q. », a bare « 0 »,
+  the item needs a gap after it, a hang, an indent or a column of the same BULLET under it (never an
+  enumerator: a glossary's « z. B. », « z. z. » read as one), and its wrapped lines never go back to the margin (a line
+  of dialogue). Real Word and LaTeX lists (docling's multi_page, 2305.03393) showed the two cases the fixtures had
+  missed: a bullet 0.84 of its text a tab before it, and a one-line first item with only the column to say so. TeX's fragmented formulas tried every shape of false item: a single letter « Q. », a bare « 0 »,
   a raised « ◦ » (interior), Adobe's bracket pieces U+F8E5–F8FF and primes — each is excluded by geometry or by
   character class (`ListMarker`). A FIGURE read after an item goes after its LIST: a `<figure>` in a `<ul>` broke
   epubcheck.
