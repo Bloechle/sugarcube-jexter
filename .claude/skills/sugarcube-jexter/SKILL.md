@@ -588,9 +588,10 @@ Analysis (`ocd.analysis`)
   the model and the PDF writer carry as vectors: postponed (not essential, and fidelity is at stake).
   Also on GeoTopo: TikZ's « m S S » (the second S strokes no path) made 43 paths with no segment, each holding a
   reading slot the container could not give back — no longer imported, the container now reads back as written.
-  FIGURES checks that no painted leaf is read by two elements; GeoTopo went from 140 to 15. Left: page 23's
-  legend box (a frame round swatches and three words) is read as a ruled TABLE whose cells share runs, and on
-  page 79 a FORMULA and a CAPTION take runs the FIGURE also holds (passes after `Figures`). UA's read-back then
+  FIGURES checks that no painted leaf is read by two elements; GeoTopo went from 140 to 2. Page 23's sine chart
+  (frame, dashed guides, legend box) was a ruled TABLE: a grid a drawing crosses, or whose cells overlap, is no
+  table now (`vector_chart`). Left: on page 79 a FORMULA and a CAPTION take runs the FIGURE also holds (passes
+  after `Figures`). UA's read-back then
   differs at a formula whose pieces the tagged PDF's own analysis orders otherwise: tried, cutting a marked
   sequence where the reading goes back changed nothing — reverted. FURNITURE: the outline reads running heads.
   Gate READ's « redrawn: the container drifts when written again » failed twice in about ten runs on 2026-12-13.
