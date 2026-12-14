@@ -628,6 +628,9 @@ public final class Gates {
             if (e.getKey().endsWith(".xhtml") && new String(e.getValue(), StandardCharsets.UTF_8).contains("jx-text"))
                 bad.add(e.getKey() + ": a text layer written without the option textLayer");
         if (plain.containsKey("OEBPS/layer.css")) bad.add("the default replica carries the text layer's sheet");
+        for (int p = 1; p <= model.pageCount(); p++)                                            // a reader shows a page's title
+            if (!new String(plain.getOrDefault(String.format("OEBPS/pages/page-%03d.xhtml", p), new byte[0]), StandardCharsets.UTF_8)
+                    .contains("<title>Page " + p + "</title>")) { bad.add("page " + p + " of the default replica is not titled « Page " + p + " »"); break; }
         Map<String, byte[]> m = entries(Conversion.convert(src, "epub", Map.of("textLayer", "true")).bytes());   // the option's replica
         String opf = new String(m.getOrDefault("OEBPS/content.opf", new byte[0]), StandardCharsets.UTF_8);
         String nav = new String(m.getOrDefault("OEBPS/nav.xhtml", new byte[0]), StandardCharsets.UTF_8);

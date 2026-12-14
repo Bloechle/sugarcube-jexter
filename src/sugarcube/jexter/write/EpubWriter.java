@@ -132,7 +132,7 @@ public final class EpubWriter {
                     %s
                     </body>
                     </html>
-                    """.formatted("OCDPage " + i, fmt(page.displayWidth()), fmt(page.displayHeight()), svg);
+                    """.formatted("Page " + i, fmt(page.displayWidth()), fmt(page.displayHeight()), svg);
             zip.deflated(OCDVocab.pagePath(i++), xhtml);
         }
     }
