@@ -235,6 +235,21 @@ images without `/Interpolate` are nearest-neighbor. **Fix:** set
 `KEY_INTERPOLATION = NEAREST_NEIGHBOR` for image draws (restore after), matching
 the reference; reserve smoothing for images that actually set `/Interpolate`.
 
+## Reduced image loses its thin rules (reference keeps them)
+
+The opposite case: a 600 dpi screenshot shown a sixth of its size. Nearest-neighbour (or a plain bicubic
+draw) samples one picture pixel in six, so its one-pixel table rules and small type vanish or break up,
+while PDFBox keeps them. **Cause:** PDFBox uses nearest only when it ENLARGES a picture; reduced past half
+(`PDFRenderer` downscaling threshold 0.5) it first averages it to its drawn size
+(`Image.getScaledInstance(…, SCALE_SMOOTH)`). `OCDRenderer.paintImage` does the same, the averaged copy cached
+by size (fixture `image_reduced`; 2203.01017's figures on pages 13–16 went from 3.8–5.6 % to 0).
+
+## PDFBox paints nothing where poppler paints a figure
+
+2203.01017 pages 1 and 8: a transparency group with no `/CS` makes PDFBox throw (« Expected a name or array but
+got: null ») and leave the whole figure blank. Our render draws it, as poppler does: a red PIXELS there (and
+« ink differs in the written PDF ») is PDFBox's blind spot, checked by rendering the same page with poppler.
+
 ---
 
 ## The model is correct but the SVG/EPUB markup is wrong (emit-side geometry)

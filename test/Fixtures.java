@@ -92,6 +92,7 @@ final class Fixtures {
         FEATURES.put("image_png_alpha", (Page) Fixtures::pngAlpha);
         FEATURES.put("image_cmyk_jpeg", (Page) Fixtures::jpegCmyk);
         FEATURES.put("image_1bit", (Page) Fixtures::bilevel);
+        FEATURES.put("image_reduced", (Page) Fixtures::reduced);
         FEATURES.put("image_pictures", (Page) Fixtures::pictures);
         FEATURES.put("image_shared", (Whole) Fixtures::sharedImages);
         FEATURES.put("font_subsets", (Whole) Fixtures::fontSubsets);
@@ -1106,6 +1107,20 @@ final class Fixtures {
             writer.write(null, new IIOImage(r, null, null), null);
         } finally { writer.dispose(); }
         cs.drawImage(JPEGFactory.createFromByteArray(d.pdf, bytes.toByteArray()), 20 * MM, H - 90 * MM, 70 * MM, 45 * MM);
+    }
+
+    /** A screenshot at 600 dpi shown a sixth of its size: a table of one-pixel rules, every one of which falls
+     *  between the pixels a renderer samples unless the picture is first averaged down (PDFBox's way). */
+    private static void reduced(Doc d, PDPageContentStream cs) throws IOException {
+        BufferedImage img = new BufferedImage(1800, 1200, BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(java.awt.Color.WHITE); g.fillRect(0, 0, 1800, 1200);
+            g.setColor(new java.awt.Color(0x1F3FBF));
+            for (int x = 0; x < 1800; x += 41) g.fillRect(x, 0, 2, 1200);
+            for (int y = 0; y < 1200; y += 37) g.fillRect(0, y, 1800, 2);
+        } finally { g.dispose(); }
+        cs.drawImage(LosslessFactory.createFromImage(d.pdf, img), 20 * MM, H - 120 * MM, 108 * MM, 72 * MM);
     }
 
     private static void bilevel(Doc d, PDPageContentStream cs) throws IOException {

@@ -546,12 +546,37 @@ public final class OCDRenderer {
         // (top-down) into the unit square (Y-up): (0,0)->(0,1), (w,h)->(1,0).
         AffineTransform saved = g.getTransform();
         Object savedInterp = g.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g.translate(0, 1);
         g.scale(1.0 / bi.getWidth(), -1.0 / bi.getHeight());
-        g.drawImage(bi, 0, 0, null);
+        AffineTransform device = g.getTransform();               // a picture pixel → device pixels
+        double sx = Math.hypot(device.getScaleX(), device.getShearY()), sy = Math.hypot(device.getShearX(), device.getScaleY());
+        int dw = (int) Math.round(bi.getWidth() * sx), dh = (int) Math.round(bi.getHeight() * sy);
+        if (bi.getWidth() <= dw || bi.getHeight() <= dh)       // enlarged: its pixels stay square, as PDFBox draws them
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        if ((sx < DOWNSCALE || sy < DOWNSCALE) && dw >= 1 && dh >= 1) {
+            // reduced to under half: a picture's thin rules and small type would fall between the pixels a bicubic
+            // filter samples, so it is first averaged to its drawn size — PDFBox's way (Image.SCALE_SMOOTH)
+            String key = ref + "@" + dw + "x" + dh;
+            BufferedImage small = cache.get(key);
+            if (small == null) { small = smooth(bi, dw, dh); cache.put(key, small); }
+            g.scale((double) bi.getWidth() / dw, (double) bi.getHeight() / dh);
+            g.drawImage(small, 0, 0, null);
+        } else g.drawImage(bi, 0, 0, null);
         g.setTransform(saved);
         if (savedInterp != null) g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, savedInterp);
+    }
+
+    /** Device pixels per picture pixel under which a picture is averaged down before it is drawn (PDFBox's own
+     *  threshold, {@code PDFRenderer.setImageDownscalingOptimizationThreshold}). */
+    private static final double DOWNSCALE = 0.5;
+
+    /** {@code bi} averaged down to {@code w} × {@code h}. */
+    private static BufferedImage smooth(BufferedImage bi, int w, int h) {
+        java.awt.Image scaled = bi.getScaledInstance(w, h, java.awt.Image.SCALE_SMOOTH);
+        BufferedImage out = new BufferedImage(w, h, bi.getColorModel().hasAlpha() ? BufferedImage.TYPE_INT_ARGB_PRE : BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        try { g.setComposite(AlphaComposite.Src); g.drawImage(scaled, 0, 0, null); } finally { g.dispose(); }
+        return out;
     }
 
     private static void paintText(Graphics2D g, OCDText t, OCDDocument doc) {
