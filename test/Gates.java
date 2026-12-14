@@ -801,10 +801,10 @@ public final class Gates {
     private static void furnitureRefs(OCDStructNode n, OCDDocument model, List<String> hits) {
         for (var r : n.refs()) {
             OCDNode x = model.page(r.page()).nodes().filter(q -> r.nodeId().equals(q.id())).findFirst().orElse(null);
-            if (x != null && x.stream().filter(OCDText.class::isInstance).map(OCDText.class::cast)
-                    .filter(t -> t.text() != null && !t.text().isBlank())
-                    .allMatch(t -> "page-header".equals(t.role()) || "page-footer".equals(t.role()))
-                    && x.stream().anyMatch(OCDText.class::isInstance)) hits.add(r.nodeId());
+            List<OCDText> words = x == null ? List.of() : x.stream().filter(OCDText.class::isInstance).map(OCDText.class::cast)
+                    .filter(t -> t.text() != null && !t.text().isBlank()).toList();      // a run of no word reads nothing
+            if (!words.isEmpty() && words.stream().allMatch(t -> "page-header".equals(t.role()) || "page-footer".equals(t.role())))
+                hits.add(r.nodeId());
         }
         for (OCDStructNode c : n.children()) furnitureRefs(c, model, hits);
     }
