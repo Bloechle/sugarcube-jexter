@@ -280,6 +280,12 @@ Import (`pdfimport`)
   own way. `GlyphNames` maps them by name (data, never a guess); `negationslash` is an overlay painted BEFORE its
   base, moved after it at read-out (`OCDIndex`) so NFKC composes ≠. A brace's tip or a radical's extension stays
   unmapped: a formula's layout is the model's pass, not the importer's.
+- **A glyph painted as an outline is written ONCE** (`PdfWriter.glyphForm`): the default PDF (text as outlines) wrote
+  every placement's whole path — a 62-page booklet 0.4 MB → 7.4 MB, a 145-page one 3.3 → 11.7. Each filled glyph is
+  now a form of its em outline, drawn by name under the same matrix, inheriting the colour (0.9 and 1.6 MB); a
+  stroked glyph is still written out (its pen would have to bound the form). The written PDF was gated by NOTHING
+  until then: PIXELS now renders it against the source, measured against the page's INK — a page-share threshold
+  let a PDF whose every glyph was clipped away pass (text is a fraction of a page).
 - **A written PDF's ToUnicode is the model's text, glyph by glyph** (`PdfWriter.toUnicode`): the compiled face is
   embedded whole (the model's font is already the document's subset: sizes within 0.1 % on five books) and its
   ToUnicode says what each glyph reads. PDFBox's own maps a code back through the cmap — one glyph a character — so

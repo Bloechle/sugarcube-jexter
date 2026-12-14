@@ -100,7 +100,7 @@ what a tab shows, recount its figures (never copy them), revise its date, and op
   read by `core.JxBuild` (`Conversion --version`), so a service embedding the jar can say which build it runs.
 - **Test** — `node nimbus-jexter.cjs --run=test` (what CI runs, any OS): compiles into `target/classes`, then
   `test/Gates.java` writes the fixture corpus into `target/corpus` (`test/Fixtures.java`, PDFBox only) and gates it — REPRO, ROUTE, STABLE, MODEL, TIERS,
-  NAV, TAGS, PIXELS (the model's render against PDFBox's and against the direct render), LAYERS, AGAIN (a second analysis
+  NAV, TAGS, PIXELS (the model's render against PDFBox's and against the direct render; the written PDF against the source, by its ink), LAYERS, AGAIN (a second analysis
   changes nothing), FURNITURE, STRADDLE, CLIPS, COPY, DRAWN, WORDS, EDITED, FIGURES, BOOK, TABLES (a table drawn with rules or bands, cell by cell), REFLOW (what the reflow book says:
   marks, lists, captions, the page-list, the bookmarks' order, a ruled table, a tagged TOC, paragraphs parted by an indent alone — and its look: a line set alone takes no indent, the sheet's limits, the chapter sections, the fonts, the package's accessibility claims, the measured identity), FIXED (the default replica carries no layer; with `textLayer`, the accessible fixed-layout EPUB: the facsimile
   unchanged and hidden, every block's words in the text layer in reading order, no furniture, the links, the page breaks,

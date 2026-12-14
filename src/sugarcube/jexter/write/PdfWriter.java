@@ -88,6 +88,7 @@ public final class PdfWriter {
     private final boolean selectable;
     private final Map<String, PDFont> fonts = new HashMap<>();
     private final Map<String, PDImageXObject> images = new HashMap<>();
+    private final Map<OCDGlyph, org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject> glyphForms = new java.util.IdentityHashMap<>();
     private final PdfTags tags;              // null = untagged
     private int pageIndex;
 
@@ -384,19 +385,41 @@ public final class PdfWriter {
             AffineTransform at = new AffineTransform(base);
             at.translate(gl.x(), 0);
             at.scale(fs, fs);
-            paintGlyph(cs, fg.outline(), at, doFill, doStroke);
+            paintGlyph(cs, fg, at, doFill, doStroke);
         }
     }
 
-    /** Emit one glyph outline under {@code at} and paint it by fill / stroke / both. */
-    private void paintGlyph(PDPageContentStream cs, JxPath outline, AffineTransform at, boolean doFill, boolean doStroke) throws IOException {
+    /** Paint one glyph's outline under {@code at} by fill / stroke / both. A filled glyph — nearly every one — is
+     *  written ONCE, as a form of its outline in em, and drawn by its name wherever it is painted: written out at
+     *  every placement, a 62-page booklet's text took 7.4 MB where its source took 0.4. The form's content is the
+     *  very path and fill, under the same matrix, and inherits the colour: the same pixels. A stroked glyph is
+     *  written out (its pen would have to bound the form). */
+    private void paintGlyph(PDPageContentStream cs, OCDGlyph glyph, AffineTransform at, boolean doFill, boolean doStroke) throws IOException {
         cs.saveGraphicsState();
         cs.transform(new Matrix(at));
-        emitGeom(cs, outline);
-        if (doFill && doStroke) cs.fillAndStroke();
-        else if (doStroke)      cs.stroke();
-        else                    cs.fill();
+        if (!doStroke) cs.drawForm(glyphForm(glyph));
+        else {
+            emitGeom(cs, glyph.outline());
+            if (doFill) cs.fillAndStroke(); else cs.stroke();
+        }
         cs.restoreGraphicsState();
+    }
+
+    /** The filled outline of {@code glyph} as a form in em space, made once per document. */
+    private org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject glyphForm(OCDGlyph glyph) throws IOException {
+        var form = glyphForms.get(glyph);
+        if (form != null) return form;
+        // an appearance stream IS a form XObject, and the one form PDFBox opens a PDPageContentStream on
+        var ap = new org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream(pdf);
+        var b = glyph.outline().bounds();
+        ap.setBBox(new PDRectangle((float) Math.floor(b.getMinX()) - 1, (float) Math.floor(b.getMinY()) - 1,
+                (float) Math.ceil(b.getWidth()) + 3, (float) Math.ceil(b.getHeight()) + 3));
+        try (PDPageContentStream fc = new PDPageContentStream(pdf, ap)) {
+            emitGeom(fc, glyph.outline());
+            fc.fill();
+        }
+        glyphForms.put(glyph, ap);
+        return ap;
     }
 
     /** Stroke graphics state for an em-scaled glyph outline: the pen is in text space, the outline in em. */
@@ -493,7 +516,7 @@ public final class PdfWriter {
                     AffineTransform at = new AffineTransform(base);
                     at.translate(gl.x(), 0);
                     at.scale(fs, fs);
-                    paintGlyph(cs, fg.outline(), at, doFill, doStroke);
+                    paintGlyph(cs, fg, at, doFill, doStroke);
                 }
             }
         }

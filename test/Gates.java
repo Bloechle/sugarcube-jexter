@@ -14,7 +14,8 @@
 //             and a tree that marks little of the text (a layout program's skeleton, a few tagged objects)
 //             is no structure at all: the page is read as untagged.
 //   PIXELS    the model paints what PDFBox paints (< 1 % of a page off), and the direct renderer agrees
-//             with the model's render (< 0.25 %): a gap there is lost in the model, not in the painting.
+//             with the model's render (< 0.25 %): a gap there is lost in the model, not in the painting; and the
+//             written PDF (the default, its glyphs as forms) paints the source (< 5 % of the page's ink).
 //   FURNITURE running heads and folios stay on the page and out of every structure the writers read — and a
 //             section heading at the top of every page, the same words but its number, is no running head;
 //             a paragraph the press cut at the foot of a page or of a column reads as one.
@@ -543,17 +544,36 @@ public final class Gates {
      *  must agree with the model's render to 0.25 %: a gap there is lost in the model, not in the painting. */
     private static List<String> pixels(File pdf, OCDDocument model) throws Exception {
         List<String> bad = new ArrayList<>();
-        try (PDDocument src = Loader.loadPDF(pdf)) {
-            PDFRenderer reference = new PDFRenderer(src);
+        try (PDDocument src = Loader.loadPDF(pdf);
+             PDDocument written = Loader.loadPDF(Conversion.convert(model, "pdf", Map.<String, String>of()).bytes())) {
+            PDFRenderer reference = new PDFRenderer(src), again = new PDFRenderer(written);
             reference.setAnnotationsFilter(a -> false);
+            again.setAnnotationsFilter(a -> false);
             for (int i = 0; i < src.getNumberOfPages(); i++) {
-                BufferedImage ocd = OCDRenderer.render(model.page(i), model, 72, false);
-                double ref = differs(reference.renderImage(i, 1f), ocd), direct = differs(PdfRenderer.render(src, i, 72), ocd);
+                BufferedImage ocd = OCDRenderer.render(model.page(i), model, 72, false), source = reference.renderImage(i, 1f);
+                double ref = differs(source, ocd), direct = differs(PdfRenderer.render(src, i, 72), ocd);
                 if (ref > 1)     bad.add(String.format("page %d: %.2f %% of pixels differ from PDFBox", i + 1, ref));
                 if (direct > 0.25) bad.add(String.format("page %d: %.2f %% of pixels differ from the direct render", i + 1, direct));
+                // the written PDF (the default: text as glyph outlines, each glyph a form drawn by name) paints the
+                // source — measured against the page's INK, since a lost line of text is a fraction of a page
+                double out = i < written.getNumberOfPages() ? differs(source, again.renderImage(i, 1f)) / Math.max(inked(source), 0.01) * 100 : 100;
+                if (out > INK_OFF) bad.add(String.format("page %d: %.1f %% of the ink differs in the written PDF", i + 1, out));
             }
         }
         return bad;
+    }
+
+    /** What the written PDF may differ from its source, as a share of the source's ink (anti-aliasing at most). */
+    private static final double INK_OFF = 5;
+
+    /** Percentage of pixels that carry ink: some channel darker than 191. */
+    private static double inked(BufferedImage a) {
+        long n = 0;
+        for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++) {
+            int p = a.getRGB(x, y);
+            if (((p >> 16) & 255) < 192 || ((p >> 8) & 255) < 192 || (p & 255) < 192) n++;
+        }
+        return 100.0 * n / Math.max(1, (long) a.getWidth() * a.getHeight());
     }
 
     /** Percentage of pixels (over the common area) whose largest channel difference exceeds 64. */
