@@ -297,6 +297,9 @@ public final class StructureBuilder {
         if (next == null || next.page != b.page || isRunning(b) || b.lines.size() != 1 || !hasAlphaWord(b.text())) return false;
         FontProfile.Style s = styleOf(b, doc);
         if (!s.bold() || !fp.isElevated(s) || fp.isTitle(s)) return false;
+        for (Segmenter.Line ln : b.lines)                           // bold as a WHOLE: a bold lead-in opening a
+            for (OCDText t : ln.runs)                               // line of running text is no label of its own
+                if (!t.text().isBlank() && !FontProfile.styleOfLine(List.of(t), doc).bold()) return false;
         FontProfile.Style n = styleOf(next, doc);
         return !fp.isElevated(n) && n.size() > 0 && next.lines.size() >= 2 && next.bounds.maxY() <= b.bounds.y() + 1
                 && Math.abs(next.bounds.x() - b.bounds.x()) <= Math.max(1, b.size);

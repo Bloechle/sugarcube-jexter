@@ -13,6 +13,9 @@ python scripts/fetch_corpus.py --source pdfjs --pick rotation.pdf cmykjpeg.pdf
 python scripts/fetch_corpus.py --source horrors --grep tag --max 5
 ```
 
+Real documents for a before/after of the analysis and the reflow (headings, line-by-line paragraphs, tables,
+spaces): `scripts/real_corpus.sh` then `scripts/reflow_diff.py` — SKILL.md, « A rule learnt on one document ».
+
 The GitHub API is rate-limited (60 req/h unauthenticated); set `GITHUB_TOKEN` for
 5000/h. The `--curated` set downloads straight from raw URLs (no API), so it works
 even when rate-limited.

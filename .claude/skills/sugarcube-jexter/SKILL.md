@@ -600,6 +600,15 @@ Analysis (`ocd.analysis`)
   equal and only the ZIP entries' times apart (`JxZip` stamps `JxClock`, two-second steps) — the gates pin
   `SOURCE_DATE_EPOCH`, a harness of your own must too. If it comes back, keep the two containers and diff their
   members before anything else.
+- **A rule learnt on one document is a rule learnt on nothing** (Jean-Luc, 2026-12-14: « pas de surapprentissage,
+  rester générique »). Before a heuristic change is pushed, run it BEFORE and AFTER over real documents:
+  `scripts/real_corpus.sh` (docling's sources, pdfplumber's examples, two of pdf.js'), the reflow EPUB of each, then
+  `scripts/reflow_diff.py before/ after/` — headings, paragraphs kept line by line, tables and the words that moved.
+  Read every document that moved where nothing should have. First pass (2026-12-14, 28 documents): the
+  line-by-line measure dropped a run that held no ink (« 175years »), read a right-to-left paragraph's lines from the
+  left, and kept two columns read as one block line by line; « Abstract »'s rule made a bold lead-in a heading. All
+  fixed from what the corpus showed, none from a fixture: the synthetic tries did not reproduce them. Open: a figure
+  drawing a table (2203.01017 p8) is read as a FIGURE and a TABLE sharing their words.
 - Code, a formula's MathML and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
   § 8; the engine holds no model) — do not add a heuristic for those. The engine's HALF of that pass is
   `assist` (PageView, Tree, TexMath, FormulaPass): data in, data out, gate FORMULA. Its rules, paid for:

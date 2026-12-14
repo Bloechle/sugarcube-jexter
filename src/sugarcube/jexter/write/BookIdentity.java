@@ -133,8 +133,8 @@ public final class BookIdentity {
 
     /**
      * The lines of {@code paragraph} when it is SET LINE BY LINE — an index, a poem, an address: most of its lines but
-     * the last end well short ({@code RAGGED}) of their column's measure, the longest line in their size that starts
-     * where they do in a body paragraph of three lines or more, and one of them short of the paragraph's own widest
+     * the last end well short ({@code RAGGED}) of their column's measure, the longest line in their size set flush with
+     * them, left or right, in a body paragraph of three lines or more, and one of them short of the paragraph's own widest
      * too — where running text fills every line but its last, and a narrower column set ragged fills its own. Each is
      * a PARAGRAPH referencing the runs of its line; a line that ran out of room (or ends on a break hyphen) carries on
      * into the next when that one is set further in (an index entry wrapped under its hang). {@code null} for running
@@ -148,20 +148,27 @@ public final class BookIdentity {
         Block b = block(paragraph, doc, ix);
         int n = b.lines.size();
         if (n < 3 || b.straddles || em <= 0) return null;
+        for (int i = 1; i < n; i++)                                 // two lines on one baseline: two columns read as
+            for (int k = 0; k < i; k++) {                           // one block, no lines of its own to keep
+                Line a = b.lines.get(i), c = b.lines.get(k);
+                if (a.page == c.page && Math.abs(a.base - c.base) < 0.6 * Math.max(a.size, c.size)) return null;
+            }
         boolean[] full = new boolean[n];
         int shortOnes = 0;
         boolean uneven = false;                                     // a line short of the paragraph's own measure
         for (int i = 0; i < n; i++) {                              // the measure of the column the line is in: the
             Line l = b.lines.get(i);                                // paragraph's own there (carried into the next
-            double left = Double.MAX_VALUE, right = -Double.MAX_VALUE;   // column, it spans two), or the widest body
-            for (Line o : b.lines)                                  // paragraph starting where it does on its page
+            double left = Double.MAX_VALUE, right = -Double.MAX_VALUE;   // column, it spans two), or the longest body
+            for (Line o : b.lines)                                  // line set flush with it, on the left or on the
                 if (o.page == l.page && o.left < l.right && l.left < o.right) { left = Math.min(left, o.left); right = Math.max(right, o.right); }
-            double measure = right - left;
+            double own = right - left, measure = own;               // right (a right-to-left text is flush right)
             for (Line o : lines.getOrDefault(l.page, List.of()))
-                if (Math.abs(o.left - left) <= em && Math.abs(o.size - l.size) <= SIZE_TOL) measure = Math.max(measure, o.right - left);
-            full[i] = l.right - left >= RAGGED * measure || b.hyphened.get(i);   // a line cut in a word ran out of room
+                if (Math.abs(o.size - l.size) <= SIZE_TOL && (Math.abs(o.left - left) <= em || Math.abs(o.right - right) <= em))
+                    measure = Math.max(measure, o.right - o.left);
+            double width = l.right - l.left;                        // what it covers, whichever side it is set from
+            full[i] = width >= RAGGED * measure || b.hyphened.get(i);   // a line cut in a word ran out of room
             if (!full[i] && i < n - 1) shortOnes++;
-            if (i < n - 1 && l.right - left < RAGGED * (right - left)) uneven = true;
+            if (i < n - 1 && width < RAGGED * own) uneven = true;
         }
         if (shortOnes * 2 <= n - 1 || !uneven) return null;       // most lines run full, or all alike: running text
         List<OCDStructNode> out = new ArrayList<>();
@@ -169,6 +176,7 @@ public final class BookIdentity {
         for (int i = 0; i < n; i++) {
             boolean carries = i > 0 && full[i - 1] && b.lines.get(i).left > b.lines.get(i - 1).left + 0.5 * em;   // wrapped under its hang
             if (cur == null || !carries) { cur = new OCDStructNode(OCDStructNode.Type.PARAGRAPH); out.add(cur); }
+            if (i == 0) for (OCDStructNode.Ref r : b.before) cur.addRef(r.page(), r.nodeId());
             for (OCDStructNode.Ref r : b.refs.get(i)) cur.addRef(r.page(), r.nodeId());
         }
         return out;
@@ -198,6 +206,7 @@ public final class BookIdentity {
         final Map<Double, Integer> sizes = new HashMap<>();
         final Map<Integer, Integer> colours = new HashMap<>();
         final List<List<OCDStructNode.Ref>> refs = new ArrayList<>();   // the runs of each line, in order
+        final List<OCDStructNode.Ref> before = new ArrayList<>();        // runs read before the first measured one
         boolean straddles;                                                // a run on two lines, or one with no id
         final List<Boolean> hyphened = new ArrayList<>();                 // each line ends on a break hyphen
         Block(OCDStructNode node) { this.node = node; }
@@ -286,17 +295,20 @@ public final class BookIdentity {
             OCDNode n = ix.node(r.page(), r.nodeId());
             if (n == null || !ix.shows(n)) continue;
             for (OCDNode x : n.stream().toList()) {
-                if (!(x instanceof OCDText t) || t.isInvisible() || t.glyphs().isEmpty() || t.fontId() == null
-                        || t.transform().quarterTurns() != 0) continue;
-                double[] x01 = extent(t, doc.findFont(t.fontId()));
-                if (x01 == null) continue;
+                if (!(x instanceof OCDText t)) continue;
+                double[] x01 = t.isInvisible() || t.glyphs().isEmpty() || t.fontId() == null || t.transform().quarterTurns() != 0
+                        ? null : extent(t, doc.findFont(t.fontId()));
+                if (x01 == null) {                                  // not measured, still read: it stays on its line
+                    if (t.id() != null) (b.refs.isEmpty() ? b.before : b.refs.get(b.refs.size() - 1)).add(new OCDStructNode.Ref(r.page(), t.id()));
+                    continue;
+                }
                 int g = t.count();
                 b.fonts.merge(t.fontId(), g, Integer::sum);
                 b.sizes.merge(Math.round(t.fontSize() * 2) / 2.0, g, Integer::sum);
                 b.colours.merge(t.fill() & 0xFFFFFF, g, Integer::sum);
                 double base = t.transform().apply(0, 0).y(), size = t.fontSize();
                 boolean same = cur != null && cur.page == r.page() && Math.abs(base - cur.base) < 0.6 * Math.max(size, cur.size)
-                        && x01[0] > cur.left - size;
+                        && x01[0] < cur.right + size && x01[1] > cur.left - size;   // beside it, either side: right to left too
                 if (same) { cur = new Line(cur.page, Math.min(cur.left, x01[0]), Math.max(cur.right, x01[1]), cur.size >= size ? cur.base : base, Math.max(cur.size, size)); b.lines.set(b.lines.size() - 1, cur); }
                 else { cur = new Line(r.page(), x01[0], x01[1], base, size); b.lines.add(cur); b.refs.add(new ArrayList<>()); b.hyphened.add(false); }
                 b.hyphened.set(b.hyphened.size() - 1, endsOnHyphen(t));
