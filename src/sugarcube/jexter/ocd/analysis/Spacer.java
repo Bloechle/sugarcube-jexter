@@ -172,7 +172,8 @@ public final class Spacer {
      *  7.2). The widest jump lies BETWEEN the spaces there, and every tighter space under it was glued
      *  ("Leconseil", "YoungBoys") — the press defect. A line with no such valley cannot point at a gap:
      *  geometry alone cannot tell one tracked word from a line of isolated letters, so it says nothing rather
-     *  than guess. Too few seams is not a distribution: the style decides. */
+     *  than guess. Too few seams is not a distribution: the style decides. Under the style, one seam alone
+     *  over the valley is a word space only twice the kerning floor away. */
     private static double gate(double[] ratio) {
         if (ratio.length < MIN_SEAMS) return SPACE_FRACTION;
         double[] s = ratio.clone();
@@ -180,11 +181,17 @@ public final class Spacer {
         // A line with a seam past the style has word spaces of the style's size, and a looser letter pair under
         // it is letter fitting ("des tination" in a display face). Only a line whose every gap sits under the
         // style — the face's space width says more than its setting — is trusted down to the kerning floor.
-        double floor = s[s.length - 1] > SPACE_FRACTION ? SPACE_FRACTION : MIN_GAP;
+        // Trusted that low, one seam alone over the valley must stand clear of the kerning floor, as far again as
+        // the floor is from 0: a single wide letter pair in one word ("Cop enhagen", a table's cell; "Symb ol",
+        // "b esitzt" in TeX: one seam at 0.10 to 0.15 among seams at 0) is letter fitting, while a lone word space
+        // under the style ("A ⊆ X zhgd." in a formula's subscript, 0.26) stands well past it. Compressed word
+        // spaces come in numbers.
+        boolean styled = s[s.length - 1] > SPACE_FRACTION;
+        double floor = styled ? SPACE_FRACTION : MIN_GAP;
         for (int i = 0; i + 1 < s.length; i++) {
             double lo = median(s, 0, i + 1), next = s[i + 1];
             if (next >= SEPARATION * Math.max(lo, TIGHT) && next - s[i] >= s[i] - lo
-                    && median(s, i + 1, s.length) > floor)
+                    && median(s, i + 1, s.length) > floor && (styled || s.length - i - 1 >= 2 || next >= SEPARATION * MIN_GAP))
                 return Math.max((s[i] + next) / 2, floor);
         }
         return Double.POSITIVE_INFINITY;

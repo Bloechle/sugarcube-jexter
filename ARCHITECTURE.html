@@ -170,7 +170,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
 <div class="sheet">
 <header class="docbar">
   <span class="crumbs">sugarcube-jexter<i>/</i><b>ARCHITECTURE</b></span>
-  <span class="meta">Technical documentation · revised 2026-12-13</span>
+  <span class="meta">Technical documentation · revised 2026-12-14</span>
 </header>
 <main>
 
@@ -235,9 +235,9 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
 
 <div class="part" id="glance">
   <h2>At a glance</h2>
-  <p class="lead">Counted on 2026-12-13, from the source.</p>
+  <p class="lead">Counted on 2026-12-14, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>155</b><span>Java files of our own, ZigZag's copy included (32,725 lines)</span></div>
+    <div class="fact"><b>155</b><span>Java files of our own, ZigZag's copy included (32,769 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,875 lines of JS)</span></div>
     <div class="fact"><b>12</b><span>targets in <code>Conversion.Target</code></span></div>
@@ -335,7 +335,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
     <tbody>
       <tr><td><code>core</code></td><td>25</td><td>2,545</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
       <tr><td><code>ocd.model</code></td><td>30</td><td>2,757</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
-      <tr><td><code>ocd.analysis</code></td><td>24</td><td>5,795</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, displayed formulas, language; the caller's style rules (<code>StyleRoles</code>)</td><td>core, model</td></tr>
+      <tr><td><code>ocd.analysis</code></td><td>24</td><td>5,839</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, displayed formulas, language; the caller's style rules (<code>StyleRoles</code>)</td><td>core, model</td></tr>
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,028</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
       <tr><td><code>redact</code></td><td>2</td><td>690</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
       <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
@@ -526,7 +526,7 @@ OEBPS/
 <div class="part" id="detected">
   <h2>Detected here, deferred elsewhere</h2>
   <div class="grid2">
-    <div class="card green"><h3>The engine detects</h3><p>Lines, word spaces, paragraphs (cut at a wider leading or a first-line indent, rejoined across page and column breaks), reading order, running furniture, headings (elevated and recurring, or named by the bookmarks), list items (a marker set off, a hang or an indent), figures and their captions by geometry, the tables the page draws (ruled grids, rules or bands), the language. The reflow book adds the marks the runs show (emphasis, strong, raised and lowered figures, links) and a page-list.</p></div>
+    <div class="card green"><h3>The engine detects</h3><p>Lines, word spaces, paragraphs (cut at a wider leading or a first-line indent, rejoined across page and column breaks), reading order, running furniture, headings (elevated and recurring, a bold label set once over the text, or named by the bookmarks), list items (a marker set off, a hang or an indent), figures and their captions by geometry, the tables the page draws (ruled grids, rules or bands), the language. The reflow book adds the marks the runs show (emphasis, strong, raised and lowered figures, links) and a page-list.</p></div>
     <div class="card orange"><h3>Deferred</h3><p>Tables only white space suggests, code, formulas, alt text: read from a tagged PDF when it has them, otherwise left to a host's model pass (<code>doc/ANALYSIS.md</code> § 8). No language model is bound in the engine; a model's structure is written back as a structure like any other.</p></div>
   </div>
 </div>

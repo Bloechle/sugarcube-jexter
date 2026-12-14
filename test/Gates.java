@@ -1360,7 +1360,8 @@ public final class Gates {
                 bad.add("the paragraph the page break cut is not joined to its short last line");
             for (String line : List.of("Anna Keeper", "March 3, 2025"))     // a line set alone, centred, is no running text
                 if (!book.contains("<p class=\"centred\">" + line + "</p>")) bad.add("« " + line + " », centred alone on its line, is not set centred");
-            if (!book.contains("<p class=\"opener\">Abstract</p>")) bad.add("« Abstract », a line set alone over the text, takes the first-line indent");
+            if (!java.util.regex.Pattern.compile("<h[1-6][^>]*>Abstract</h[1-6]>").matcher(book).find())
+                bad.add("« Abstract », a bold label set alone over the text in a style no section shares, is no heading");
             if (!java.util.regex.Pattern.compile("<p class=\"opener[^\"]*\">Alder").matcher(book).find()) bad.add("the abstract, the first paragraph after the title block, is no opener");
             if (!book.contains("<p>Birch")) bad.add("the paragraph after the abstract is set as an opener");
         }

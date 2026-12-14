@@ -668,7 +668,7 @@ public final class Tables {
                 if (r.page() != page) out = true;
                 else if (b == null) continue;
                 else if (box.contains(b)) in = true;
-                else if (b.intersects(box)) return false;
+                else if (mostlyIn(b, box)) return false;
                 else out = true;
             }
             if (in && out) return false;
@@ -676,6 +676,14 @@ public final class Tables {
             else if (!walk(c, page, boxes, box, ids, covered)) return false;
         }
         return true;
+    }
+
+    /** Whether half of {@code b} or more lies inside {@code box}: a run that only grazes it is outside — a caption
+     *  set close over a table's top rule reaches across it with its descenders. */
+    private static boolean mostlyIn(JxRect b, JxRect box) {
+        if (!b.intersects(box)) return false;
+        JxRect i = b.intersection(box);
+        return i.width() * i.height() * 2 >= b.width() * b.height();
     }
 
     /** Page-space boxes of a level's paragraphs and runs, by id; returns the level's union. */

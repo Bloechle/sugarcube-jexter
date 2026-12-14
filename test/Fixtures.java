@@ -1404,13 +1404,15 @@ final class Fixtures {
         }
     }
 
-    /** A table with three rules and no verticals: above, under the header, at the end (the « booktabs » style). */
+    /** A table with three rules and no verticals: above, under the header, at the end (the « booktabs » style).
+     *  Its caption sits on the top rule, its descenders across it (LaTeX's booktabs under a caption); one cell
+     *  sets « Folders » in two pieces a third of a point apart, a letter pair fitted loose and no word space. */
     private static void tableRules(Doc d) throws IOException {
         PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), reg = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         try (var cs = d.page(A4)) {
             d.header(cs, "doc_table_rules");
-            text(cs, d.sans(), 12, 20 * MM, H - 35 * MM, "Office supplies ordered this month.");
             float x0 = 20 * MM, x1 = 140 * MM, top = H - 45 * MM, line = 7 * MM;
+            text(cs, d.sans(), 12, x0, top + 1.2f, "Office supplies ordered this month.");
             String[][] rows = { { "Item", "Unit", "Price" }, { "Paper", "ream", "4.90" }, { "Toner", "piece", "62.00" }, { "Folders", "box", "11.50" } };
             float[] xs = { x0 + 2 * MM, x0 + 50 * MM, x0 + 90 * MM };
             cs.setLineWidth(1f);
@@ -1418,8 +1420,12 @@ final class Fixtures {
             cs.moveTo(x0, top - line - 2 * MM); cs.lineTo(x1, top - line - 2 * MM);
             cs.moveTo(x0, top - 4 * line - 4 * MM); cs.lineTo(x1, top - 4 * line - 4 * MM);
             cs.stroke();
-            for (int r = 0; r < rows.length; r++) for (int c = 0; c < 3; c++)
-                text(cs, r == 0 ? bold : reg, 11, xs[c], top - 5 * MM - r * line - (r > 0 ? 2 * MM : 0), rows[r][c]);
+            for (int r = 0; r < rows.length; r++) for (int c = 0; c < 3; c++) {
+                float y = top - 5 * MM - r * line - (r > 0 ? 2 * MM : 0);
+                if (!rows[r][c].equals("Folders")) { text(cs, r == 0 ? bold : reg, 11, xs[c], y, rows[r][c]); continue; }
+                text(cs, reg, 11, xs[c], y, "Fol");
+                text(cs, reg, 11, xs[c] + reg.getStringWidth("Fol") / 1000 * 11 + 0.35f, y, "ders");
+            }
         }
     }
 

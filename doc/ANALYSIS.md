@@ -389,7 +389,8 @@ its cells. `Tables.cut`, before `Paragrapher`, splits such a run where a column 
 glyphs (the same glyphs, the same paint, in pieces): the cells then hold their own runs, and lines, blocks
 and reading order see them as drawn. A second analysis finds them cut: a fixed point (gate AGAIN).
 `Tables.place`, after the structure is built, puts each TABLE in place of the blocks it covers — never of a
-block reaching out of it — in `outline` and `heuristic` (a tagged PDF's own tree stands); `Figures` keeps
+block reaching out of it; a run that only grazes the box, less than half of it inside, is outside (a
+caption set on a booktabs top rule reaches across it with its descenders) — in `outline` and `heuristic` (a tagged PDF's own tree stands); `Figures` keeps
 out of its box. Gate TABLES; measured on ICDAR 2013 (156 tables, borderless ones included): regions
 precision 0.93, recall 0.46 — the recall is the drawn tables' share, the rest is the host's (§ 8).
 
@@ -607,7 +608,9 @@ Runs reach `Spacer` as pure ink. The moment `Segmenter` rebuilds a clean line (`
    every tighter space was glued ("Leconseil", "YoungBoys"). The gate never falls under the style
    (`SPACE_FRACTION`, 0.28) on a line that has a gap past it — a looser letter pair in a display face is
    letter fitting — nor under the kerning floor (`MIN_GAP`, 0.10) on a line whose gaps all sit under the
-   style, where the face's space width says more than its setting. A line with no valley says nothing
+   style, where the face's space width says more than its setting — and there, one seam alone over the valley
+   must stand twice the floor away (a single loose letter pair in a TeX word, « Symb ol », « Cop enhagen »,
+   sits at 0.10–0.15; a lone word space under the style, 0.26). A line with no valley says nothing
    rather than guess (one tracked word and a line of isolated letters look alike); under `MIN_SEAMS` seams
    there is no distribution and the style decides;
 3. **line end** (`endLine`) — the line ends on a word boundary: a trailing sentinel, unless it ends in a
@@ -658,6 +661,12 @@ Recurrence is the load-bearing discriminant. Without it, a one-off large decorat
 internal label would masquerade as a heading; with it, only real heading styles survive. Elevated
 recurring styles are ranked by size into H1…HN; the single largest elevated style above everything is
 the title.
+
+One exception, read on the page and not in the alphabet: a **lone label** — one line, bold as a whole,
+elevated, in a style set once, with body text starting right under it at its own left edge — is a heading
+ranked under every level set larger (`StructureBuilder.isLoneLabel`, `FontProfile.rank`): a paper's
+« Abstract » when no section shares its style. A centred byline (not bold), a bold phrase inside a
+paragraph or a label over a picture is none.
 
 **Known, accepted limit** — an enumerator-bold line with a long regular title ("**Art. 10**
 Traitement médical") stays a paragraph: the whole-line-bold guard (`BOLD_LINE`) is deliberate and is

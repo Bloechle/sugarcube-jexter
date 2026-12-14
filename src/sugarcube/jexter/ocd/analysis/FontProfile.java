@@ -77,6 +77,19 @@ public final class FontProfile {
     /** Whether {@code s} is set larger than the body — a display size, whether or not it recurs as a heading. */
     public boolean isLarger(Style s) { return body != null && s.size() >= body.size() * LARGER; }
 
+    /** Whether {@code s} is ELEVATED above the body — larger, or bold at body size over a body that is not —
+     *  whether or not it recurs as a heading. */
+    public boolean isElevated(Style s) {
+        if (body == null || s.equals(body)) return false;
+        return isLarger(s) || s.bold() && !body.bold() && Math.abs(s.size() - body.size()) <= SIZE_TOL;
+    }
+
+    /** The heading level {@code s} ranks at among the levels: one under every level set larger. */
+    public int rank(Style s) {
+        return 1 + (int) level.entrySet().stream().filter(e -> e.getKey().size() > s.size() + SIZE_TOL)
+                                    .mapToInt(Map.Entry::getValue).distinct().count();
+    }
+
     /** Whether {@code s} is the document title's style (the one elevated style exempt from recurrence). */
     public boolean isTitle(Style s) { return title != null && title.equals(s); }
 

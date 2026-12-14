@@ -46,7 +46,7 @@ and Unicode mapping, not glyph drawing.
 | `doc_addresses` | an e-mail and web addresses written in the text, one already linked by the source (CALLER: `detectLinks`, the metadata options) |
 | `doc_ruled_table` | a table ruled as pdfTeX does (each rule a filled box): its words stay text, and it reads as a TABLE (TABLES) |
 | `doc_table_grid` | a ruled grid with merged cells (« Sales » over two years, « Region » over two rows), two header rows in bold (TABLES) |
-| `doc_table_rules` | three rules, no vertical (booktabs): the header above the middle rule, columns in the white (TABLES) |
+| `doc_table_rules` | three rules, no vertical (booktabs): the header above the middle rule, columns in the white, the caption's descenders across the top rule, « Folders » set in two pieces a loose letter pair apart (TABLES) |
 | `doc_table_bands` | rows on alternating shaded bands, no rule, no header (TABLES) |
 | `doc_table_prose` | two columns of prose between three rules: never a table (TABLES) |
 | `doc_running_heads` | five pages under one running head and a folio: furniture stays out of every logical tree |
@@ -57,7 +57,7 @@ and Unicode mapping, not glyph drawing.
 | `doc_front_matter` | a title page and preface under no bookmark; a title the spacer cuts (« sec ond »); a bookmark at the foot of the page before its title (hyperref) |
 | `doc_ruled_table` | a table ruled across and down, each rule a thin filled box as pdfTeX paints it |
 | `doc_look_book` | a novel's page: Times justified by word spacing, paragraphs opened by an indent with no space, headings centred in a mid blue at 16 pt over 11 pt; a small picture mid-column, one across it — the reflow's measured identity and figure sizes |
-| `doc_indented` | an article as LaTeX sets one: title, author and date centred, a bold « Abstract » over a flush paragraph, two justified columns of paragraphs parted by a first-line indent alone — one ending full, one holding a centred line, a bulleted item with a hanging line, one carried over the page break to a short line — each paragraph one block (REFLOW), the centred lines and the first paragraph set flush in the reflow |
+| `doc_indented` | an article as LaTeX sets one: title, author and date centred, a bold « Abstract » over a flush paragraph (a heading: a lone label), two justified columns of paragraphs parted by a first-line indent alone — one ending full, one holding a centred line, a bulleted item with a hanging line, one carried over the page break to a short line — each paragraph one block (REFLOW), the centred lines and the first paragraph set flush in the reflow |
 | `rich` | the tracks beside the ink: a text field with a value, a checkbox on, a highlight, a note, two OCG layers (one off), two links, a two-level outline |
 | `tagged` | StructTreeRoot, ParentTree, MarkInfo; a title typed `Titre` and made H1 by the RoleMap · P · H2 · ONE P holding TWO MCIDs · L > LI > (Lbl, LBody) · a P in a form XObject with its own `/StructParents`, reached by an MCR with `/Stm` (its MCID 0 is not the page's) |
 | `tagged_toc` | a tagged TOC whose TOCIs hold their own MCIDs (no child element), then its two chapters |

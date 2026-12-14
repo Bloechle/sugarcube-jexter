@@ -57,7 +57,8 @@ public final class StructureBuilder {
         OCDStructNode root = new OCDStructNode(OCDStructNode.Type.DOCUMENT);
         Deque<OCDStructNode> headings = new ArrayDeque<>();
         Paragraphs paragraphs = new Paragraphs(blocks);
-        for (Block b : blocks) {
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
             OCDStructNode container = headings.isEmpty() ? root : headings.peek();
             String role = rules.role(b, doc);                      // the caller's word on the style, before any guess
             if ("skip".equals(role)) continue;
@@ -67,7 +68,9 @@ public final class StructureBuilder {
                 continue;
             }
             if (isFurniture(b)) continue;                          // running heads and folios are no part of the text
+            Block next = i + 1 < blocks.size() ? blocks.get(i + 1) : null;
             if (role == null && isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            else if (role == null && isLoneLabel(b, next, fp, doc)) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc))), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else                  paragraphs.add(container, b);
         }
         doc.structures().removeIf(st -> "heuristic".equals(st.id()));     // idempotent re-run / generate-outline
@@ -284,6 +287,19 @@ public final class StructureBuilder {
         if (b.text().length() > HEADING_MAX_CHARS) return false;
         FontProfile.Style s = styleOf(b, doc);                     // document-wide recurrence decides — no local size ratio
         return fp.isTitle(s) || fp.headingLevel(s) > 0;
+    }
+
+    /** A heading whose style is set once: a line alone, bold as a whole and elevated above the body, with the
+     *  body's text starting under it at its own left edge — a paper's « Abstract », set in a style no section
+     *  shares. Recurrence guards the profile against a one-off emphasis; here the page shows the label's place:
+     *  a centred byline, a bold phrase inside a paragraph or a caption over a picture is none. */
+    static boolean isLoneLabel(Block b, Block next, FontProfile fp, OCDDocument doc) {
+        if (next == null || next.page != b.page || isRunning(b) || b.lines.size() != 1 || !hasAlphaWord(b.text())) return false;
+        FontProfile.Style s = styleOf(b, doc);
+        if (!s.bold() || !fp.isElevated(s) || fp.isTitle(s)) return false;
+        FontProfile.Style n = styleOf(next, doc);
+        return !fp.isElevated(n) && n.size() > 0 && next.lines.size() >= 2 && next.bounds.maxY() <= b.bounds.y() + 1
+                && Math.abs(next.bounds.x() - b.bounds.x()) <= Math.max(1, b.size);
     }
 
     /** A block's style for the {@link FontProfile} lookup — the profile's OWN reading of a line
