@@ -608,7 +608,12 @@ Analysis (`ocd.analysis`)
   line-by-line measure dropped a run that held no ink (« 175years »), read a right-to-left paragraph's lines from the
   left, and kept two columns read as one block line by line; « Abstract »'s rule made a bold lead-in a heading. All
   fixed from what the corpus showed, none from a fixture: the synthetic tries did not reproduce them. Open: a figure
-  drawing a table (2203.01017 p8) is read as a FIGURE and a TABLE sharing their words.
+  drawing a table (2203.01017 p8) is read as a FIGURE and a TABLE sharing their words; a list whose bullets stand
+  apart from their text (Word's « Symbol » bullet at 90 pt, the text at 108: docling's multi_page) is cut by XYCut
+  into a column of bullets read before every item — tried: no vertical cut when one side holds only glyph-wide
+  marks each beside a line of the other: the bullets joined their items, but a table's narrow column joined its
+  neighbour (« QIBM_DB_SYSMONNo », redp5110) and a table was lost (2305.03393) — reverted; the marks must be known
+  as markers (`core.ListMarker`), which XYCut's items do not carry.
 - Code, a formula's MathML and the tables only white space suggests are deferred to a host's model pass (doc/ANALYSIS.md
   § 8; the engine holds no model) — do not add a heuristic for those. The engine's HALF of that pass is
   `assist` (PageView, Tree, TexMath, FormulaPass): data in, data out, gate FORMULA. Its rules, paid for:
