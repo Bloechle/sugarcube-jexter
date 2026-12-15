@@ -137,6 +137,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDMarkedContentReference;
 import org.apache.pdfbox.pdmodel.documentinterchange.logicalstructure.PDStructureElement;
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionGoTo;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
@@ -2461,6 +2463,19 @@ public final class Gates {
         }
         if (!member(to(src, "epub"), ".opf").contains(">Fixture doc_addresses</dc:title>"))
             bad.add("with no option, the source's title is lost");
+
+        // a protected PDF: its password opens it, the PDF that comes out needs none and says the same words
+        byte[] locked;
+        try (PDDocument pdf = Loader.loadPDF(src)) {
+            pdf.protect(new StandardProtectionPolicy("owner", "s\u00e9same", new AccessPermission()));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            pdf.save(out);
+            locked = out.toByteArray();
+        }
+        if (!Arrays.equals(to(PdfImporter.unlock(locked, "s\u00e9same"), "md"), to(src, "md"))) bad.add("unlock: the opened PDF reads differently");
+        if (PdfImporter.unlock(src, "any") != src) bad.add("unlock: a PDF with no password was written again");
+        try { PdfImporter.unlock(locked, "wrong"); bad.add("unlock: a wrong password opened it"); }
+        catch (IllegalArgumentException expected) { /* said, not guessed */ }
 
         Path linked = tmp.resolve("addresses.ocd.epub");
         Files.write(linked, Conversion.convert(src, "ocd", Map.of("detectLinks", "true")).bytes());

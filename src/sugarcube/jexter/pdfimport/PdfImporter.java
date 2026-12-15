@@ -5,6 +5,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.pdmodel.graphics.form.PDTransparencyGroup;
 import org.apache.pdfbox.pdmodel.graphics.state.PDGraphicsState;
 import org.apache.pdfbox.pdmodel.graphics.state.PDSoftMask;
@@ -27,6 +28,7 @@ import sugarcube.jexter.ocd.render.OCDRenderer;
 
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -81,6 +83,22 @@ public final class PdfImporter extends PdfStreamEngine {
      *  saves no memory. Measured at ~0.4 s on a 14 MB book, on top of the hash it still has to do. */
     public static OCDDocument convert(byte[] data, ConvertOptions opts) throws IOException {
         try (PDDocument pdf = Loader.loadPDF(data)) { return convert(pdf, contentId(sha(), data), opts); }
+    }
+
+    /** A PDF its password opens, as the same PDF without one — what {@link #convert} takes; one that needs none is
+     *  given back as it is. The password is used here and kept nowhere: a host that queues or stores documents
+     *  holds the opened one, never the secret.
+     *  @throws IllegalArgumentException when the password does not open it */
+    public static byte[] unlock(byte[] data, String password) throws IOException {
+        try (PDDocument pdf = Loader.loadPDF(data, password)) {
+            if (!pdf.isEncrypted()) return data;
+            pdf.setAllSecurityToBeRemoved(true);
+            ByteArrayOutputStream out = new ByteArrayOutputStream(data.length);
+            pdf.save(out);
+            return out.toByteArray();
+        } catch (InvalidPasswordException wrong) {
+            throw new IllegalArgumentException("the password does not open this PDF", wrong);
+        }
     }
 
     private static OCDDocument convert(PDDocument pdf, String id, ConvertOptions opts) throws IOException {
