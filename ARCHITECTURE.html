@@ -170,7 +170,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
 <div class="sheet">
 <header class="docbar">
   <span class="crumbs">sugarcube-jexter<i>/</i><b>ARCHITECTURE</b></span>
-  <span class="meta">Technical documentation · revised 2026-12-14</span>
+  <span class="meta">Technical documentation · revised 2026-12-15</span>
 </header>
 <main>
 
@@ -328,22 +328,22 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
 
 <div class="part" id="packages">
   <h2>The packages</h2>
-  <p class="lead">Files and lines counted on 2026-12-13. The card names each package's contract; here, what each one is for and what it may touch.</p>
+  <p class="lead">Files and lines counted on 2026-12-15. The card names each package's contract; here, what each one is for and what it may touch.</p>
   <div class="tablewrap" data-filter="Find a package…">
   <table>
     <thead><tr><th>Package</th><th>Files</th><th>Lines</th><th>Owns</th><th>Imports (ours)</th></tr></thead>
     <tbody>
-      <tr><td><code>core</code></td><td>25</td><td>2,548</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
+      <tr><td><code>core</code></td><td>25</td><td>2,561</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
       <tr><td><code>ocd.model</code></td><td>30</td><td>2,757</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
-      <tr><td><code>ocd.analysis</code></td><td>24</td><td>5,935</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, displayed formulas, language; the caller's style rules (<code>StyleRoles</code>)</td><td>core, model</td></tr>
+      <tr><td><code>ocd.analysis</code></td><td>24</td><td>5,944</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, displayed formulas, language; the caller's style rules (<code>StyleRoles</code>)</td><td>core, model</td></tr>
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,053</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
       <tr><td><code>redact</code></td><td>2</td><td>690</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
       <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
       <tr><td><code>ocd.io</code></td><td>9</td><td>3,160</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
       <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
-      <tr><td><code>pdfimport</code></td><td>17</td><td>3,965</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, one font loaded once however many dictionaries name it, one font for each face's subsets, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
+      <tr><td><code>pdfimport</code></td><td>18</td><td>4,138</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, one font loaded once however many dictionaries name it, one font for each face's subsets, tags, colour, soft masks, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
       <tr><td><code>write</code></td><td>17</td><td>5,737</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images, and its tag tree when tagged: <code>PdfTags</code>, PDF/UA-1), EPUB replica (each page its picture; with <code>textLayer</code> a facsimile hidden from assistive technology under its <code>TextLayer</code>: the words as semantic HTML, in reading order, line by line over the glyphs) and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures; <code>BookIdentity</code>, the book's typography measured on its pages, and <code>Look</code>, the reflow's one stylesheet (four looks) and its embedded fonts (<code>write/look/</code>: Literata, Inter, JetBrains Mono, OFL; subset, their kerning in a <code>kern</code> table: <code>KernTable</code>)</td><td>core, model, analysis, render, io, font, assist</td></tr>
-      <tr><td><code>imageimport</code></td><td>3</td><td>1,031</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine; <code>Redraw</code> sets confident words as real text; <code>TranscriptOcr</code> lays a model's transcript on the picture's words</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
+      <tr><td><code>imageimport</code></td><td>4</td><td>1,089</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine (<code>Recognition</code>, a PDF's scans too); <code>Redraw</code> sets confident words as real text; <code>TranscriptOcr</code> lays a model's transcript on the picture's words</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
       <tr><td><code>bind</code></td><td>2</td><td>119</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
       <tr><td><code>assist</code></td><td>4</td><td>1,165</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
       <tr><td><code>(root)</code></td><td>2</td><td>600</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
@@ -685,7 +685,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
 <div class="part" id="flow-convert">
   <p class="tabhead">08 · Flows</p>
   <h2>A PDF to any target</h2>
-  <p class="lead">The progress stages a host sees are <code>JxProgress.Stage</code>: OPEN, FONTS, IMPORT, ANALYSIS, WRITE.</p>
+  <p class="lead">The progress stages a host sees are <code>JxProgress.Stage</code>: OPEN, FONTS, IMPORT, OCR (a PDF with picture pages: how many, how many read), ANALYSIS, WRITE.</p>
   <figure>
     <svg viewBox="0 0 1000 170" role="img" aria-label="Bytes are sniffed, imported, analysed and projected">
       <rect class="box" x="10" y="40" width="160" height="80" rx="10"/><text class="h c" x="90" y="68">Bytes</text><text class="s c" x="90" y="88">%PDF · PK · image</text><text class="s c" x="90" y="104">sniffed, never named</text>
@@ -709,6 +709,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
     <li>The OCR engine the host bound (<code>OcrEngines.bindFromEnv()</code>: Tesseract, or the host's own — a model's transcript laid on the picture's words by <code>TranscriptOcr</code> — never named by a request) reads the picture — prepared by ZigZag when <code>ocrPrep</code> asks.</li>
     <li>Its words land in a <b>recognition layer</b> as invisible runs filling their boxes, each with its confidence; the layer names the engine and the preparation.</li>
     <li><code>ocrText=redrawn</code>: each word read with confidence ≥ 0.8 is erased from the picture and set as real text (<code>Redraw</code>); a doubtful word keeps its pixels.</li>
+    <li>A PDF's pages that are pictures (<code>PicturePages</code>: images over the page, no word of its own) go the same way, drawn by PDFBox and read when <code>ocrPages</code> allows them all; the page keeps its images.</li>
     <li>Then the same <code>Analysis.run</code> as any document, which builds the layer's paragraphs inside it.</li>
   </ol>
 </div>

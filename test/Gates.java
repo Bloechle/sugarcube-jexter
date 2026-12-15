@@ -2066,6 +2066,7 @@ public final class Gates {
             String hmd = sugarcube.jexter.write.MarkdownWriter.toMarkdown(hd).strip();
             if (!hmd.contains("amet, consectetuer adipiscing")) bad.add("transcript: a line-final U+" + String.format("%04X", (int) hy.charAt(0)) + " did not join its word: " + hmd);
         }
+        bad.addAll(readPdf(page, sure));
         // an engine that fails stops the conversion, its reason said: never a page silently without its words
         sugarcube.jexter.core.OcrClient down = new sugarcube.jexter.core.OcrClient() {
             @Override public List<Word> read(byte[] image, String lang) throws java.io.IOException { throw new java.io.IOException("the endpoint does not resolve"); }
@@ -2073,6 +2074,71 @@ public final class Gates {
         };
         try { sugarcube.jexter.imageimport.ImageImporter.convert(picture, sugarcube.jexter.core.ConvertOptions.fromMap(Map.of()), down); bad.add("a failing engine gave a page without its words"); }
         catch (java.io.IOException said) { if (!said.getMessage().contains("does not resolve")) bad.add("a failing engine's reason is lost: " + said.getMessage()); }
+        return bad;
+    }
+
+    /** A PDF's pages that are pictures: read when {@code ocrPages} allows them all, else none; a page with words of its
+     *  own is never asked; a page turned by {@code /Rotate} comes out upright, its words where they are seen. */
+    private static List<String> readPdf(BufferedImage picture, sugarcube.jexter.core.OcrClient sure) throws Exception {
+        List<String> bad = new ArrayList<>();
+        float w = picture.getWidth() * 72f / 300, h = picture.getHeight() * 72f / 300;
+        BufferedImage onSide = new BufferedImage(picture.getHeight(), picture.getWidth(), BufferedImage.TYPE_INT_RGB);   // a quarter turn left
+        for (int y = 0; y < picture.getHeight(); y++) for (int x = 0; x < picture.getWidth(); x++)
+            onSide.setRGB(y, picture.getWidth() - 1 - x, picture.getRGB(x, y));
+        byte[] pdf;
+        try (PDDocument d = new PDDocument()) {
+            var sans = new org.apache.pdfbox.pdmodel.font.PDType1Font(org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA);
+            for (String kind : List.of("scan", "strips", "turned", "words")) {
+                boolean turned = kind.equals("turned");
+                PDPage p = new PDPage(turned ? new org.apache.pdfbox.pdmodel.common.PDRectangle(h, w) : new org.apache.pdfbox.pdmodel.common.PDRectangle(w, h));
+                if (turned) p.setRotation(90);
+                d.addPage(p);
+                try (var cs = new org.apache.pdfbox.pdmodel.PDPageContentStream(d, p)) {
+                    if (kind.equals("strips")) for (int k = 0; k < 3; k++)
+                        cs.drawImage(org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d,
+                                picture.getSubimage(0, k * 80, picture.getWidth(), 80)), 0, h / 3 * (2 - k), w, h / 3);
+                    else cs.drawImage(org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(d, turned ? onSide : picture), 0, 0, turned ? h : w, turned ? w : h);
+                    if (kind.equals("words") || kind.equals("scan")) {          // words of its own amid the page; a stamp at its foot
+                        cs.beginText(); cs.setFont(sans, 4); cs.newLineAtOffset(5, kind.equals("scan") ? 1 : h / 2); cs.showText("its own"); cs.endText();
+                    }
+                }
+            }
+            var out = new ByteArrayOutputStream();
+            d.save(out);
+            pdf = out.toByteArray();
+        }
+        var asked = new java.util.concurrent.atomic.AtomicInteger();
+        sugarcube.jexter.core.OcrClient.bind(new sugarcube.jexter.core.OcrClient() {
+            @Override public List<Word> read(byte[] image, String lang) throws java.io.IOException { asked.incrementAndGet(); return sure.read(image, lang); }
+            @Override public String engine() { return "gate"; }
+            @Override public int parallel() { return 2; }
+        });
+        try {
+            for (int allowed : new int[]{ 0, 2, 3 }) {
+                int[] said = { -1, -1 };
+                var opts = ConvertOptions.fromMap(Map.of("ocrPages", "" + allowed));
+                opts.progress(p -> { if (p.stage() == sugarcube.jexter.core.JxProgress.Stage.OCR) { said[0] = p.done(); said[1] = p.total(); } });
+                asked.set(0);
+                OCDDocument doc = PdfImporter.convert(pdf, opts);
+                int read = allowed == 3 ? 3 : 0;
+                if (asked.get() != read || said[0] != read || said[1] != 3)
+                    bad.add("picture pages, ocrPages=" + allowed + ": " + asked.get() + " read, said " + said[0] + " of " + said[1]);
+                if (read == 0) { if (!doc.layers().isEmpty()) bad.add("picture pages: a recognition layer with nothing read"); continue; }
+                for (int i = 0; i < 4; i++) {
+                    OCDPage p = doc.page(i);
+                    var words = p.texts().filter(OCDText::isInvisible).toList();
+                    if (words.size() != (i < 3 ? 4 : 0)) { bad.add("picture page " + (i + 1) + ": " + words.size() + " word(s) laid"); continue; }
+                    if (i == 3) continue;
+                    if (p.rotation() != 0 || Math.abs(p.mediaBox().width() - w) > 0.01) bad.add("picture page " + (i + 1) + ": not upright");
+                    var b = words.stream().filter(t -> t.text().strip().equals("omega")).findFirst().orElseThrow().bounds();
+                    if (Math.abs(b.x() - 60 * 0.24) > 0.5 || Math.abs(b.cy() - (h - 155 * 0.24)) > 1) bad.add("picture page " + (i + 1) + ": « omega » at " + b);
+                }
+                if (new String(Conversion.convert(doc, "md", ConvertOptions.defaults()).bytes(), java.nio.charset.StandardCharsets.UTF_8).split("<!-- image -->", -1).length > 2)
+                    bad.add("a scan's own picture came out as a figure");
+            }
+        } finally {
+            sugarcube.jexter.core.OcrClient.bind(null);
+        }
         return bad;
     }
 

@@ -7,6 +7,7 @@ import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDGraphic;
 import sugarcube.jexter.ocd.model.OCDGroup;
 import sugarcube.jexter.ocd.model.OCDImage;
+import sugarcube.jexter.ocd.model.OCDLayerContent;
 import sugarcube.jexter.ocd.model.OCDNode;
 import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDParagraph;
@@ -107,8 +108,10 @@ public final class Figures {
                              Map<String, Integer> where, Map<String, Integer> repeats, Map<String, Integer> copies, java.util.Set<String> once,
                              List<JxRect> tables) {
         OCDPage p = doc.page(page);
+        boolean scanned = scanned(doc, p);
         for (OCDNode n : nodes) {
             if (doc.hides(n)) continue;
+            if (scanned && n instanceof OCDImage) continue;         // a piece of the page's own picture
             if (!(n instanceof OCDParagraph || n instanceof OCDText) && inTable(n, tables)) continue;
             if (n instanceof OCDParagraph || n instanceof OCDText) add(page, n, false, tokens, where);
             else if (n instanceof OCDGraphic g) { if (shows(p, g, repeats)) add(page, g, true, tokens, where); }
@@ -119,6 +122,12 @@ public final class Figures {
             }
             else if (n instanceof OCDGroup g) walk(doc, page, g.children(), tokens, where, repeats, copies, once, tables);   // a wrapper: what it holds
         }
+    }
+
+    /** Whether the page's images ARE the page: a scan, whole or in strips, its recognized words laid over it. */
+    private static boolean scanned(OCDDocument doc, OCDPage page) {
+        return page.nodes().anyMatch(n -> n instanceof OCDLayerContent l && !l.isEmpty()
+                && doc.layer(l.layerId()) != null && doc.layer(l.layerId()).isRecognition());
     }
 
     /** How many times the page paints each picture, by its bytes: a designer's file placed again and again

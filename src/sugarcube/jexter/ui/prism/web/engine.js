@@ -84,6 +84,7 @@ const STAGES = {
     open:     { label: 'Opening'  },
     fonts:    { label: 'Checking fonts' },
     import:   { label: 'Importing' },
+    ocr:      { label: 'Reading scans' },
     analysis: { label: 'Analyzing' },
     write:    { label: 'Writing'  },
     download: { label: 'Receiving', unit: 'bytes' },

@@ -43,8 +43,7 @@ public final class TranscriptOcr implements OcrClient {
 
     private final String engine;
     private final Transcriber transcriber;
-    private int unplaced;
-    private final List<String> leftOut = new ArrayList<>();
+    private final List<String> leftOut = Collections.synchronizedList(new ArrayList<>());   // pictures are read side by side
 
     public TranscriptOcr(String engine, Transcriber transcriber) {
         this.engine = engine;
@@ -53,8 +52,11 @@ public final class TranscriptOcr implements OcrClient {
 
     @Override public String engine() { return engine; }
 
+    /** A transcriber is a service waited for (a model, seconds a page): a few pictures at once. */
+    @Override public int parallel() { return 4; }
+
     /** The transcript lines no picture line took, over every page read so far. */
-    public int unplaced() { return unplaced; }
+    public int unplaced() { return leftOut.size(); }
 
     /** Each transcript line left out, with the picture lines around it, so a bench can say why. */
     public List<String> leftOut() { return List.copyOf(leftOut); }
@@ -273,7 +275,6 @@ public final class TranscriptOcr implements OcrClient {
         }
         for (int i = 0; i < n; i++)
             if (on[i] < 0) {
-                unplaced++;
                 int before = -1, after = -1;
                 for (int p = i - 1; p >= 0 && before < 0; p--) before = on[p];
                 for (int p = i + 1; p < n && after < 0; p++) after = on[p];

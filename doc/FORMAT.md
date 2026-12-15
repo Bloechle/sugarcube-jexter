@@ -708,7 +708,8 @@ is invented for it — the page, the layer, the run and the paragraph all keep t
   visible runs was redrawn — and a re-reading must start from the original image, never from this picture.
 - **One reading, one layer.** Re-reading a page with another engine, or another preparation, replaces
   the layer and leaves the picture alone. A scanned PDF that arrives with a text layer of its own keeps it where it was, unlabelled:
-  the format does not guess who read it.
+  the format does not guess who read it. One that arrives without is read like a picture when the caller allows it
+  (`ocrPages`): the same layer, over the page's own images.
 
 ## B5. Links — native `<a>`
 

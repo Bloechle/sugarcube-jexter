@@ -35,6 +35,10 @@ public interface OcrClient {
      */
     List<Word> read(byte[] image, String lang) throws IOException;
 
+    /** How many pictures this engine may be asked at once: 1 for a program of this machine, more for a service whose
+     *  answers are waited for. */
+    default int parallel() { return 1; }
+
     /** Short identifier of the underlying engine, for logs and provenance (e.g. {@code "tesseract"}). */
     default String engine() { return "ocr"; }
 

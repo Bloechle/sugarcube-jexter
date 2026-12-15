@@ -26,8 +26,9 @@ public record JxProgress(Stage stage, int done, int total, String detail) {
     /** The pipeline as a waiting user experiences it: the document opens, its fonts are checked, then it
      *  is imported, analysed, written. {@link #FONTS} is its own stage because it is document-wide work
      *  that runs before a single page is touched — measured at 1.7 s on a 1014-page book, and silent
-     *  until it was named. */
-    public enum Stage { OPEN, FONTS, IMPORT, ANALYSIS, WRITE }
+     *  until it was named. {@link #OCR} comes only for a PDF with pages that are pictures: {@code total} how many,
+     *  {@code done} how many were read — still 0 at the end when none may be ({@code ocrPages}). */
+    public enum Stage { OPEN, FONTS, IMPORT, OCR, ANALYSIS, WRITE }
 
     /** Where a host receives them. Bound per conversion; must tolerate being called from the worker thread. */
     @FunctionalInterface

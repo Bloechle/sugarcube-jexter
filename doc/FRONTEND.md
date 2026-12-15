@@ -29,7 +29,7 @@ that consumer's business, outside this repository.
   `ConvertOptions.optionsJson` and shared by both engines, so they emit a
   byte-identical option shape. A consumer that checks what it asks for against
   `/targets` and `/options` can never ask for something the engine has dropped.
-- **Input is sniffed, never declared:** `%PDF…` ⇒ import + export; a PNG / JPEG / TIFF
+- **Input is sniffed, never declared:** `%PDF…` ⇒ import (+ OCR of its picture pages, up to `ocrPages`) + export; a PNG / JPEG / TIFF
   signature ⇒ image import (+ OCR when an engine is bound) + export; `PK…` (OCD-EPUB) ⇒ re-export. So `to=ocd` on a PDF is *open*; `to=ocd&<opts>` on a PDF is
   *reconvert*; `to=pdf|epub|…` on either is *export*. There is no separate
   open / ocd / reimport / export route.

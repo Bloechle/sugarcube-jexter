@@ -119,8 +119,10 @@ public final class PdfImporter extends PdfStreamEngine {
             fonts.finish();                 // sanitise implausible space widths (see FontExtractor)
             SubsetMerger.merge(doc);        // one font for one face: the subsets a page-by-page producer embeds
             PdfCatalog.formFields(pdf, doc);  // AcroForm → per-page form fields
+            int read = PicturePages.read(pdf, doc, opts);   // a scan's pages: their words, by the bound OCR engine
             var st = pdf.getDocumentCatalog().getStructureTreeRoot();
             boolean tagged = opts.get(ConvertOptions.STRUCTURE)
+                    && read == 0                                                       // the tags name none of the words just read
                     && !opts.get(ConvertOptions.IGNORE_TAGS)                          // escape hatch: badly tagged PDFs
                     && st != null && st.getKids() != null && !st.getKids().isEmpty();
             // PDF/UA is the author's own structure: it exists BEFORE the analysis, so the analysis knows the

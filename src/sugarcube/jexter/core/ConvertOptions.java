@@ -66,10 +66,19 @@ public final class ConvertOptions {
                     + "pixels \u00d7 72 / dpi points. Only read when the source is an image.",
             Type.INT, 300, Group.CONVERSION);
 
+    public static final Opt<Integer> OCR_PAGES = new Opt<>(
+            "ocrPages",
+            "Picture pages to read",
+            "How many pages of a PDF that are pictures (a scan, with no text of their own) the bound OCR engine "
+                    + "may read. Whole or nothing: a document with more of them than that keeps its pictures "
+                    + "unread, and so does every document at 0, the default \u2014 a page read can be a page paid "
+                    + "for. An image source is always read.",
+            Type.INT, 0, Group.CONVERSION);
+
     public static final Opt<String> OCR_PREP = new Opt<>(
             "ocrPrep",
             "OCR preparation",
-            "What the picture goes through before the OCR engine reads it, when the source is an image: "
+            "What a picture goes through before the OCR engine reads it: "
                     + "\"zigzag-gray\" (ZigZag background removal — uneven lighting, shadows and printed "
                     + "backgrounds flattened, the ink kept in its grey levels, with a window sized from the image), or "
                     + "\"zigzag-gray-despeckle\" (the same, then ink specks too small to be text removed). "
@@ -80,7 +89,7 @@ public final class ConvertOptions {
     public static final Opt<String> OCR_TEXT = new Opt<>(
             "ocrText",
             "Recognized text",
-            "What becomes of the words the OCR engine reads, when the source is an image: \"invisible\" (the "
+            "What becomes of the words the OCR engine reads: \"invisible\" (the "
                     + "picture is the page, the words lie over it as invisible text — searchable and selectable, "
                     + "the document exactly as photographed), or \"redrawn\" (each word read with confidence is "
                     + "erased from the picture and drawn again as real text in a sans-serif face — sharp at any "
@@ -91,7 +100,7 @@ public final class ConvertOptions {
     public static final Opt<String> OCR_LANG = new Opt<>(
             "ocrLang",
             "OCR language",
-            "Language hint for the OCR engine when the source is an image, in the engine's own vocabulary "
+            "Language hint for the OCR engine, in the engine's own vocabulary "
                     + "(e.g. \"fra+deu\" for Tesseract). Empty = the engine's default.",
             Type.STRING, "", Group.CONVERSION);
 
@@ -369,7 +378,7 @@ public final class ConvertOptions {
 
     /** The single source of truth UIs iterate over, declared in {@link Group} order. */
     public static final List<Opt<?>> ALL = List.<Opt<?>>of(
-            MERGE_GLYPH_CLIPS, RASTERIZE_GROUPS, GROUP_RASTER_DPI, IMAGE_DPI, OCR_PREP, OCR_TEXT, OCR_LANG, RENDER_ANNOTATIONS,
+            MERGE_GLYPH_CLIPS, RASTERIZE_GROUPS, GROUP_RASTER_DPI, IMAGE_DPI, OCR_PAGES, OCR_PREP, OCR_TEXT, OCR_LANG, RENDER_ANNOTATIONS,
             STRUCTURE, DETECT_HEADERS, IGNORE_TAGS,
             GRAPHICS, GENERATE_OUTLINE, STYLE_ROLES, RESTRUCTURE_TEXT, RESTRUCTURE_HIERARCHY,
             TITLE, AUTHORS, DESCRIPTION, PUBLISHER, IDENTIFIER, LANGUAGE, RIGHTS,
