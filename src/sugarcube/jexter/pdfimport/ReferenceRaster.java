@@ -1,5 +1,7 @@
 package sugarcube.jexter.pdfimport;
 
+import org.apache.pdfbox.contentstream.operator.Operator;
+import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.font.PDFont;
@@ -11,11 +13,13 @@ import org.apache.pdfbox.rendering.PageDrawer;
 import org.apache.pdfbox.rendering.PageDrawerParameters;
 import org.apache.pdfbox.util.Matrix;
 import org.apache.pdfbox.util.Vector;
+import sugarcube.jexter.core.JxProgress;
 
 import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.util.List;
 
 /**
  * PDFBox's rendering of ONLY the paints the model cannot vectorise ({@link PdfStreamEngine#beyondVectors}):
@@ -78,6 +82,11 @@ final class ReferenceRaster extends PDFRenderer {
         @Override public void drawPage(Graphics2D g, org.apache.pdfbox.pdmodel.common.PDRectangle box) throws IOException {
             page = g;
             super.drawPage(g, box);
+        }
+
+        @Override protected void processOperator(Operator operator, List<COSBase> operands) throws IOException {
+            JxProgress.checkpoint();
+            super.processOperator(operator, operands);
         }
 
         private boolean all() { return depth > 0 || getGraphics() != page; }

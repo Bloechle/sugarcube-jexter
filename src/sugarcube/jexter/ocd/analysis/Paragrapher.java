@@ -49,6 +49,7 @@ public final class Paragrapher {
 
     public static void recompose(OCDDocument doc) {
         for (int pi = 0; pi < doc.pageCount(); pi++) {
+            sugarcube.jexter.core.JxProgress.checkpoint();
             // One flow mint per PAGE: recompose runs per LEVEL (it recurses into groups), so a per-level
             // counter would hand the same id to unrelated blocks in different groups and the consumers that
             // rejoin a flow would glue them together. The mint is threaded through the recursion instead.

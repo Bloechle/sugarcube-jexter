@@ -139,7 +139,8 @@ what a tab shows, recount its figures (never copy them), revise its date, and op
   header before it is decoded, `core.JxRaster` (100 million pixels); a canvas the renderer allocates comes down in
   resolution past `OCDRenderer.MAX_CANVAS` (32 million pixels: a baked group, a page, a figure); a tag tree, an
   outline and a page's elements nest at most 256 deep, a node met twice ends the walk; a page selection holds at
-  most twice the document (1000 for a short one), a page set 1000 pictures; a redaction search runs at most 10 s. A link keeps only
+  most twice the document (1000 for a short one), a page set 1000 pictures; a redaction search runs at most 10 s; a conversion stops where its host interrupts its thread
+  (`JxProgress.checkpoint`, at every operator, page and pass: forms nested twelve deep draw 10¹² times, in 3 KB). A link keeps only
   `http`, `https` or `mailto` (`OCDLink.uri`), and a passenger is data under a clean path, never markup or script
   (`OCDVocab.isPassenger`). A new bound gets its BOUNDS or HOSTILE check, proved red on the code before it.
 - A path that paints nothing is **not written**: its operators with no painting operator survive `Q` as the current path, and the next `S` strokes them. A path with no segment at all (TikZ's « m S S »: the second `S` strokes nothing) is **not imported**: kept, it held a reading slot the container could not give back.

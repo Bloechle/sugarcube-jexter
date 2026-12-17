@@ -406,8 +406,9 @@ public final class ConvertOptions {
         return this;
     }
 
-    /** Report one step. Never throws into the pipeline: a host that fails is a host that stops being told. */
+    /** Report one step — a {@link JxProgress#checkpoint} too. A host that fails never reaches the pipeline: it stops being told. */
     public void at(JxProgress.Stage stage, int done, int total, String detail) {
+        JxProgress.checkpoint();
         try { progress.at(new JxProgress(stage, done, total, detail)); }
         catch (RuntimeException hostFailed) { progress = JxProgress.Sink.NONE; }
     }

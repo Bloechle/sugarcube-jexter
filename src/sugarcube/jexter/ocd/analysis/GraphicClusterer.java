@@ -56,6 +56,7 @@ public final class GraphicClusterer {
 
     public static void cluster(OCDDocument doc) {
         for (OCDPage p : doc.pages()) {
+            sugarcube.jexter.core.JxProgress.checkpoint();
             JxRect box = p.cropBox() != null ? p.cropBox() : p.mediaBox();
             cluster(p.content(), box.width(), box.height());
         }

@@ -104,7 +104,7 @@ public final class PdfWriter {
         try (PDDocument pdf = new PDDocument()) {
             PdfTags tags = opt.get(ConvertOptions.TAGGED) ? new PdfTags(doc) : null;
             PdfWriter w = new PdfWriter(pdf, opt.get(ConvertOptions.SELECTABLE), tags);
-            for (OCDPage p : doc.pages()) w.page(doc, p);
+            for (OCDPage p : doc.pages()) { sugarcube.jexter.core.JxProgress.checkpoint(); w.page(doc, p); }
             PdfForms.write(pdf, doc, tags != null);   // the model fields → a real, fillable AcroForm
             PdfAnnots.write(pdf, doc);               // the annotation layer: live links, review markup
             outline(pdf, doc);                       // navigable bookmarks: the source's, else the headings

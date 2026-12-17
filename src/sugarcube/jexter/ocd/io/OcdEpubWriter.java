@@ -71,6 +71,7 @@ public final class OcdEpubWriter {
         String coverKey = null;
         int i = 1;
         for (OCDPage page : doc.pages()) {
+            sugarcube.jexter.core.JxProgress.checkpoint();
             byte[] xhtml = utf8(pageXhtml(doc, page, i, glyphs));
             if (i == 1) coverKey = OCDVocab.coverKey(xhtml);
             zip.deflated(OCDVocab.pagePath(i++), xhtml);

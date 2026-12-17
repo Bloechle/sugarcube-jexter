@@ -85,7 +85,8 @@
 //             picture declaring 40000² pixels (in a container and in a PDF), a transparency group on a
 //             4000-pt page, a cyclic outline and tag tree, a page selection repeating a page 3000 times —
 //             and a host whose locale writes its own digits writes the same bytes; one font program named by 3000
-//             dictionaries is parsed once, not 3000 times.
+//             dictionaries is parsed once, not 3000 times; forms nested so deep that the page never ends are stopped
+//             by the host's interrupt.
 //
 //   CALLER    once: what a caller states over the source — the style rules (styleRoles: the styles target's verdict
 //             rebuilds the headings, a rule wins over bookmarks, skip and unnamed styles), the picture settings
@@ -2192,6 +2193,34 @@ public final class Gates {
         long ms = (System.nanoTime() - t0) / 1_000_000;
         if (once.fonts().size() != 1) bad.add("3000 dictionaries of one font: " + once.fonts().size() + " fonts");
         if (ms > 4000) bad.add("3000 dictionaries of one font took " + ms + " ms to import, expected the program parsed once");
+
+        // Forms nested twelve deep, each drawn ten times by the one around it: 10¹² times nothing, in 3 KB. It has no end
+        // of its own: the host interrupts its thread, and the engine stops at the next operator.
+        byte[] nested = pdf(new org.apache.pdfbox.pdmodel.common.PDRectangle(300, 300), (d, p) -> {
+            org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject inner = null;
+            for (int level = 0; level <= 12; level++) {
+                var form = new org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject(d);
+                form.setBBox(new org.apache.pdfbox.pdmodel.common.PDRectangle(300, 300));
+                form.setResources(new org.apache.pdfbox.pdmodel.PDResources());
+                String ops = "q Q\n";
+                if (inner != null) ops = ("/" + form.getResources().add(inner).getName() + " Do\n").repeat(10);
+                try (var os = form.getContentStream().createOutputStream()) { os.write(ops.getBytes(StandardCharsets.US_ASCII)); }
+                inner = form;
+            }
+            try (var cs = new org.apache.pdfbox.pdmodel.PDPageContentStream(d, p)) { cs.drawForm(inner); }
+        });
+        String[] ended = { "still running 10 s after it was stopped" };
+        Thread bombed = new Thread(() -> {
+            try { PdfImporter.convert(nested, ConvertOptions.defaults()); ended[0] = "finished by itself"; }
+            catch (java.util.concurrent.CancellationException stopped) { ended[0] = "stopped"; }
+            catch (Throwable t) { ended[0] = "threw " + t; }
+        });
+        bombed.setDaemon(true);
+        bombed.start();
+        bombed.join(1000);
+        bombed.interrupt();
+        bombed.join(10_000);
+        if (!ended[0].equals("stopped")) bad.add("forms nested twelve deep, interrupted: " + ended[0]);
 
         // 300 MB of zeros in a 300 KB member: once an OutOfMemoryError, now refused by the container's door.
         Path bomb = tmp.resolve("bounds-bomb.ocd.epub");

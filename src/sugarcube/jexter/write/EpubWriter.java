@@ -117,6 +117,7 @@ public final class EpubWriter {
     private static void pagesXhtml(JxZip zip, OCDDocument doc, boolean annotations) throws IOException {
         int i = 1;
         for (OCDPage page : doc.pages()) {
+            sugarcube.jexter.core.JxProgress.checkpoint();
             String svg = SvgWriter.render(doc, page, annotations).replaceFirst("(?s)^<\\?xml[^>]*\\?>\\s*", "");
             String xhtml = """
                     <?xml version="1.0" encoding="UTF-8"?>

@@ -1,6 +1,7 @@
 package sugarcube.jexter.ocd.analysis;
 
 import sugarcube.jexter.core.ConvertOptions;
+import sugarcube.jexter.core.JxProgress;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDStructure;
 import sugarcube.jexter.ocd.model.IdStamper;
@@ -40,18 +41,20 @@ public final class Analysis {
         // A PDF/UA structure is native iff one is already on the document: the importer builds it first.
         OCDStructure pdf = doc.structureById("pdf");
         boolean pdfTagged = pdf != null && pdf.root() != null && !pdf.root().isEmpty();
-        opts.at(sugarcube.jexter.core.JxProgress.Stage.ANALYSIS, 0, 0);   // one shot: it has no unit to count
+        opts.at(JxProgress.Stage.ANALYSIS, 0, 0);   // one shot: it has no unit to count
         Cleaner.clean(doc);                                                          // clean to the shared base — idempotent, source-agnostic; mints leaf ids (IdStamper.fill) and preserves any a structure already references
         if (opts.get(ConvertOptions.STRUCTURE)) {
             Tables.cut(doc);                                                       // a run across a table's columns → one run a cell, before lines are built
             Paragrapher.recompose(doc);                                            // frozen lines (ordered + spaced) → blocks → paragraphs + breaks — ALWAYS re-segment
             doc.textSegmented(true);
         }
+        JxProgress.checkpoint();
         if (opts.get(ConvertOptions.DETECT_HEADERS)) Furniture.detect(doc);          // running heads/feet → node roles, on the reconstructed spaced lines — before the font profile
         if (opts.get(ConvertOptions.GRAPHICS))        GraphicClusterer.cluster(doc); // vector paths → graphics — BEFORE structure, so a FIGURE can wrap a graphic
         if (opts.get(ConvertOptions.STRUCTURE))       OutlineAligner.align(doc);     // nav is ground truth: re-cut/merge title blocks + heading roles — before ids are minted
         IdStamper.fill(doc);                                                         // mint the paragraph + graphic ids created above — continues each per-kind sequence, never disturbs a referenced id
         if (opts.get(ConvertOptions.STRUCTURE)) {
+            JxProgress.checkpoint();
             buildOutline(doc, opts, pdfTagged);
             var tables = Tables.place(doc);                                        // the tables drawn with rules or bands → TABLEs, in place of the blocks they cover
             Figures.place(doc, tables);                                            // the body's pictures → FIGUREs, in reading order (not a tagged PDF's own tree); a table's rules are none

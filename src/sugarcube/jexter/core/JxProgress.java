@@ -41,6 +41,15 @@ public record JxProgress(Stage stage, int done, int total, String detail) {
 
     public JxProgress(Stage stage, int done, int total) { this(stage, done, total, ""); }
 
+    /** Where a conversion may be stopped: called at every operator of a content stream, at every page and between the
+     *  passes. A host stops a conversion by interrupting its thread, and the next checkpoint throws — a 3 KB PDF whose
+     *  nested forms draw 10¹² times nothing has no other end. Unchecked, so no « skip what fails » on the way takes it
+     *  for a bad operator; the interrupt stays set, so whatever did is stopped at the next one. */
+    public static void checkpoint() {
+        if (Thread.currentThread().isInterrupted())
+            throw new java.util.concurrent.CancellationException("the conversion was stopped");
+    }
+
     /** The wire shape: one JSON object, the same keys as the record. */
     public String toJson() {
         return new JxStringer().obj()

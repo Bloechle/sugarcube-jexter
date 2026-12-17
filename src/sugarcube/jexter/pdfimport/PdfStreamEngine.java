@@ -134,6 +134,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
     @Override
     protected void processOperator(org.apache.pdfbox.contentstream.operator.Operator operator,
                                    List<org.apache.pdfbox.cos.COSBase> operands) throws IOException {
+        sugarcube.jexter.core.JxProgress.checkpoint();
         String op = operator.getName();
         if ("BDC".equals(op) || "BMC".equals(op)) {
             flushText();                       // commit the run under its current MCID before the context changes

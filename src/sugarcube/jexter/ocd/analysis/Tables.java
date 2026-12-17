@@ -98,6 +98,7 @@ public final class Tables {
     /** Splits each run a table's column line crosses, so a cell holds its own runs. Before {@link Paragrapher}. */
     public static void cut(OCDDocument doc) {
         for (int pi = 0; pi < doc.pageCount(); pi++) {
+            sugarcube.jexter.core.JxProgress.checkpoint();
             Map<OCDText, List<int[]>> cuts = new IdentityHashMap<>();             // run → its glyph ranges, one a column
             for (Table t : detect(doc, pi))
                 for (Cell c : t.cells())
@@ -131,6 +132,7 @@ public final class Tables {
         Map<Integer, List<JxRect>> boxes = new HashMap<>();
         List<Table> all = new ArrayList<>();
         for (int pi = 0; pi < doc.pageCount(); pi++) {
+            sugarcube.jexter.core.JxProgress.checkpoint();
             List<Table> found = detect(doc, pi);
             all.addAll(found);
             if (!found.isEmpty()) boxes.put(pi, found.stream().map(Table::box).toList());
