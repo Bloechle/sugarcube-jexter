@@ -71,23 +71,25 @@ public final class Spacer {
     public static void freeze(OCDDocument doc, List<OCDText> lineRuns) {
         if (lineRuns.isEmpty()) return;
         // The rules below read a horizontal gap as meaning — order, word space, end of line — and that is a
-        // statement about left-to-right text whose words are parted by spaces. On a Hebrew, Arabic or CJK
-        // line they do not mis-order, they CORRUPT: the line-ending space lands on the visually rightmost
-        // run, which in Hebrew is the line's beginning, and a word is split down the middle. So the line is
-        // left exactly as the producer wrote it — same runs, same order, same text. Say no rather than
-        // corrupt; proper bidi and CJK handling are their own work, not a guess made here.
-        if (!isLtrWordScript(lineRuns)) return;
+        // statement about left-to-right text. On a Hebrew or Arabic line they do not mis-order, they CORRUPT: the
+        // line-ending space lands on the visually rightmost run, which is the line's beginning, and a word is split
+        // down the middle. So the line is left as the producer wrote it: same runs, same order. Say no rather than
+        // corrupt; proper bidi is its own work, not a guess made here. A Chinese or Japanese line reads left to right
+        // and parts no words: no gap beside its characters is read (spaceLine), but the Latin words it quotes, and
+        // Korean ones, are parted as anywhere.
+        if (isRtl(lineRuns)) return;
         List<OCDText> runs = new ArrayList<>(lineRuns);
-        runs.sort(java.util.Comparator.comparingDouble(t -> t.bounds().minX()));   // reading order
+        runs.sort(java.util.Comparator.comparingDouble(OCDText::lineStart));   // reading order
         spaceLine(doc, runs);                                             // inner word spaces
-        endLine(runs.get(runs.size() - 1));                              // end the line on a word boundary
+        OCDText last = runs.get(runs.size() - 1);
+        if (!JxText.endsSpaceless(last.text())) endLine(last);           // end the line on a word boundary
     }
 
-    /** A line is the geometry's business only when every run on it is. One non-Latin run is enough to
-     *  stand the whole line down: a mixed line's seams are exactly where a gap rule would go wrong. */
-    private static boolean isLtrWordScript(List<OCDText> runs) {
-        for (OCDText t : runs) if (!JxText.isLtrWordScript(t.text())) return false;
-        return true;
+    /** One right-to-left run is enough to stand the whole line down: a mixed line's seams are exactly where a gap
+     *  rule would go wrong. */
+    private static boolean isRtl(List<OCDText> runs) {
+        for (OCDText t : runs) if (JxText.isRtl(t.text())) return true;
+        return false;
     }
 
     /** Infer and splice the word spaces of a frozen line, runs already left→right. The line is read as a single
@@ -133,16 +135,18 @@ public final class Spacer {
         // number cannot serve both — the tracked page measured 0.078 em of tracking against a 0.0778 em gate,
         // two ten-thousandths under, and every letter seam became a word space.
         double[] ratio = new double[gl.size() - 1];
+        boolean[] none = new boolean[ratio.length];                 // beside a Chinese or Japanese character: no word space
         for (int k = 0; k + 1 < gl.size(); k++) {
             G a = gl.get(k), b = gl.get(k + 1);
             ratio[k] = ((b.x() - a.x()) / a.size() - a.adv()) / a.sw();   // em gap beyond the glyph's own advance
+            none[k] = JxText.isSpaceless(a.run().glyphs().get(a.idx()).unicode()) || JxText.isSpaceless(b.run().glyphs().get(b.idx()).unicode());
         }
-        double gate = gate(ratio);
+        double gate = gate(java.util.stream.IntStream.range(0, ratio.length).filter(k -> !none[k]).mapToDouble(k -> ratio[k]).toArray());
 
         // mark every seam that clears the gate, grouped by the left glyph's run
         java.util.Map<OCDText, java.util.TreeSet<Integer>> marks = new java.util.IdentityHashMap<>();
         for (int k = 0; k < ratio.length; k++)
-            if (ratio[k] > gate)
+            if (ratio[k] > gate && !none[k])
                 marks.computeIfAbsent(gl.get(k).run(), r -> new java.util.TreeSet<>()).add(gl.get(k).idx());
 
         // splice a space sentinel after each marked glyph (mid-run = intra, last glyph = the run's trailing space)

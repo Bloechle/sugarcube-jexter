@@ -163,7 +163,7 @@ public final class EpubPackage {
                   <ol>
                 %s  </ol>
                 </nav>
-                <nav epub:type="landmarks" aria-label="Guide" hidden="hidden">
+                <nav epub:type="landmarks" hidden="hidden">
                   <ol>
                 %s  </ol>
                 </nav>
@@ -221,10 +221,10 @@ public final class EpubPackage {
         for (TocNode n : nodes) { ncx.open(n.entry().title(), n.entry().href()); ncxPoints(n.kids(), ncx); ncx.close(); }
     }
 
-    /** Heading label: its resolved text (refs, else denormalized), capped; else a generic label. */
-    public static String label(OCDStructNode h, OCDIndex ix) {
+    /** Heading label: its resolved text (refs, else denormalized), capped. */
+    private static String label(OCDStructNode h, OCDIndex ix) {
         String s = ix.text(h);
-        return s.isEmpty() ? ("Heading " + Math.max(1, h.level())) : (s.length() > 120 ? s.substring(0, 120) + "\u2026" : s);
+        return s.length() > 120 ? s.substring(0, 120) + "\u2026" : s;
     }
 
     public static int firstPage(OCDStructNode s) {
@@ -277,8 +277,9 @@ public final class EpubPackage {
     private static void headings(OCDStructNode node, int level, OCDIndex ix, List<PageEntry> out) {
         for (OCDStructNode c : node.children()) {
             if (c.type() == OCDStructNode.Type.HEADING) {
-                out.add(new PageEntry(level, label(c, ix), Math.max(0, firstPage(c)), Double.NaN));
-                headings(c, level + 1, ix, out);
+                boolean says = !ix.text(c).isEmpty() && firstPage(c) >= 0;      // a heading of no words, or nowhere, is no entry: what it holds comes up
+                if (says) out.add(new PageEntry(level, label(c, ix), firstPage(c), Double.NaN));
+                headings(c, says ? level + 1 : level, ix, out);
             } else headings(c, level, ix, out);
         }
     }
@@ -621,13 +622,14 @@ public final class EpubPackage {
      *
      * @param figures    figures shown as images
      * @param described  of those, the ones with a text alternative
+     * @param whole      every page's words are in its layer; else the text alone is claimed sufficient of nothing
      * @param headings   the text layer has headings
      * @param math       the text layer holds MathML
      * @param pageSource what its page numbers are the pages of ({@link #pageBreakSource})
      * @return the {@code <meta>} lines
      */
-    public static String fixedAccessibility(int figures, int described, boolean headings, boolean math, String pageSource) {
-        boolean all = described == figures;
+    public static String fixedAccessibility(int figures, int described, boolean whole, boolean headings, boolean math, String pageSource) {
+        boolean all = whole && described == figures;
         var sb = new StringBuilder();
         java.util.function.BiConsumer<String, String> meta = (k, v) -> sb.append("<meta property=\"").append(k).append("\">").append(JxText.text(v)).append("</meta>\n");
         if (all) meta.accept("dcterms:conformsTo", "EPUB Accessibility 1.2 - WCAG 2.2 Level A");
@@ -642,9 +644,9 @@ public final class EpubPackage {
         meta.accept("schema:accessibilityHazard", "none");
         meta.accept("schema:accessibilitySummary", "A fixed-layout replica of its source: each page is the picture of the "
                 + "source's page, with the page's text laid over it in reading order" + (headings ? ", under its headings" : "")
-                + ", selectable and read aloud; a table of contents and a page list lead to every page. As in print, the "
+                + (whole ? ", selectable and read aloud" : "; some pages show words it does not hold") + "; a table of contents and a page list lead to every page. As in print, the "
                 + "text cannot be resized or reflowed, nor its spacing or colours changed."
-                + (figures == 0 ? "" : all ? " Every figure has a text alternative." : " Some figures have no text alternative."));
+                + (figures == 0 ? "" : described == figures ? " Every figure has a text alternative." : " Some figures have no text alternative."));
         meta.accept("pageBreakSource", pageSource);
         return sb.toString();
     }

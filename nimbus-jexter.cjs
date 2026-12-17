@@ -437,7 +437,7 @@ async function doReflowBench(cfg, send) {
         { cwd: c.root, show: 'java ReflowBench ' + PASS.join(' ') + (process.env.ANTHROPIC_API_KEY ? '   (ANTHROPIC_API_KEY set)' : '') }, send);
     if (code !== 0) throw new Error('ReflowBench exited ' + code);
 }
-// The key is kept on this machine, in the vault every Nimbus deck shares (WebForge's Tools/deck.cjs, « the keys »: one
+// The key is kept on this machine, in a vault (one
 // file per name in %APPDATA%\nimbus\keys, encrypted for this Windows user by DPAPI; ~/.config/nimbus/keys, mode 600,
 // elsewhere; NIMBUS_VAULT moves it). Its name, the same in Anthropic's console: jexter-bench.
 const VAULT_NAME = 'jexter-bench';

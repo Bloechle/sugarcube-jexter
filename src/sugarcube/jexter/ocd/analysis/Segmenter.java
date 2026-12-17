@@ -72,14 +72,15 @@ public final class Segmenter {
         public final double yc;       // baseline (run-box centre y, page Y-up)
         public final double size;     // dominant-run size
         public final double boldFrac; // char-weighted bold fraction (heading-vs-body weight signal)
-        public final JxRect bounds;
+        public final JxRect bounds;          // as its reader sees it: Liner.upright, its block's on the sheet
+        final int axis;
         public final List<String> nodeIds;
         public final boolean enumLead;   // a short lead token followed by a gap ≫ the line's median space (a., Art. 5)
         public final boolean raisedLead; // the first glyph is a superscript above the baseline (¹²³ alinéa/footnote nº)
-        Line(List<OCDText> runs, String text, double yc, double size, double boldFrac, JxRect bounds, List<String> ids,
+        Line(List<OCDText> runs, String text, double yc, double size, double boldFrac, JxRect bounds, int axis, List<String> ids,
              boolean enumLead, boolean raisedLead) {
             this.runs = runs; this.text = text; this.yc = yc;
-            this.size = size; this.boldFrac = boldFrac; this.bounds = bounds; this.nodeIds = ids;
+            this.size = size; this.boldFrac = boldFrac; this.bounds = bounds; this.axis = axis; this.nodeIds = ids;
             this.enumLead = enumLead; this.raisedLead = raisedLead;
         }
         boolean bold() { return boldFrac >= BOLD_LINE; }
@@ -127,7 +128,8 @@ public final class Segmenter {
         if (protos.isEmpty()) return List.of();
         double bodySize = JxNum.median(protos.stream().mapToDouble(l -> l.size).toArray());   // ... and the size it is set for
         java.util.IdentityHashMap<Line, JxRect> bnd = new java.util.IdentityHashMap<>();
-        for (Line l : protos) bnd.put(l, l.bounds);
+        boolean oneWay = protos.stream().allMatch(l -> l.axis == protos.getFirst().axis);   // a turned page, whole: cut as it is read
+        for (Line l : protos) bnd.put(l, oneWay ? l.bounds : Liner.onSheet(l.bounds, l.axis));
         List<List<Line>> leaves = new ArrayList<>();
         // ② one SOTA XY-Cut+ over the proto-lines (columns, L-shape, valleys — same engine as reading order)
         for (List<Line> leaf : XYCut.segment(protos, bnd::get)) {
@@ -376,10 +378,11 @@ public final class Segmenter {
     private static Line line(OCDDocument doc, List<OCDText> runs) {
         StringBuilder sb = new StringBuilder();
         double yc = 0;
+        int axis = Liner.axis(runs);
         JxRect bounds = JxRect.EMPTY; List<String> ids = new ArrayList<>();
         for (OCDText t : runs) {
             sb.append(t.text() == null ? "" : t.text());
-            JxRect b = t.bounds();
+            JxRect b = Liner.upright(t.bounds(), axis);
             yc += b.cy();
             bounds = bounds.union(b);
             if (t.id() != null) ids.add(t.id());
@@ -388,7 +391,7 @@ public final class Segmenter {
         double[] hs = headSignal(doc, runs);                  // [enumLead, raisedLead]
         return new Line(new ArrayList<>(runs), JxText.collapse(sb.toString()),
                 yc / Math.max(1, runs.size()),
-                st[0], st[1], bounds, ids,
+                st[0], st[1], bounds, axis, ids,
                 hs[0] > 0, hs[1] > 0);
     }
 
@@ -401,6 +404,7 @@ public final class Segmenter {
      *      number ({@code ¹²³}). Inline monospace code is vertically centred, not raised, so it is excluded.</li></ul>
      *  Returns {@code [enumLead, raisedLead]} as 0/1. */
     private static double[] headSignal(OCDDocument doc, List<OCDText> runs) {
+        if (Liner.axis(runs) != 0) return new double[]{ 0, 0 };   // measured on the sheet: a turned line says nothing here
         // walk the line in reading order: ink-glyph metrics, plus the real pixel width of every word space
         // (a sentinel carries no width, so a space = nextInkX − (prevInkX + prevAdvance·size)).
         List<double[]> ink = new ArrayList<>();          // [x, baselineY, size]
@@ -478,7 +482,7 @@ public final class Segmenter {
     private static void finish(OCDDocument doc, Block b) {
         List<OCDText> runs = new ArrayList<>();
         for (Line ln : b.lines) {
-            b.bounds = b.bounds.union(ln.bounds);
+            b.bounds = b.bounds.union(Liner.onSheet(ln.bounds, ln.axis));
             b.nodeIds.addAll(ln.nodeIds);
             runs.addAll(ln.runs);
         }

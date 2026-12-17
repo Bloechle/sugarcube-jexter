@@ -97,7 +97,7 @@ public final class OCDIndex {
         if (prev != null && b.length() > 0 && x != null && !x.isEmpty()
                 && !Character.isWhitespace(b.charAt(b.length() - 1)) && !Character.isWhitespace(x.charAt(0))
                 && JxText.isLtrWordScript(x) && JxText.isLtrWordScript(prev.text())
-                && cur.bounds().minX() <= prev.bounds().minX() + LINE_BACK_EPS) {
+                && cur.lineStart() <= prev.lineStart() + LINE_BACK_EPS) {
             b.append(' ');
         }
         b.append(x);

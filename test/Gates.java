@@ -12,7 +12,8 @@
 //             nesting, page), and the default nav (navPerPage) reaches every page.
 //   TAGS      a tagged PDF's tree lands as the author wrote it, by STANDARD type, no content claimed twice —
 //             and a tree that marks little of the text (a layout program's skeleton, a few tagged objects)
-//             is no structure at all: the page is read as untagged.
+//             is no structure at all: the page is read as untagged; a page the tree says nothing of (an annex merged
+//             in afterwards) is given back to it, its words read (tagged_half).
 //   PIXELS    the model paints what PDFBox paints (< 1 % of a page off), and the direct renderer agrees
 //             with the model's render (< 0.25 %): a gap there is lost in the model, not in the painting; and the
 //             written PDF (the default, its glyphs as forms) paints the source (< 5 % of the page's ink).
@@ -22,7 +23,9 @@
 //   AGAIN     a second Analysis.run writes the same container, and reading the stages changes nothing.
 //   WORDS     a fixture that declares its text reads it word for word and in order: no space glued, none
 //             invented, no column read across — and never reads what it paints where no engine shows it
-//             (a spread's other half, past the page's edge: once a table of contents read twice).
+//             (a spread's other half, past the page's edge: once a table of contents read twice). Among them the text
+//             that once vanished or ran together: Type 3 fonts as Chrome prints them (text_type3), Korean and the Latin
+//             words of a Chinese line (text_cjk_words), a page its producer turned (doc_turned).
 //   STRADDLE  no paragraph wraps a paint span another node sits inside (it could not be stored atomically).
 //   CLIPS     every clip reference resolves, on the imported model and on the model read back.
 //   COPY      a page and its copy project identically, and editing the copy leaves the page alone.
@@ -829,7 +832,9 @@ public final class Gates {
             List<String> want = new ArrayList<>(), got = new ArrayList<>();
             for (Object k : root.getKids()) if (k instanceof PDStructureElement e) tokens(e, want);
             tokens(pdfTree.root(), got);
-            if (!want.equals(got)) bad.add("tree " + got + ", source " + want);
+            // a page the tree says nothing of is given back to it, after what its author tagged (Analysis' TagGaps)
+            if (pdf.getName().equals("tagged_half.pdf") ? !got.subList(0, want.size()).equals(want) || got.size() != want.size() + 1 : !want.equals(got))
+                bad.add("tree " + got + ", source " + want);
             var seen = new HashSet<OCDStructNode.Ref>();
             refs(pdfTree.root(), seen, bad);
             if (!pdfTree.id().equals(model.defaultStructureId())) bad.add("default structure is " + model.defaultStructureId() + ", not the PDF's own");

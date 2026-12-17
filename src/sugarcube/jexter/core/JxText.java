@@ -53,7 +53,22 @@ public final class JxText {
         return true;
     }
 
-    /** CJK and kana: scripts that mark no word boundary, so no gap can be read as one. */
+    /** A character of a script that parts no words with spaces: Chinese and Japanese, their punctuation with them —
+     *  Korean does. */
+    public static boolean isSpaceless(String s) {
+        if (s == null || s.isEmpty()) return false;
+        int cp = s.codePointAt(0);
+        return isCjk(cp) && !(cp >= 0xAC00 && cp <= 0xD7AF) || cp >= 0x3000 && cp <= 0x303F || cp >= 0xFF00 && cp <= 0xFF65;
+    }
+
+    /** Whether {@code s} ends on one ({@link #isSpaceless}): its line goes on into the next with no space. */
+    public static boolean endsSpaceless(String s) {
+        if (s == null || s.isBlank()) return false;
+        String t = s.stripTrailing();
+        return isSpaceless(new String(Character.toChars(t.codePointBefore(t.length()))));
+    }
+
+    /** CJK, kana and hangul: scripts the word rules of Latin stand back from. */
     private static boolean isCjk(int cp) {
         return (cp >= 0x3040 && cp <= 0x30FF)      // hiragana, katakana
             || (cp >= 0x3400 && cp <= 0x4DBF)      // CJK ext A

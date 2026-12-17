@@ -5,6 +5,7 @@ import sugarcube.jexter.core.JxPath;
 import sugarcube.jexter.core.JxRect;
 import sugarcube.jexter.core.JxText;
 import sugarcube.jexter.core.JxTransform;
+import sugarcube.jexter.ocd.analysis.Furniture;
 import sugarcube.jexter.ocd.io.OCDVocab;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDFont;
@@ -80,6 +81,7 @@ final class TextLayer {
     private final Map<OCDStructNode, BitSet> pages = new IdentityHashMap<>();
     private final Set<Integer> mathPages = new TreeSet<>();
     private int figures, described, headings;
+    private boolean whole = true;
 
     TextLayer(OCDDocument doc) {
         this.doc = doc;
@@ -92,6 +94,9 @@ final class TextLayer {
     int described()          { return described; }
     /** Headings written, so far. */
     int headings()           { return headings; }
+    /** Whether every page written so far has its words in its layer: one that paints and says nothing (its letters drawn as
+     *  shapes), or whose structure leaves more than a line of it out, is read as less than it shows. */
+    boolean whole()          { return whole; }
     /** The 0-based pages whose layer holds MathML. */
     Set<Integer> mathPages() { return mathPages; }
 
@@ -142,8 +147,13 @@ final class TextLayer {
                   .append("\" style=\"").append(rect(l.rect(), pg)).append("\"></a>\n");
             }
         sb.append("</div>\n");
+        long shown = page.texts().filter(t -> t.renderMode() != 3 && !Furniture.isRunning(t)).mapToLong(t -> letters(t.text())).sum();
+        long said = letters(sb.toString().replaceAll("<[^>]*>", "").replaceAll("&[#\\w]+;", "x"));
+        if (shown - said > Math.max(40, shown * 0.02) || page.texts().findAny().isEmpty() && !page.content().isEmpty() && sb.indexOf("role=\"img\"") < 0) whole = false;
         return sb.toString();
     }
+
+    private static long letters(String s) { return s == null ? 0 : s.codePoints().filter(Character::isLetterOrDigit).count(); }
 
     private void render(OCDStructNode s, Page pg, StringBuilder out) {
         if (!touches(s, pg.index)) return;

@@ -182,7 +182,9 @@ final class PdfCatalog {
         if (distinct(art,   media, content)) page.artBox(art);
     }
     private static JxRect box(PDRectangle r) {
-        return r == null ? null : new JxRect(r.getLowerLeftX(), r.getLowerLeftY(), r.getWidth(), r.getHeight());
+        if (r == null) return null;
+        return r.getWidth() > 0 && r.getHeight() > 0 ? new JxRect(r.getLowerLeftX(), r.getLowerLeftY(), r.getWidth(), r.getHeight())
+                : new JxRect(0, 0, 612, 792);                                  // a box of no size, as one missing: Letter
     }
     private static boolean distinct(JxRect b, JxRect media, JxRect content) {
         return b != null && !b.equals(media) && !b.equals(content);

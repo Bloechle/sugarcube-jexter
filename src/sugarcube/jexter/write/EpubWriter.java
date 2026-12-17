@@ -191,7 +191,7 @@ public final class EpubWriter {
             String n = safe(f.id());
             EpubPackage.item(fonts, "font-" + n, "fonts/" + n + ".otf", "font/otf", null);
         }
-        String a11y = EpubPackage.fixedAccessibility(layer.figures(), layer.described(), layer.headings() > 0,
+        String a11y = EpubPackage.fixedAccessibility(layer.figures(), layer.described(), layer.whole(), layer.headings() > 0,
                 !layer.mathPages().isEmpty(), EpubPackage.pageBreakSource(doc, uid));
         return EpubPackage.fixedOpf(doc, uid, css.toString(), fonts.toString(), "", null,
                 new EpubPackage.Access(a11y, layer.mathPages()));

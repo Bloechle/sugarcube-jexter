@@ -521,16 +521,16 @@ heavy one.
 
 The rules that read a horizontal gap as MEANING - the order of runs on a line, the
 slack that becomes a word space, the space that seals a line's end - are statements
-about **left-to-right text whose words are parted by spaces**. Latin, Greek,
-Cyrillic. Applied elsewhere they do not mis-order, they corrupt: a line-ending
+about **left-to-right text**. Applied to a right-to-left line they do not mis-order, they corrupt: a line-ending
 space belongs on the rightmost run in Latin and on the leftmost in Hebrew, and
 putting it on the wrong one drops a space into the middle of a word.
 
-So outside that case the geometry stands back (`JxText.isLtrWordScript`): a Hebrew,
-Arabic or CJK line keeps the runs, the order and the text the producer wrote. For
-CJK this is not a limitation but the correct answer - those scripts part no words
-with spaces at all, so no gap can be read as one. For right-to-left scripts it is a
-deliberate abstention: the word space exists there and could be inferred by
+A Chinese or Japanese line reads left to right and parts no words: no gap beside a Han
+or kana character is read as a space, nor does such a line end on one - the Latin words
+it quotes are parted as anywhere, and so are Korean ones, which are (`JxText.isSpaceless`).
+
+On a Hebrew or Arabic line the geometry stands back: it keeps the runs and the order
+the producer wrote, without word spaces. It is a deliberate abstention: the word space exists there and could be inferred by
 mirroring the rules, but not on the strength of a synthetic test, because a PDF
 generator without a bidi shaper lays the codepoints out left to right and does not
 reproduce how a real RTL document is set.

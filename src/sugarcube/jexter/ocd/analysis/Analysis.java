@@ -55,6 +55,7 @@ public final class Analysis {
         IdStamper.fill(doc);                                                         // mint the paragraph + graphic ids created above — continues each per-kind sequence, never disturbs a referenced id
         if (opts.get(ConvertOptions.STRUCTURE)) {
             JxProgress.checkpoint();
+            if (pdfTagged) TagGaps.fill(doc);                                      // the pages the tags leave out, their text given to the tree
             buildOutline(doc, opts, pdfTagged);
             var tables = Tables.place(doc);                                        // the tables drawn with rules or bands → TABLEs, in place of the blocks they cover
             Figures.place(doc, tables);                                            // the body's pictures → FIGUREs, in reading order (not a tagged PDF's own tree); a table's rules are none

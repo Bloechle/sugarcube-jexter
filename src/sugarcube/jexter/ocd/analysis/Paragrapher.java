@@ -137,7 +137,9 @@ public final class Paragrapher {
         // the document is stored as it reads. Reordering is render-safe by construction now that paint follows
         // z, not flow; re-analysis is geometry-based, so it is unaffected.
         nodes.clear();
-        nodes.addAll(XYCut.order(out, OCDNode::bounds, n -> n instanceof OCDParagraph));   // the text cuts; a photo or a box rides
+        int axis = Liner.axis(() -> out.stream().filter(OCDParagraph.class::isInstance).flatMap(OCDNode::stream)
+                .filter(OCDText.class::isInstance).map(OCDText.class::cast).iterator());                    // a turned page: ordered as it is read
+        nodes.addAll(XYCut.order(out, n -> Liner.upright(n.bounds(), axis), n -> n instanceof OCDParagraph));   // the text cuts; a photo or a box rides
     }
 
     /** Wrap one paint-contiguous fragment — its runs plus the decorations interleaved among them — into an

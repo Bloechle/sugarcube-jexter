@@ -111,6 +111,15 @@ public final class OCDText extends OCDNode {
         return len < 1e-9 ? p.x() : (p.x() * ux + p.y() * uy) / len;
     }
 
+    /** Where the run starts along its own writing direction — its left edge on an upright page, and on a page its
+     *  producer turned ({@code /Rotate}) the edge its line is read from: there every run of a line has the same x. */
+    public double lineStart() {
+        var o = transform().apply(0, 0);
+        var u = transform().apply(1, 0);
+        if (glyphs().isEmpty() || u.x() - o.x() >= 0 && Math.abs(u.y() - o.y()) <= 1e-3 * Math.abs(u.x() - o.x())) return bounds().minX();
+        return glyphPageX(glyphs().getFirst());
+    }
+
     /** A new run carrying this run's full paint state but <b>no glyphs and no id</b> — the basis for a split
      *  run (the pieces get fresh ids), so the output is byte-identical once the chosen glyphs are added back.
      *  It IS {@link #copy()} minus those two: a second field-by-field list once forgot the CMYK source colour,

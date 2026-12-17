@@ -8,6 +8,7 @@ import org.apache.pdfbox.cos.COSStream;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
+import org.apache.pdfbox.pdmodel.font.PDType3Font;
 import org.apache.pdfbox.pdmodel.font.PDVectorFont;
 import org.apache.pdfbox.pdmodel.graphics.PDLineDashPattern;
 import org.apache.pdfbox.pdmodel.graphics.blend.BlendMode;
@@ -689,27 +690,36 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         super.endText();
     }
 
-    /** Type3 glyphs are tiny content streams, not sfnt outlines: no font program can be
-     *  captured. Process the charproc through THIS engine instead — its path/image operators
-     *  fire under the glyph's matrix and the marks land in the model as regular vector
-     *  content, so the glyph paints everywhere (page svg, re-export, clients). The letters
-     *  are not text runs (no unicode extraction) — the honest trade for exact ink. */
-    @Override protected void showType3Glyph(Matrix trm, org.apache.pdfbox.pdmodel.font.PDType3Font font,
-                                            int code, Vector displacement) throws IOException {
-        flushText();                                       // marks interleave with runs: keep z order
+    /** A Type 3 glyph is a tiny content stream. One that is a plain outline is text like any other font's
+     *  ({@link Type3Glyphs}: Chrome writes whole documents so). Any other — a bitmap, its own colours, a pattern or a soft
+     *  mask painted through it — goes through THIS engine: its path and image operators fire under the glyph's
+     *  matrix and land in the model as vector content, the exact ink; the character it stands for follows as a run with no
+     *  ink of its own, as a scan's words do: dropped, the page looked the same and read as nothing. */
+    @Override protected void showType3Glyph(Matrix trm, PDType3Font font, int code, Vector displacement) throws IOException {
+        PDGraphicsState gs = getGraphicsState();
+        String uni = sugarcube.jexter.core.JxText.sanitize(GlyphNames.unicode(font, code));
+        AffineTransform at = trm.createAffineTransform();
+        at.concatenate(Type3Glyphs.frame(font));
+        boolean outline = fonts.hasOutline(font, code, getPage());      // asked first: what capture() stores
+        if (outline && gs.getSoftMask() == null && !gs.getNonStrokingColor().isPattern() && at.getDeterminant() != 0) {
+            place(fonts.capture(font, code, uni), fonts.gid(font, code), uni, 0, at);       // the text rendering mode says nothing to a Type 3 font
+            return;
+        }
         var proc = font.getCharProc(code);
-        if (proc != null) processType3Stream(proc, trm);
+        if (proc == null) return;
+        flushText();                                       // marks interleave with runs: keep z order
+        processType3Stream(proc, trm);
+        if (uni != null && !uni.isBlank() && at.getDeterminant() != 0) place(fonts.capture(font, code, uni), fonts.gid(font, code), uni, 3, at);
     }
 
     @Override protected void showGlyph(Matrix trm, PDFont font, int code, Vector displacement) throws IOException {
         // PDFBox's DEFAULT showGlyph is the type3 dispatcher (instanceof → showType3Glyph);
         // overriding it severs that route, so restore it explicitly before glyph capture.
-        if (font instanceof org.apache.pdfbox.pdmodel.font.PDType3Font t3) { showType3Glyph(trm, t3, code, displacement); return; }
+        if (font instanceof PDType3Font t3) { showType3Glyph(trm, t3, code, displacement); return; }
         String uni = sugarcube.jexter.core.JxText.sanitize(GlyphNames.unicode(font, code));
         String fontId = fonts.capture(font, code, uni);
         if (fontId == null) return;
 
-        int fill = fillArgb();
         int mode = getGraphicsState().getTextState().getRenderingMode().intValue();
         // Under a soft mask the INK comes from the reference (cropped at ET) and the run stays as text with
         // no ink of its own — invisible text is text: dropped, it would repaint identically and de-OCR the page.
@@ -727,7 +737,12 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
             Shape gc = clipGlyph(trm, font, code);
             if (gc != null) textClippings.add(gc);
         }
-        AffineTransform at = trm.createAffineTransform();
+        place(fontId, code, uni, mode, trm.createAffineTransform());
+    }
+
+    /** A glyph into the current run, or a new one: {@code at} its em frame on the page. */
+    private void place(String fontId, int code, String uni, int mode, AffineTransform at) {
+        int fill = fillArgb();
         // Stroke paint is run state, but only in stroking modes (Tr 1/2/5/6): two stroked runs differing
         // only in stroke colour/width/style must split, else the run captures the first glyph's stroke for
         // all. In fill-only modes the stroke is unused, so it stays out of the key (no spurious split).

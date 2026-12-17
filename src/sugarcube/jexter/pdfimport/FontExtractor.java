@@ -1,8 +1,10 @@
 package sugarcube.jexter.pdfimport;
 
 import org.apache.pdfbox.cos.COSBase;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDFontDescriptor;
+import org.apache.pdfbox.pdmodel.font.PDType3Font;
 import org.apache.pdfbox.pdmodel.font.PDVectorFont;
 
 import sugarcube.jexter.core.JxName;
@@ -13,6 +15,7 @@ import sugarcube.jexter.ocd.model.OCDGlyph;
 
 import java.awt.geom.AffineTransform;
 import java.awt.geom.GeneralPath;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -53,7 +56,7 @@ final class FontExtractor {
 
     /** Ensure {@code font}'s outline for {@code code} is stored; returns the font id. */
     String capture(PDFont font, int code, String unicode) {
-        String name = font.getName();
+        String name = font instanceof PDType3Font t3 ? Type3Glyphs.name(t3) : font.getName();
         if (name == null) return null;
 
         // Identify by the underlying COS font object, not the (possibly shared) name.
@@ -61,11 +64,17 @@ final class FontExtractor {
         String id = ids.get(cos);
         if (id == null) {
             OCDFont f = newFont(font, name);        // family / style / weight known here
-            id = unique(slug(f));                   // explicit slug, e.g. CambriaMath, ArialMT-Bold, CambriaMath-2
-            f.id(id);
+            String face = font instanceof PDType3Font ? face(font, f) : null;
+            id = face == null ? null : type3Faces.get(face);
+            if (id == null) {
+                id = unique(slug(f));               // explicit slug, e.g. CambriaMath, ArialMT-Bold, CambriaMath-2
+                f.id(id);
+                doc.add(f);
+                if (face != null) type3Faces.put(face, id);
+            }
             ids.put(cos, id);
-            doc.add(f);
         }
+        if (font instanceof PDType3Font t3) return captureType3(t3, code, unicode, id);
 
         OCDFont f = doc.font(id);
         if (done.add(id + "#" + code) && !f.hasGlyph(code)) {
@@ -79,6 +88,58 @@ final class FontExtractor {
         }
         return id;
     }
+
+    /** A Type 3 glyph into its font. A Type 3 font holds 255 glyphs, so a face comes in several, a word's letters
+     *  spread over them: the fonts of one face are ONE font here, its glyphs numbered as they come — a word stays a run.
+     *  Two glyphs are one when they are drawn alike for the same text. → the font's id; the glyph's: {@link #gid}. */
+    private String captureType3(PDType3Font font, int code, String unicode, String id) {
+        Map<Integer, Integer> mine = gids.computeIfAbsent(font.getCOSObject(), k -> new HashMap<>());
+        if (mine.containsKey(code)) return id;
+        OCDFont f = doc.font(id);
+        String uni = unicode != null ? unicode : "";
+        JxPath drawn = type3(font, code);
+        double advance = advance(font, code);
+        Map<String, Integer> held = type3Drawn.computeIfAbsent(id, k -> new HashMap<>());
+        String key = (drawn == null ? "" : drawn.toSvg()) + '|' + advance + '|' + uni;
+        Integer gid = held.get(key);
+        if (gid == null) {
+            gid = held.size() + 1;
+            held.put(key, gid);
+            f.add(new OCDGlyph(gid, uni, drawn, advance));
+            if (uni.codePointCount(0, uni.length()) == 1 && !f.cmap().containsKey(uni.codePointAt(0))) f.map(uni.codePointAt(0), gid);
+        }
+        mine.put(code, gid);
+        return id;
+    }
+    private final Map<String, String> type3Faces = new HashMap<>();                        // a face → its one font's id
+    private final Map<String, Map<String, Integer>> type3Drawn = new HashMap<>();          // that font's glyphs, by drawing
+    private final Map<COSBase, Map<Integer, Integer>> gids = new IdentityHashMap<>();      // a Type 3 font's codes → its glyphs there
+
+    /** The glyph id a captured code has in its font: the code itself, but for a Type 3 font. */
+    int gid(PDFont font, int code) {
+        return font instanceof PDType3Font ? gids.get(font.getCOSObject()).get(code) : code;
+    }
+
+    /** What names a Type 3 face: its descriptor's name, slant and weight — null when it has no name, and is its own. */
+    private static String face(PDFont font, OCDFont f) {
+        PDFontDescriptor d = font.getFontDescriptor();
+        return d == null || d.getFontName() == null ? null : String.join("|", JxName.unsubset(d.getFontName()), f.style(),
+                Float.toString(d.getFontWeight()), Float.toString(d.getStemV()), Double.toString(em(font)));     // a variable font's weights share a name
+    }
+
+    /** A Type 3 glyph's outline, or null: its stream paints it. */
+    private JxPath type3(PDType3Font font, int code) {
+        GeneralPath gp = outlines.getOrDefault(font.getCOSObject(), Map.of()).get(code);
+        return gp == null || gp == NONE ? null : new JxPath(gp);
+    }
+
+    /** Whether a Type 3 glyph is a plain outline (read once a glyph): then it is text like any other. */
+    boolean hasOutline(PDType3Font font, int code, PDPage page) {
+        return outlines.computeIfAbsent(font.getCOSObject(), k -> new HashMap<>())
+                .computeIfAbsent(code, c -> java.util.Optional.ofNullable(Type3Glyphs.outline(font, c, page)).orElse(NONE)) != NONE;
+    }
+    private static final GeneralPath NONE = new GeneralPath();
+    private final Map<COSBase, Map<Integer, GeneralPath>> outlines = new IdentityHashMap<>();
 
     /** Human-readable resource slug from family + style: {@code Family}, {@code Family-Bold},
      *  {@code Family-Italic}, {@code Family-BoldItalic}; filename/ref-safe. */
@@ -113,8 +174,9 @@ final class FontExtractor {
 
         PDFontDescriptor fd = font.getFontDescriptor();
         if (fd != null) {
-            f.ascent(fd.getAscent() / EM).descent(fd.getDescent() / EM)
-                    .capHeight(fd.getCapHeight() / EM).xHeight(fd.getXHeight() / EM);
+            double em = em(font);
+            f.ascent(Math.abs(fd.getAscent()) / em).descent(fd.getDescent() / em)
+                    .capHeight(Math.abs(fd.getCapHeight()) / em).xHeight(Math.abs(fd.getXHeight()) / em);
             boolean italic = fd.isItalic() || Math.abs(fd.getItalicAngle()) > 0.01;
             f.style(italic ? "italic" : "normal").weight(fd.getFontWeight() >= 600 ? "bold" : "normal");
             f.serif(fd.isSerif());                       // the producer's own classification (/Flags bit 2)
@@ -128,7 +190,8 @@ final class FontExtractor {
         // own glyph advances, once every used glyph is captured.
         try {
             float sw = font.getSpaceWidth();                    // glyph space (1/1000 em)
-            if (sw > 0) f.spaceWidth(sw / EM);
+            // a Type 3 face comes in subsets of 255 glyphs, one of them with the space: the default, for all of them
+            if (sw > 0 && !(font instanceof PDType3Font)) f.spaceWidth(sw / EM);
         } catch (Exception e) { /* keep the model default */ }
         return f;
     }
@@ -173,9 +236,16 @@ final class FontExtractor {
         }
     }
 
+    /** The units of the font's widths and metrics to the em: 1000, but for a Type 3 font, its own. */
+    private static double em(PDFont font) {
+        if (!(font instanceof PDType3Font t3)) return EM;
+        double sx = Math.abs(t3.getFontMatrix().getScaleX());
+        return sx == 0 ? EM : Type3Glyphs.frame(t3).getScaleX() / sx;
+    }
+
     private static double advance(PDFont font, int code) {
         try {
-            return font.getWidth(code) / EM;   // PDF widths are in 1000-unit text space
+            return font.getWidth(code) / em(font);   // PDF widths are in 1000-unit text space
         } catch (Exception e) {
             return 0;
         }

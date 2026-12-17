@@ -134,6 +134,10 @@ final class Fixtures {
         FEATURES.put("tagged_partial", (Whole) Fixtures::taggedPartial);
         FEATURES.put("tagged_figure", (Whole) Fixtures::taggedFigure);
         FEATURES.put("tagged_toc", (Whole) Fixtures::taggedToc);
+        FEATURES.put("tagged_half", (Whole) Fixtures::taggedHalf);
+        FEATURES.put("text_type3", (Whole) Fixtures::type3);
+        FEATURES.put("text_cjk_words", (Page) Fixtures::cjkWords);
+        FEATURES.put("doc_turned", (Whole) Fixtures::turned);
     }
 
     /** Writes every fixture into {@code dir}; returns their paths in a stable order. */
@@ -2560,5 +2564,142 @@ final class Fixtures {
         for (Object[] e : entries) outline.addLast(item((String) e[0], (PDPage) e[1], H));
         outline.openNode();
         pdf.getDocumentCatalog().setDocumentOutline(outline);
+    }
+
+    /** A tagged page, then one its producer merged in untagged: the tree names more than half the text and nothing of the
+     *  second page, which every text target once lost without a word. */
+    private static void taggedHalf(Doc d) throws IOException {
+        String[] one = { "The first page was tagged by its word processor,", "every line of it named by an element of the tree,",
+                         "so the tree is the structure of the document,", "as its author meant it to be read by everyone." };
+        String[] two = { "The annex was merged in afterwards, untagged,", "and no element of the tree says a word of it." };
+        try (var cs = d.page(A4)) {
+            for (int i = 0; i < one.length; i++) {
+                COSDictionary props = new COSDictionary();
+                props.setInt(COSName.MCID, i);
+                cs.beginMarkedContent(COSName.P, PDPropertyList.create(props));
+                text(cs, d.sans(), 11, 20 * MM, H - 40 * MM - i * 14, one[i]);
+                cs.endMarkedContent();
+            }
+        }
+        try (var cs = d.page(A4)) { for (int i = 0; i < two.length; i++) text(cs, d.sans(), 11, 20 * MM, H - 40 * MM - i * 14, two[i]); }
+        PDPage page = d.pdf.getPage(0);
+        page.setStructParents(0);
+        var root = new PDStructureTreeRoot();
+        var top = new PDStructureElement("Document", root);
+        root.appendKid(top);
+        var p = new PDStructureElement("P", top);
+        p.setPage(page);
+        COSArray byMcid = new COSArray();
+        for (int i = 0; i < one.length; i++) { p.appendKid(i); byMcid.add(p); }
+        top.appendKid(p);
+        var tree = new PDNumberTreeNode(PDParentTreeValue.class);
+        tree.setNumbers(Map.of(0, new PDParentTreeValue(byMcid)));
+        root.setParentTree(tree);
+        d.pdf.getDocumentCatalog().setStructureTreeRoot(root);
+        WORDS.put("tagged_half", List.of(String.join(" ", one), String.join(" ", two)));
+    }
+
+    /**
+     * Type 3 text as Chrome's « Print to PDF » writes it: outlines drawn upside down under a font matrix that turns
+     * them over ({@code d1}), a face spread over several fonts, a word's letters with it — and one word of glyphs in
+     * colours of their own ({@code d0}), which no outline can hold: painted as drawn, read all the same.
+     */
+    private static void type3(Doc d) throws IOException {
+        String line = "Every word of this page is drawn by little streams", red = "Rouge";
+        PDPage page = new PDPage(A4);
+        d.pdf.addPage(page);
+        COSDictionary fonts = new COSDictionary();
+        String[] subsets = { "Every wodfthispag", "nbltrm" };
+        for (int k = 0; k < subsets.length; k++) fonts.setItem("T" + k, type3Font(d, "AAAAA" + (char) ('A' + k) + "+FixtureDrawn", subsets[k], false));
+        fonts.setItem("T2", type3Font(d, "AAAAAC+FixtureColours", red, true));
+        StringBuilder c = new StringBuilder("BT 57 700 Td 0.2 0.2 0.2 rg\n");
+        for (char ch : line.toCharArray()) {
+            int k = subsets[0].indexOf(ch) >= 0 ? 0 : 1;
+            c.append("/T").append(k).append(" 14 Tf <").append(String.format("%02X", subsets[k].indexOf(ch) + 1)).append("> Tj\n");
+        }
+        c.append("0 -40 Td /T2 14 Tf <");
+        for (int i = 0; i < red.length(); i++) c.append(String.format("%02X", i + 1));
+        c.append("> Tj ET");
+        COSDictionary resources = new COSDictionary();
+        resources.setItem(COSName.FONT, fonts);
+        page.getCOSObject().setItem(COSName.RESOURCES, resources);
+        page.getCOSObject().setItem(COSName.CONTENTS, stream(d, c.toString()));
+        WORDS.put("text_type3", List.of(line, red));
+    }
+
+    private static COSStream stream(Doc d, String content) throws IOException {
+        COSStream s = d.pdf.getDocument().createCOSStream();
+        try (var out = s.createOutputStream()) { out.write(content.getBytes(java.nio.charset.StandardCharsets.US_ASCII)); }
+        return s;
+    }
+
+    /** A Type 3 font of boxes, codes from 1: y down in its glyphs, turned over by its matrix. */
+    private static COSDictionary type3Font(Doc d, String name, String chars, boolean coloured) throws IOException {
+        COSDictionary f = new COSDictionary(), procs = new COSDictionary(), enc = new COSDictionary(), desc = new COSDictionary();
+        COSArray widths = new COSArray(), names = new COSArray();
+        StringBuilder map = new StringBuilder("/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def\n"
+                + "1 begincodespacerange <00> <FF> endcodespacerange\n").append(chars.length()).append(" beginbfchar\n");
+        names.add(COSInteger.get(1));
+        for (int i = 0; i < chars.length(); i++) {
+            char ch = chars.charAt(i);
+            int top = -(500 + ch * 37 % 250), right = 420 + ch * 13 % 60;
+            String box = ch == ' ' ? "" : "60 0 m 60 " + top + " l " + right + " " + top + " l " + right + " 0 l h 160 -100 m 260 -100 l 260 -300 l 160 -300 l h f";
+            procs.setItem("g" + (i + 1), stream(d, coloured ? "550 0 d0 0.8 0.1 0.1 rg " + box : "550 0 0 " + top + " 550 0 d1 " + box));
+            names.add(COSName.getPDFName("g" + (i + 1)));
+            widths.add(COSInteger.get(550));
+            map.append(String.format("<%02X> <%04X>%n", i + 1, (int) ch));
+        }
+        map.append("endbfchar endcmap CMapName currentdict /CMap defineresource pop end end");
+        enc.setItem(COSName.TYPE, COSName.ENCODING);
+        enc.setItem(COSName.DIFFERENCES, names);
+        desc.setItem(COSName.TYPE, COSName.FONT_DESC);
+        desc.setName(COSName.FONT_NAME, name);
+        desc.setInt(COSName.FLAGS, 4);
+        desc.setInt(COSName.FONT_WEIGHT, 400);
+        f.setItem(COSName.TYPE, COSName.FONT);
+        f.setItem(COSName.SUBTYPE, COSName.TYPE3);
+        f.setItem(COSName.FONT_MATRIX, floats(0.001f, 0, 0, -0.001f, 0, 0));
+        f.setItem(COSName.FONT_BBOX, floats(0, 0, 550, -760));
+        f.setItem(COSName.CHAR_PROCS, procs);
+        f.setItem(COSName.ENCODING, enc);
+        f.setItem(COSName.FONT_DESC, desc);
+        f.setInt(COSName.FIRST_CHAR, 1);
+        f.setInt(COSName.LAST_CHAR, chars.length());
+        f.setItem(COSName.WIDTHS, widths);
+        f.setItem(COSName.TO_UNICODE, stream(d, map.toString()));
+        return f;
+    }
+
+    /** Korean parts its words, Chinese and Japanese do not, and the Latin words they quote are parted as anywhere: a line
+     *  of any of them once read as one word, and a paragraph's lines with none between them. */
+    private static void cjkWords(Doc d, PDPageContentStream cs) throws IOException {
+        String korean = "한국어 문장은 띄어쓰기가 있다", quoted = "漢字 and two words", one = "改行しても余計な空白が", two = "入らないことを確かめる";
+        PDFont f = boxes(d.pdf, korean + quoted + one + two, 1.0);
+        text(cs, f, 14, 20 * MM, H - 45 * MM, korean);
+        text(cs, f, 14, 20 * MM, H - 70 * MM, quoted);
+        text(cs, f, 14, 20 * MM, H - 95 * MM, one);
+        text(cs, f, 14, 20 * MM, H - 95 * MM - 18, two);
+        WORDS.put("text_cjk_words", List.of(korean, "漢字and two words", one + two));
+    }
+
+    /** A page its producer turned ({@code /Rotate 270}, the lines written up the sheet), its words in runs of several
+     *  colours: banded on the sheet's y, each line fell into pieces and the pieces into other lines. */
+    private static void turned(Doc d) throws IOException {
+        String[] lines = { "Les visiteurs entrent par la grande porte du jardin,", "puis ils suivent les flèches jusqu'à la salle haute",
+                           "où les œuvres sont signées, datées et numérotées.", "Aucun mot ne se coupe en chemin, aucun ne se colle." };
+        try (var cs = d.page(A4)) {
+            d.pdf.getPage(0).setRotation(270);
+            cs.transform(new Matrix(0, -1, 1, 0, 0, H));
+            for (int i = 0; i < lines.length; i++) {
+                float x = 60, y = 480 - i * 16;
+                for (int k = 0; k < lines[i].length(); k += 3) {
+                    String part = lines[i].substring(k, Math.min(lines[i].length(), k + 3));
+                    cs.setNonStrokingColor(new Color(k % 2 * 120, 40, 40));
+                    text(cs, d.sans(), 12, x, y, part);
+                    x += d.sans().getStringWidth(part) / 1000 * 12;
+                }
+            }
+        }
+        WORDS.put("doc_turned", List.of(String.join(" ", lines)));
     }
 }

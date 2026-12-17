@@ -93,11 +93,37 @@ final class Liner {
         Box(List<OCDText> runs) {
             rects = new java.util.IdentityHashMap<>(Math.max(4, runs.size() * 2));
             axes  = new java.util.IdentityHashMap<>(Math.max(4, runs.size() * 2));
-            for (OCDText t : runs) { rects.put(t, t.bounds()); axes.put(t, Liner.axis(t)); }
+            for (OCDText t : runs) { int a = Liner.axis(t); axes.put(t, a); rects.put(t, upright(t.bounds(), a)); }
         }
 
-        JxRect of(OCDText t)  { return rects.computeIfAbsent(t, OCDText::bounds); }
+        JxRect of(OCDText t)  { return rects.computeIfAbsent(t, r -> upright(r.bounds(), axis(r))); }
         int    axis(OCDText t) { return axes.computeIfAbsent(t, Liner::axis); }
+    }
+
+    /** A box of text written along {@code axis}, as its reader sees it: a page its producer turned ({@code /Rotate})
+     *  writes its lines up or down the sheet, and a line is a band across the way it is WRITTEN, a paragraph what follows
+     *  it that way. Read on the sheet, a paragraph was cut into columns of words (« v isiteurs », « L es auteurs »).
+     *  {@link #onSheet} is the way back. */
+    static JxRect upright(JxRect r, int axis) {
+        return switch (axis) {
+            case 1  -> new JxRect(r.minY(), -r.maxX(), r.height(), r.width());
+            case 2  -> new JxRect(-r.maxX(), -r.maxY(), r.width(), r.height());
+            case 3  -> new JxRect(-r.maxY(), r.minX(), r.height(), r.width());
+            default -> r;
+        };
+    }
+
+    static JxRect onSheet(JxRect r, int axis) { return upright(r, axis == 1 ? 3 : axis == 3 ? 1 : axis); }
+
+    /** The one axis all these runs are written along; 0, the sheet's, when they are not of one mind. */
+    static int axis(Iterable<OCDText> runs) {
+        int axis = -1;
+        for (OCDText t : runs) {
+            int a = axis(t);
+            if (axis >= 0 && a != axis) return 0;
+            axis = a;
+        }
+        return Math.max(axis, 0);
     }
 
     /** Fraction of the smaller vertical band covered by the overlap of two boxes (0 = disjoint). */

@@ -170,8 +170,10 @@ is exact.
   PDType3Font → showType3Glyph`); overriding `showGlyph` severs that route
   silently. Fix: re-dispatch explicitly at the top of the override, and
   `showType3Glyph` processes charprocs through THIS engine (`flushText()` first
-  for z order) — the glyph marks land as regular vector content. Trade: Type3
-  letters are ink, not extractable text (documented).
+  for z order) — the glyph marks land as regular vector content. Trade taken then: Type3
+  letters were ink, no text — and Chrome prints whole documents in Type3 fonts, so a 700-word deck became a book with
+  none. Paid back on 2026-12-17 (`Type3Glyphs`): a plain outline is text like any font's, any other glyph leaves an
+  invisible run; the deck's EPUB went from 1.14 MB to 275 KB.
 - **Stencil images painted black** (image-masks 8% → 0.006): an ImageMask has
   no colours — use `pdImage.getStencilImage(new Color(fillArgb(), true))`, not
   `getImage()`.
