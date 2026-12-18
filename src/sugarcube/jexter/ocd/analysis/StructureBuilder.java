@@ -70,7 +70,7 @@ public final class StructureBuilder {
             if (isFurniture(b)) continue;                          // running heads and folios are no part of the text
             Block next = i + 1 < blocks.size() ? blocks.get(i + 1) : null;
             if (role == null && isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
-            else if (role == null && isLoneLabel(b, next, fp, doc)) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc))), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            else if (role == null && isLoneLabel(b, next, fp, doc)) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else                  paragraphs.add(container, b);
         }
         doc.structures().removeIf(st -> "heuristic".equals(st.id()));     // idempotent re-run / generate-outline
@@ -322,12 +322,16 @@ public final class StructureBuilder {
         return FontProfile.styleOfLine(runs, doc);
     }
 
-    /** Heading level: the document-wide size rank (largest = 1) from the {@link FontProfile}. */
+    /** Heading level: the document-wide size rank (largest = 1) from the {@link FontProfile}; a document with a title
+     *  has it alone at level 1 and its headings one level under — its chapters are its title's parts, as docling's
+     *  title over its section headers (the title and the chapters both at level 1 read as five documents in a row). */
     private static int level(Block b, FontProfile fp, OCDDocument doc) {
         FontProfile.Style s = styleOf(b, doc);
-        int r = fp.isTitle(s) ? 0 : Math.max(0, fp.headingLevel(s) - 1);   // 0-based rank from the document-wide profile
-        return OCDStructNode.headingLevel(r + 1);
+        return fp.isTitle(s) ? 1 : OCDStructNode.headingLevel(fp.headingLevel(s) + under(fp));
     }
+
+    /** The levels a heading sits under the title: one when the document has a title, none otherwise. */
+    private static int under(FontProfile fp) { return fp.hasTitle() ? 1 : 0; }
 
     /** True iff the block is running furniture, per the single authority {@link Furniture#isRunning}. */
     private static boolean isRunning(Block b) { return b.source != null && Furniture.isRunning(b.source); }

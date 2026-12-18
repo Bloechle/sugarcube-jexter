@@ -91,7 +91,7 @@
 //             dictionaries is parsed once, not 3000 times; forms nested so deep that the page never ends are stopped
 //             by the host's interrupt.
 //
-//   CALLER    once: what a caller states over the source — the style rules (styleRoles: the styles target's verdict
+//   CALLER    once: what a caller states over the source — a title alone above its chapters (the heuristic's levels), the style rules (styleRoles: the styles target's verdict
 //             rebuilds the headings, a rule wins over bookmarks, skip and unnamed styles), the picture settings
 //             (imageMaxDpi, imageQuality, 200 dpi / 85 by default: the reading books only), the metadata options reach the OPF of every EPUB, the
 //             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
@@ -2634,6 +2634,11 @@ public final class Gates {
             if (!headings(Conversion.convert(src, "md", Map.of("styleRoles", "*=auto")).bytes()).equals(plain)
                     && name.equals("doc_chapters")) bad.add(name + ": *=auto is not the heuristic");
         }
+        // a document with a title: the title alone at level 1, its chapters under it (both at 1 read as five documents)
+        List<String> titled = headings(to(Files.readAllBytes(CORPUS.resolve("doc_chapters.pdf")), "md"));
+        if (titled.isEmpty() || !titled.get(0).startsWith("# ") || titled.stream().skip(1).anyMatch(x -> x.startsWith("# "))
+                || titled.stream().noneMatch(x -> x.startsWith("## 1 The first part")))
+            bad.add("the title is not alone above its chapters: " + titled);
         byte[] src = Files.readAllBytes(CORPUS.resolve("doc_chapters_outline.pdf"));
         List<String> h = headings(Conversion.convert(src, "md", Map.of("styleRoles", "24pt=h1; 16pt=h1; 14pt=p")).bytes());
         if (h.stream().noneMatch(x -> x.startsWith("# 1 The first part")) || h.stream().anyMatch(x -> x.contains("1.1 Where the river")))

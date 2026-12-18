@@ -325,6 +325,9 @@ size gave each entry a chapter of its own. A magazine sets each article's title 
 its page, so none recurs: the styles that are the largest text of every page they are on, none recurring,
 are together the first level once they cover three pages (beside the top recurring level when it heads its
 pages too); on fewer pages they are a cover, and the largest is the document's title.
+A document with a title has it alone at level 1 and its heading levels one under it (24 pt title, 16 pt
+chapters, 14 pt sections → h1, h2, h3): the title and its chapters both at level 1 read, in Markdown and in
+the nav, as as many documents in a row — docling's title over its section headers.
 
 ### 6b. Figures — the body's pictures
 

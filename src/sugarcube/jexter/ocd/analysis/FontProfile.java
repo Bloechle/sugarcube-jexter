@@ -93,6 +93,9 @@ public final class FontProfile {
     /** Whether {@code s} is the document title's style (the one elevated style exempt from recurrence). */
     public boolean isTitle(Style s) { return title != null && title.equals(s); }
 
+    /** Whether the document has a title standing above its heading levels: its headings then rank one under it. */
+    public boolean hasTitle() { return title != null; }
+
     /** The heading level of a style: 0 = body / not a heading, 1..N = heading rank (1 largest). */
     public int headingLevel(Style s) {
         Integer l = level.get(s);

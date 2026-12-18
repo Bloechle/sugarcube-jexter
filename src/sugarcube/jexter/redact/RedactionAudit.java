@@ -96,7 +96,7 @@ public final class RedactionAudit {
             JxStringer js = new JxStringer().obj().num("pages", pages).bool("clean", clean()).arr("findings");
             for (Finding f : findings) {
                 js.obj().num("page", f.page()).str("kind", f.kind().name().toLowerCase(Locale.US)).str("box", f.box());
-                js.arr("rect").num(f.rect().x()).num(f.rect().y()).num(f.rect().width()).num(f.rect().height()).end();
+                js.arr("rect").num(cent(f.rect().x())).num(cent(f.rect().y())).num(cent(f.rect().width())).num(cent(f.rect().height())).end();
                 js.str("color", f.color()).str("node", f.node()).str("text", f.text()).end();
             }
             return js.end().end().toString();
@@ -124,6 +124,9 @@ public final class RedactionAudit {
         }
         private static String nz(String s)  { return s == null ? "" : s; }
         private static double num(Object o) { return ((Number) o).doubleValue(); }
+
+        /** A page coordinate to the hundredth of a point (1/7200 inch): a reader of the report sees 681.42, not 681.4199. */
+        private static double cent(double v) { return Math.round(v * 100) / 100.0; }
     }
 
     // ── thresholds ─────────────────────────────────────────────────────────────
