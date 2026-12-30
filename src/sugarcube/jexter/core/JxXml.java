@@ -25,6 +25,34 @@ public final class JxXml {
         @Override public void fatalError(org.xml.sax.SAXParseException e) throws org.xml.sax.SAXException { throw e; }
     };
 
+    private static final String MATHML = "http://www.w3.org/1998/Math/MathML";
+    private static final java.util.Set<String> MATHML_ELEMENTS = java.util.Set.of("math", "semantics", "annotation", "mrow", "mi", "mn", "mo", "mtext", "mspace", "ms",
+            "mfrac", "msqrt", "mroot", "mstyle", "merror", "mpadded", "mphantom", "mfenced", "menclose", "msub", "msup", "msubsup", "munder", "mover", "munderover",
+            "mmultiscripts", "mprescripts", "none", "mtable", "mtr", "mlabeledtr", "mtd");
+    private static final java.util.Set<String> NOT_MATHML_ATTRIBUTES = java.util.Set.of("href", "src", "style", "alttext", "actiontype");
+
+    /** Whether {@code s} is one MathML {@code <math>} element and nothing else — presentation elements, their text, no link, script,
+     *  foreign markup, comment or CDATA — so that a writer may put it in a page as it is. */
+    public static boolean isMathMl(String s) {
+        if (!s.startsWith("<math ")) return false;
+        try { return mathMl(secureBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(s))).getDocumentElement(), 0); }
+        catch (org.xml.sax.SAXException | java.io.IOException e) { return false; }
+    }
+
+    private static boolean mathMl(org.w3c.dom.Element e, int depth) {
+        if (depth > JxJson.MAX_DEPTH || !MATHML.equals(e.getNamespaceURI()) || e.getPrefix() != null || !MATHML_ELEMENTS.contains(e.getLocalName())) return false;
+        var attributes = e.getAttributes();
+        for (int i = 0; i < attributes.getLength(); i++) {
+            String a = attributes.item(i).getNodeName();
+            if (a.equals("xmlns")) continue;
+            if (!a.matches("[a-z-]+") || a.startsWith("on") || NOT_MATHML_ATTRIBUTES.contains(a)) return false;
+        }
+        for (var c = e.getFirstChild(); c != null; c = c.getNextSibling()) {
+            if (c instanceof org.w3c.dom.Element k ? !mathMl(k, depth + 1) : c.getNodeType() != org.w3c.dom.Node.TEXT_NODE) return false;
+        }
+        return true;
+    }
+
     /** A namespace-aware, XXE-hardened builder. Fails fast if the JAXP implementation cannot
      *  honor the hardening — parsing untrusted XML without it is not an option. */
     public static DocumentBuilder secureBuilder() {

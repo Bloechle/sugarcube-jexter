@@ -2303,6 +2303,29 @@ public final class Gates {
                 + "<rect x=\"0\" y=\"0\" width=\"9\" height=\"9\"/></a></g></svg>")));
         for (OCDLink l : OCDReader.read(linked.toFile()).page(0).links())
             if (l.uri() != null && !l.uri().startsWith("http")) bad.add("a link kept " + l.uri());
+
+        // An id is written back as it is: one that could close its attribute is refused. A formula's MathML too: what is no
+        // MathML is dropped, the words of the formula kept.
+        for (String tag : List.of("g", "clipPath")) {
+            String named = page.replaceFirst("(<" + tag + " id=\"[^\"]*)\"", "$1&quot;/>&lt;script/>\"");
+            if (named.equals(page)) continue;
+            Path at = Files.write(tmp.resolve("hostile-id.ocd.epub"), onPage(good, s -> named));
+            String verdict = readHostile(at.toFile());
+            if (!verdict.startsWith("refused")) bad.add("an id with markup on a " + tag + ": " + verdict);
+        }
+        if (!"rich.pdf".equals(current)) return bad;                                          // the rest once: it owes nothing to the page
+        String ns = "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"", ok = ns + " display=\"block\"><semantics><mrow><mi>x</mi><mo fence=\"true\">(</mo></mrow><annotation encoding=\"application/x-tex\">x</annotation></semantics></math>";
+        for (String m : List.of(ok, ns + "><mtext><script>alert(1)</script></mtext></math>", ns + "><mi onclick=\"alert(1)\">x</mi></math>", ns + " href=\"javascript:alert(1)\"><mi>x</mi></math>",
+                ns + "><annotation-xml encoding=\"text/html\"><p xmlns=\"http://www.w3.org/1999/xhtml\"/></annotation-xml></math>", ns + "><mtext><![CDATA[><script>alert(1)</script>]]></mtext></math>",
+                ns + "/><script>alert(1)</script>", "<math ><mi>x</mi></math>", ns + "><mi>x</mi>")) {
+            OCDDocument doc = new OCDDocument();
+            doc.add(new OCDPage(200, 200));
+            doc.addStructure(new OCDStructure("s", "s", OCDStructure.Source.MODEL).root(new OCDStructNode(OCDStructNode.Type.DOCUMENT)
+                    .add(new OCDStructNode(OCDStructNode.Type.FORMULA).text("x").math(m))));
+            Path at = Files.write(tmp.resolve("hostile-math.ocd.epub"), Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes());
+            String read = OCDReader.read(at.toFile()).structures().getFirst().root().children().getFirst().math();
+            if (!read.equals(m.equals(ok) ? ok : "")) bad.add("a formula read as " + read);
+        }
         return bad;
     }
 

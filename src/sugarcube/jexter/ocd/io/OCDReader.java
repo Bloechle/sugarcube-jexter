@@ -287,7 +287,20 @@ public final class OCDReader {
         try (java.io.InputStream in = zf.open(e)) { xd = JxXml.secureBuilder().parse(in); }   // untrusted zip → hardened parse
         var svg = xd.getElementsByTagNameNS("http://www.w3.org/2000/svg", "svg").item(0);      // the first: counting them walks the page
         if (svg == null) throw new IOException("no <svg> in " + e.getName());
+        for (org.w3c.dom.Node n = svg; n != null; n = next(n, svg))
+            if (n instanceof Element el && el.hasAttribute("id") && !ID.matcher(el.getAttribute("id")).matches())
+                throw new IOException("an id no writer mints in " + e.getName() + ": " + el.getAttribute("id"));
         return (Element) svg;
+    }
+
+    /** What an id may hold. Every writer states ids as they are, in attributes and in {@code url(#…)}. */
+    private static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile("[A-Za-z0-9._-]*");
+
+    /** The node after {@code n} in document order, inside {@code root}; without recursion: the depth is the file's. */
+    private static org.w3c.dom.Node next(org.w3c.dom.Node n, org.w3c.dom.Node root) {
+        if (n.getFirstChild() != null) return n.getFirstChild();
+        while (n != root && n.getNextSibling() == null) n = n.getParentNode();
+        return n == root ? null : n.getNextSibling();
     }
 
     /** Every reference in the model must point at something that exists. A container can arrive with a
@@ -389,7 +402,9 @@ public final class OCDReader {
         if (has(m, "text")) s.text(str(m, "text", ""));
         if (has(m, "lang")) s.lang(str(m, "lang", ""));
         if (has(m, "alt"))  s.alt(str(m, "alt", ""));
-        if (has(m, "math")) s.math(str(m, "math", ""));
+        String math = str(m, "math", "");
+        if (JxXml.isMathMl(math)) s.math(math);
+        else if (!math.isEmpty()) JxLog.warn(OCDReader.class, "a formula whose math is no MathML: dropped, its words kept");
         for (Object r : optArr(m, "refs")) { Map<String, Object> rm = (Map<String, Object>) r; s.addRef(OCDVocab.pageIndex(str(rm, "page", "")), str(rm, "node", "")); }
         for (Object c : optArr(m, "children")) s.add(struct((Map<String, Object>) c));
         return s;

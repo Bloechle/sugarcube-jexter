@@ -174,6 +174,8 @@ A reader is liberal but never silent.
 - A DOCTYPE is refused, so no entity can reach the parser.
 - JSON and page elements nest at most 256 deep.
 - Every member is counted as it inflates: 256 MB for one, 1 GB for all. The sizes a ZIP declares are not trusted.
+- An `id` holds letters, digits, `.`, `_` and `-`. Any other is refused: a writer states it as it is.
+- A formula's `math` is one MathML element, with no link, script, comment or foreign markup. Any other is dropped, its words kept.
 - A picture is measured from its header before it is decoded: 100 million pixels at most.
 - A link leads to a page, or to `http`, `https` or `mailto`. Any other scheme is dropped.
 
