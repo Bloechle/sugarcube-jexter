@@ -169,7 +169,7 @@ public final class Conversion {
 
     /** Same, taking the {@code String}-map form a request carries — so read as one: an option naming a file of
      *  this machine ({@link ConvertOptions#LOCAL}) is refused. A command line that may name one builds its
-     *  options with {@link ConvertOptions#fromMap} and calls the {@link ConvertOptions} form. */
+     *  options with {@link ConvertOptions#fromCommandLine} and calls the {@link ConvertOptions} form. */
     public static Output convert(OCDDocument doc, String target, Map<String, String> options) throws IOException {
         return convert(doc, target, ConvertOptions.fromRequest(options));
     }
@@ -332,8 +332,11 @@ public final class Conversion {
             System.exit(2);
             return;
         }
-        OCDDocument doc = load(in, ConvertOptions.fromMap(opts));
-        Output o = convert(doc, target.id, opts);
+        ConvertOptions options;
+        try { options = ConvertOptions.fromCommandLine(opts); }
+        catch (IllegalArgumentException mistyped) { System.err.println(mistyped.getMessage()); System.exit(2); return; }
+        OCDDocument doc = load(in, options);
+        Output o = convert(doc, target.id, options);
         Files.write(out, o.bytes());
         System.out.println(status(in, out, doc, target, o));
     }

@@ -107,7 +107,7 @@
 //             dictionaries is parsed once, not 3000 times; forms nested so deep that the page never ends are stopped
 //             by the host's interrupt.
 //
-//   CALLER    once: what a caller states over the source — a title alone above its chapters (the heuristic's levels), the style rules (styleRoles: the styles target's verdict
+//   CALLER    once: a mistyped option refused on a command line, and what a caller states over the source — a title alone above its chapters (the heuristic's levels), the style rules (styleRoles: the styles target's verdict
 //             rebuilds the headings, a rule wins over bookmarks, skip and unnamed styles), the picture settings
 //             (imageMaxDpi, imageQuality, 200 dpi / 85 by default: the reading books only), the metadata options reach the OPF of every EPUB (well-formed whatever they hold), the
 //             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
@@ -3021,6 +3021,8 @@ public final class Gates {
         if (!member(to(src, "epub"), ".opf").contains(">Fixture doc_addresses</dc:title>"))
             bad.add("with no option, the source's title is lost");
 
+        bad.addAll(commandLines(src, tmp));
+
         // a protected PDF: its password opens it, the PDF that comes out needs none and says the same words
         byte[] locked;
         try (PDDocument pdf = Loader.loadPDF(src)) {
@@ -3056,6 +3058,29 @@ public final class Gates {
         bad.addAll(fax());
         bad.addAll(subsets());
         bad.addAll(styleRoles());
+        return bad;
+    }
+
+    /** A mistyped option is refused, exit 2, before anything is written: a secret once went out under « --redcat ». */
+    private static List<String> commandLines(byte[] src, Path tmp) throws Exception {
+        List<String> bad = new ArrayList<>();
+        Path in = Files.write(tmp.resolve("caller.pdf"), src), out = tmp.resolve("caller-out.pdf");
+        String[][] lines = { { "sugarcube.jexter.cli.Redact", "apply", in.toString(), out.toString(), "--redcat=1:10,10,50,50" }, { "sugarcube.jexter.cli.Redact", "audit", in.toString(), "--jsn" },
+                { "sugarcube.jexter.cli.Redact", "apply", in.toString(), out.toString(), "--redactMeta=yes" }, { "sugarcube.jexter.Conversion", in.toString(), out.toString(), "--titel=x" }, { "sugarcube.jexter.ui.jx.Jexter", in.toString(), out.toString(), "--threds=2" } };
+        for (String[] line : lines) {
+            List<String> cmd = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path")));
+            cmd.addAll(List.of(line));
+            Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            String said = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            String typo = line[line.length - 1].replaceFirst("^--", "").replaceFirst("=.*", "");
+            if (p.waitFor() != 2 || !said.contains(typo) || said.contains("\tat ")) bad.add(String.join(" ", line) + ": exit " + p.exitValue() + ", " + said);
+            if (Files.deleteIfExists(out)) bad.add(String.join(" ", line) + " wrote its output");
+        }
+        Path face = Files.write(tmp.resolve("face.ttf"), org.apache.pdfbox.pdmodel.font.PDFont.class.getResourceAsStream("/org/apache/pdfbox/resources/ttf/LiberationSans-Regular.ttf").readAllBytes());
+        Process font = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", System.getProperty("java.class.path"),
+                "sugarcube.jexter.Conversion", in.toString(), out.toString(), "--addFont=" + face, "--addFontChars=abc").redirectErrorStream(true).start();
+        font.getInputStream().readAllBytes();
+        if (font.waitFor() != 0 || !Files.exists(out)) bad.add("addFont, which only a command line may set, is refused on one");
         return bad;
     }
 

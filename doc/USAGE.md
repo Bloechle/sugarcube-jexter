@@ -208,7 +208,8 @@ curl --data-binary @in.pdf "http://127.0.0.1:7345/api/convert?to=md"
 
 ## Options
 
-The same names everywhere: `--key=value` on a command line, `key=value` in a query, a map in Java.
+The same names everywhere: `--key=value` on a command line, `key=value` in a query, a map in Java. A command line refuses a name it
+does not know (exit 2).
 
 ### Reading the source
 

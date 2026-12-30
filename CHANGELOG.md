@@ -14,6 +14,8 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 - `cli.Origin` says how many pages of a file are jexter's, reads HTML too, and knows a mark that another program wrote again. A file it
   cannot read is said so (exit 2), and the next ones are read.
 
+- **A command line refuses an option it does not know**, or a switch that is neither `true` nor `false`: exit 2, and nothing is written.
+
 ### Fixed
 
 - **Redaction** also removes what quotes the redacted words: bookmarks (the ones under them are kept), the description of a figure, the
@@ -25,6 +27,7 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 - An OCD-EPUB made to put a script in what is written from it (through an id, or the MathML of a formula) no longer does.
 - The fonts of a reflowable EPUB keep the statement of their licence (SIL Open Font License), and font tools read them.
 - `NOTICE` names everything the jar holds, with its version, its address, its licence and what was changed.
+- `--addFont` works again on a command line.
 - A form field whose widget does not name its page is kept, with its value.
 - A tagged PDF made by a browser keeps its headings and paragraphs when its blocks sit in nested groups (a `div` in a `div`). They were read
   as one paragraph.

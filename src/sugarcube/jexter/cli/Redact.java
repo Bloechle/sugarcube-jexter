@@ -18,7 +18,7 @@ import java.util.Map;
  * <pre>
  *   Redact audit  &lt;in.pdf|in.ocd.epub&gt; [--json]                 exit 0 clean · 1 recoverable · 2 usage
  *   Redact apply  &lt;in&gt; &lt;out.pdf&gt; [--redact=audit|zones] [--redactFill=#rrggbb] [--&lt;opt&gt;=&lt;val&gt;]
- *                                                                exit 0 written and proven clean · 1 refused
+ *                                                                exit 0 written and proven clean · 1 refused · 2 usage
  * </pre>
  *
  * {@code apply} defaults to {@code --redact=audit}: repair what a previous tool only covered. The output is
@@ -30,16 +30,17 @@ public final class Redact {
 
     public static void main(String[] args) throws Exception {
         Args a = Args.parse(args);
-        if (a.positional().size() < 2) usage();
+        if (a.positional().size() < 2) usage("");
         switch (a.positional(0)) {
             case "audit" -> audit(a);
             case "apply" -> apply(a);
-            default -> usage();
+            default -> usage("");
         }
     }
 
     private static void audit(Args a) throws Exception {
         boolean json = a.takeSwitch("json");
+        if (!a.flags().isEmpty()) usage("unknown option --" + a.flags().keySet().iterator().next());
         RedactionAudit.Report rep = RedactionAudit.audit(Conversion.load(new File(a.positional(1)), ConvertOptions.defaults()));
         System.out.println(json ? rep.toJson() : rep.toText());
         System.exit(rep.clean() ? 0 : 1);
@@ -47,11 +48,12 @@ public final class Redact {
 
     private static void apply(Args a) throws Exception {
         String outPath = a.positional(2);
-        if (outPath == null) usage();
+        if (outPath == null) usage("");
         Map<String, String> opts = a.flags();
         opts.putIfAbsent("redact", "audit");
         opts.putIfAbsent("selectable", "true");                // a redacted PDF should stay searchable
-        ConvertOptions o = ConvertOptions.fromMap(opts);
+        ConvertOptions o = null;
+        try { o = ConvertOptions.fromCommandLine(opts); } catch (IllegalArgumentException mistyped) { usage(mistyped.getMessage()); }
         OCDDocument doc = Conversion.load(new File(a.positional(1)), o);
         Conversion.Target target = Conversion.Target.ofFilename(outPath);
         if (target == null) target = Conversion.Target.PDF;
@@ -68,7 +70,8 @@ public final class Redact {
         }
     }
 
-    private static void usage() {
+    private static void usage(String why) {
+        if (!why.isEmpty()) System.err.println(why);
         System.err.println("usage: Redact audit <in> [--json] | Redact apply <in> <out.pdf> [--redact=audit|page:x,y,w,h;…] [--redactFill=#rrggbb]");
         System.exit(2);
     }

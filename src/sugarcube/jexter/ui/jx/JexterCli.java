@@ -2,6 +2,7 @@ package sugarcube.jexter.ui.jx;
 
 import sugarcube.jexter.ui.WebApp;
 import sugarcube.jexter.core.Args;
+import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.ocd.model.OCDDocument;
 
 import java.io.File;
@@ -59,7 +60,9 @@ final class JexterCli {
     private record Job(File in, File out) {}
 
     static void run(String[] args) throws Exception {
-        Opts o = Opts.parse(args);
+        Opts o;
+        try { o = Opts.parse(args); }
+        catch (IllegalArgumentException mistyped) { System.err.println(mistyped.getMessage()); usage(); System.exit(2); return; }
         if (o.hot && o.in != null && o.suffix.isEmpty() && sameFolder(o)) {
             System.err.println("--suffix= (empty) keeps the source name: give the hot folder a separate output folder");
             System.exit(2); return;
@@ -290,7 +293,8 @@ final class JexterCli {
             if ((v = a.take("suffix")) != null)   o.suffix = Jexter.suffix(v);
             if ((v = a.take("threads")) != null)  o.threads = Math.max(1, Integer.parseInt(v));
             if ((v = a.take("interval")) != null) o.intervalMs = Math.max(500L, (long) (Double.parseDouble(v) * 1000));
-            o.map.putAll(a.flags());                                         // the rest: ConvertOptions
+            ConvertOptions.fromCommandLine(a.flags());                       // the rest: ConvertOptions, a mistyped one refused here
+            o.map.putAll(a.flags());
             if (a.positional(0) != null) o.in  = new File(a.positional(0));
             if (a.positional(1) != null) o.out = new File(a.positional(1));
             return o;

@@ -459,6 +459,18 @@ public final class ConvertOptions {
         return o;
     }
 
+    /** {@link #fromMap} for a command line: what is no option, or a switch that is neither {@code true} nor {@code false}, is refused —
+     *  a mistyped one, passed over, once let a secret out. */
+    public static ConvertOptions fromCommandLine(Map<String, String> m) {
+        for (Map.Entry<String, String> e : m.entrySet()) {
+            Opt<?> opt = ALL.stream().filter(o -> o.key().equals(e.getKey())).findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("unknown option --" + e.getKey()));
+            if (opt.type() == Type.BOOL && !e.getValue().matches("(?i)true|false"))
+                throw new IllegalArgumentException("--" + e.getKey() + "=" + e.getValue() + ": expected true or false");
+        }
+        return fromMap(m);
+    }
+
     /** {@link #fromMap} for a request that came over a network: an option of {@link #LOCAL} is refused. */
     public static ConvertOptions fromRequest(Map<String, String> m) {
         if (m != null) for (String key : LOCAL)
