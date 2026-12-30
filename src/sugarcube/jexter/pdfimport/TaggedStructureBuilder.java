@@ -121,6 +121,10 @@ public final class TaggedStructureBuilder {
             if (e.getLanguage() != null) s.lang(e.getLanguage());
             if (kind == OCDStructNode.Type.CELL) cell(s, e, "TH".equalsIgnoreCase(type));
             kids(s, e, pageOf(e.getPage(), pageIndex, inheritedPage), inText || TEXT_BLOCKS.contains(kind), depth);
+            // An element of no meaning of its own (NonStruct, a type no RoleMap explains) is inline, unless it holds blocks:
+            // then it groups them. Browsers write a NonStruct for every div, and a page set in two of them, one in the
+            // other, was read as one paragraph, its heading lost.
+            if (kind == OCDStructNode.Type.OTHER && !inText && s.children().stream().anyMatch(c -> !c.isInline())) s.type(OCDStructNode.Type.SECTION);
             return s;
         }
 

@@ -3,6 +3,13 @@
 What changes for those who use jexter. The commits say the rest. Versions follow [Semantic Versioning](https://semver.org/); the
 OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
+## Unreleased
+
+### Fixed
+
+- A tagged PDF made by a browser keeps its headings and paragraphs when its blocks sit in nested groups (a `div` in a `div`). They were read
+  as one paragraph.
+
 ## 2.0.0 (2026-12-30)
 
 Under the [PolyForm Noncommercial License 1.0.0](LICENSE.md), or a [commercial licence](COMMERCIAL.md) for every other use.

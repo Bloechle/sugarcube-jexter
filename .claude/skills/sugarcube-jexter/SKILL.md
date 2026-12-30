@@ -276,6 +276,8 @@ jpackage names the main launcher after the application (`SugarcubeJexter.exe`) a
 ## 7 · Open
 
 - **PDF/UA**: veraPDF passes on the fixtures and on four public files, but is run by hand, not in CI. `TrueTypeRepair` has no fixture (it needs a font with a truncated `post`).
+- **A drop cap is cut from its word**: a large first letter beside its lines reads « Y ou » in every text output, and in an untagged
+  page its size makes the first line an odd one. No fixture yet.
 - **Wanted, not built**: deskewing a scan; merging documents and splitting one into files (node ids are local to a page, so resources and page indexes are what must be
   remapped); right-to-left lines.
 - **Kept on purpose, not dead code**: `OCDAudio`, `OCDVideo` (a media import will come) and the tracer's colour mode.

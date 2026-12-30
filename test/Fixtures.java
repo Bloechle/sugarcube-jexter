@@ -144,6 +144,7 @@ final class Fixtures {
         FEATURES.put("tagged_half", (Whole) Fixtures::taggedHalf);
         FEATURES.put("tagged_doubled", (Whole) Fixtures::taggedDoubled);
         FEATURES.put("tagged_table", (Whole) Fixtures::taggedTable);
+        FEATURES.put("tagged_groups", (Whole) Fixtures::taggedGroups);
         FEATURES.put("tagged_captions", (Whole) Fixtures::taggedCaptions);
         FEATURES.put("text_past_edge", (Page) Fixtures::pastEdge);
         FEATURES.put("text_on_disc", (Page) Fixtures::onDisc);
@@ -2690,6 +2691,39 @@ final class Fixtures {
         parents.setNumbers(Map.of(0, new PDParentTreeValue(byMcid)));
         root.setParentTree(parents);
         d.pdf.getDocumentCatalog().setStructureTreeRoot(root);
+    }
+
+    /** A page as a browser tags it: every div a NonStruct, one in the other, around a line, the title and two paragraphs. */
+    private static void taggedGroups(Doc d) throws IOException {
+        String[][] marks = { { "P", "Walks of the high country" }, { "H1", "The two groups" }, { "P", "Seven hours up, by the lake." }, { "P", "The path is easy at first." } };
+        try (var cs = d.page(A4)) {
+            for (int i = 0; i < marks.length; i++) {
+                COSDictionary props = new COSDictionary();
+                props.setInt(COSName.MCID, i);
+                cs.beginMarkedContent(COSName.P, PDPropertyList.create(props));
+                text(cs, d.sans(), i == 1 ? 24 : 11, 20 * MM, H - (40 + 12 * i) * MM, marks[i][1]);
+                cs.endMarkedContent();
+            }
+        }
+        PDPage page = d.pdf.getPage(0);
+        page.setStructParents(0);
+        var root = new PDStructureTreeRoot();
+        PDStructureElement at = new PDStructureElement("Document", root);
+        root.appendKid(at);
+        for (int k = 0; k < 2; k++) { var group = new PDStructureElement("NonStruct", at); at.appendKid(group); at = group; }
+        COSArray byMcid = new COSArray();
+        for (int i = 0; i < marks.length; i++) {
+            var block = new PDStructureElement(marks[i][0], at);
+            at.appendKid(block);
+            block.setPage(page);
+            block.appendKid(i);
+            byMcid.add(block);
+        }
+        var parents = new PDNumberTreeNode(PDParentTreeValue.class);
+        parents.setNumbers(Map.of(0, new PDParentTreeValue(byMcid)));
+        root.setParentTree(parents);
+        d.pdf.getDocumentCatalog().setStructureTreeRoot(root);
+        WORDS.put("tagged_groups", java.util.Arrays.stream(marks).map(m -> m[1]).toList());
     }
 
     /** A table whose rows sit in a THead and a TBody, as every recent producer tags one, then a block of code: five

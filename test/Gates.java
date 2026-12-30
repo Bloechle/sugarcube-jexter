@@ -921,6 +921,10 @@ public final class Gates {
                 String html = new String(to(Files.readAllBytes(pdf.toPath()), "html"), StandardCharsets.UTF_8).replaceAll(">\\s+<", "><");
                 if (!html.matches("(?s).*<table[^>]*><tr[^>]*><th.*")) bad.add("a <table> does not open on its row in the HTML");
             }
+            if (pdf.getName().equals("tagged_groups.pdf")) {         // groups around blocks, not one paragraph
+                String md = new String(to(Files.readAllBytes(pdf.toPath()), "md"), StandardCharsets.UTF_8);
+                if (!md.contains("# The two groups\n") || md.lines().anyMatch(l -> l.contains("Seven hours") && l.contains("The path"))) bad.add("blocks in nested groups are one paragraph: " + md);
+            }
             if (pdf.getName().equals("tagged_captions.pdf")) {       // HTML takes a <figcaption> in a figure, a <caption> first in its table
                 String html = new String(to(Files.readAllBytes(pdf.toPath()), "html"), StandardCharsets.UTF_8).replaceAll(">\\s+", ">").replaceAll("\\s+<", "<").replaceAll("<span[^>]*pagebreak[^>]*></span>", "");
                 if (html.contains("<figcaption")) bad.add("a <figcaption> stands outside a figure");
