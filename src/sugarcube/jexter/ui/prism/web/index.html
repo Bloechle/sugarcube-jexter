@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PRISM — the OCD document workbench</title>
+  <link rel="icon" type="image/svg+xml" href="/shared/sugarcube-mark.svg">
+
+  <!-- qry 3, vendored under /shared (nothing is fetched): qry-ui → the Sugarcube look → qry.js → modules -->
+  <link rel="stylesheet" href="/shared/vendor/qry/qry-ui.css">
+  <link rel="stylesheet" href="/shared/sugarcube.css">
+  <script src="/shared/vendor/qry/qry.js" data-theme-persist="prism:theme" data-theme-initial="dark"></script>   <!-- the saved theme before the first paint; theme.init reads the key here -->
+  <link rel="stylesheet" href="./prism.css">
+  <script type="module" src="./prism.js"></script>
+  <script type="module" src="./augment.js"></script>
+  <!-- trace.js before analysis.js: it publishes P.trace, which that tool's ribbon reads. -->
+  <script type="module" src="./trace.js"></script>
+  <!-- the seam first: analysis.js imports from it -->
+  <script type="module" src="./engine.js"></script>
+  <script type="module" src="./analysis.js"></script>
+  <script type="module" src="./ocr.js"></script>
+  <script type="module" src="./tts.js"></script>
+  <script type="module" src="./editor.js"></script>
+  <script type="module" src="./redact.js"></script>
+  <script type="module" src="./compare.js"></script>
+  <script type="module" src="./forms.js"></script>
+  <script type="module" src="./pages.js"></script>
+</head>
+
+<body class="jx-app">
+
+  <header class="px-head">
+    <button class="px-filebtn px-menu-btn" popovertarget="app-menu" aria-label="Menu" title="Menu"><i data-icon="menu"></i></button>
+    <div id="app-menu" popover class="qry-menu px-menu">
+      <button id="m-open"><i data-icon="folder-open"></i> Open… <span class="jx-kbd">Ctrl O</span></button>
+      <button id="m-close"><i data-icon="x"></i> Close book</button>
+      <hr>
+      <button id="m-undo"><i data-icon="undo-2"></i> Undo <span class="jx-kbd">Ctrl Z</span></button>
+      <button id="m-export"><i data-icon="download"></i> Export… <span class="jx-kbd">Ctrl E</span></button>
+      <button id="m-fonts"><i data-icon="type"></i> Fonts</button>
+      <hr>
+      <button id="m-console"><i data-icon="terminal"></i> Console <span class="jx-kbd">F2</span></button>
+      <button id="m-about"><i data-icon="info"></i> About</button>
+    </div>
+    <span class="px-sp"></span>
+    <span class="px-seg px-tooltabs"><!-- generated from the tool registry (P.registerTool) --></span>
+    <span class="px-sp"></span>
+    <button id="b-config" class="px-icon" aria-label="Settings" title="Settings"><i data-icon="sliders-horizontal"></i></button>
+    <button id="b-help" class="px-icon" aria-label="Shortcuts" title="Keyboard shortcuts"><i data-icon="keyboard"></i></button>
+    <button id="b-theme" class="px-icon" aria-label="Toggle theme" title="Dark / light"><i data-icon="moon"></i></button>
+    <input type="file" id="file-input" accept=".pdf,.epub,.png,.jpg,.jpeg,.tif,.tiff,application/pdf,application/epub+zip,image/png,image/jpeg,image/tiff" hidden>
+    <input type="file" id="media-input" accept="video/*,audio/*,image/*" hidden>
+  </header>
+
+  <!-- The active tool's ribbon. One slot per tool, filled by that tool's module through P.ribbon(id);
+       the chassis shows the active one and the CSS collapses the row when it is empty. -->
+  <div class="px-ribbon" id="ribbon"></div>
+
+  <div class="px-body">
+    <!-- The left pane: the same object as the right one, filled by the DOCUMENT instead of by the
+         active tool. Same width variable, same drag, same fold, same gutter. -->
+    <aside id="rail" class="px-pane px-pane-l">
+      <div class="px-tabs">
+        <button class="tab-btn active" data-tab="tab-pages"><i data-icon="layers"></i><span>Pages</span></button>
+        <button class="tab-btn" data-tab="tab-toc"><i data-icon="list-tree"></i><span>Contents</span></button>
+        <button class="tab-btn" data-tab="tab-search"><i data-icon="search"></i><span>Search</span></button>
+      </div>
+      <div id="tab-pages" class="tab-panel"><ul id="page-list" class="nav-list"></ul></div>
+      <div id="tab-toc" class="tab-panel hidden">
+        <div id="structure-body" class="nav-list" hidden></div>
+        <ul id="toc-list" class="nav-list nav-tree"></ul>
+      </div>
+      <div id="tab-search" class="tab-panel hidden">
+        <div class="search-box">
+          <input type="search" id="search-input" placeholder="Search the book…">
+          <button id="search-btn" aria-label="Search"><i data-icon="search"></i></button>
+        </div>
+        <div id="search-info" class="search-info"></div>
+        <ul id="search-results" class="nav-list"></ul>
+      </div>
+    </aside>
+    <div id="split-left" class="px-split" title="Drag to resize"></div>
+
+    <main id="epub-scroll" class="px-stage">
+      <div id="empty" class="px-empty">
+        <div class="px-empty-card">
+          <img class="px-empty-mark" src="/shared/sugarcube-mark.svg" alt=""/>
+          <p>Drop a document to open it</p>
+          <div class="px-empty-fmts"><span>PDF</span><span>EPUB</span><span>OCD-EPUB</span></div>
+          <small>or press <kbd>Ctrl O</kbd></small>
+        </div>
+      </div>
+      <div id="epub-stage"></div>
+      <!-- The light table: the Pages tool's own view of the stage. Hidden until body.tool-pages, and
+           it REPLACES the reader rather than floating over it — organising pages is a different way of
+           looking at the document, not an overlay on reading it. -->
+      <div id="pages-table" class="px-table" hidden></div>
+    </main>
+
+    <div id="split-right" class="px-split px-split-r" title="Drag to resize"></div>
+    <!-- ONE right pane, shaped like the ribbon row above it: the chassis owns the shell — head,
+         width, scrolling, gutter, fold — and each tool fills its own slot through P.drawer(id).
+         Six separate panes used to own all of that six times over, which is why the splitter had to go
+         hunting for the visible one and why three gutters had drifted apart. -->
+    <aside id="pane-right" class="px-pane px-pane-r">
+      <div class="px-pane-head"></div>
+      <div class="px-pane-body">
+        <section id="augment-drawer" class="px-pane-slot">
+        <div id="edits-info" class="search-info"></div>
+        <ul id="edit-list" class="nav-list"></ul>
+      </section>
+
+      <section id="analysis-drawer" class="px-pane-slot">
+        <!-- Overlays, pipeline and re-analyze live in this tool's ribbon (engine.js). What stays here is
+             what is READ: the node tree and the inspector, which used to start below two rows of controls. -->
+        <div id="page-tree" class="ntree"><div class="search-info">Open a page to browse its nodes.</div></div>
+        <div id="inspect-body" class="inspect-body"><div class="search-info">Click content on a page to inspect it.</div></div>
+      </section>
+
+      <section id="ocr-drawer" class="px-pane-slot">
+        <!-- Commands live in this tool's ribbon (ocr.js). The drawer keeps what is READ: the page's
+             counts, what the selected word or line IS, and the recognized text in reading order. -->
+        <div id="ocr-info" class="search-info">Open a document first.</div>
+        <div id="ocr-detail" class="search-info"></div>
+        <ul id="ocr-list" class="nav-list"></ul>
+      </section>
+
+      <section id="edit-drawer" class="px-pane-slot">
+        <div id="ed-info" class="search-info">Click content on a page to select it.</div>
+      </section>
+
+      <section id="compare-drawer" class="px-pane-slot">
+        <!-- The file input lives here, not in the ribbon: a ribbon item is a command, and a file
+             picker is a control the browser owns. The command clicks it. -->
+        <input id="cmp-file" type="file" accept=".pdf,.epub,.ocd.epub" hidden="hidden" />
+        <div id="cmp-info" class="search-info">No other document chosen yet.</div>
+        <ul id="cmp-list" class="nav-list"></ul>
+      </section>
+
+      <section id="forms-drawer" class="px-pane-slot">
+        <!-- Commands live in this tool's ribbon (forms.js). The drawer keeps what is READ: how much of
+             the form is filled, every field in document order, and what the selected one IS. -->
+        <div id="fm-info" class="search-info">Open a document first.</div>
+        <div id="fm-detail" class="search-info">Click a field to select it.</div>
+        <ul id="fm-list" class="nav-list"></ul>
+      </section>
+
+      <section id="pages-drawer" class="px-pane-slot">
+        <!-- Commands live in this tool's ribbon (pages.js). The drawer keeps what is READ: the current
+             page's geometry, and every page that carries a crop or a rotation. -->
+        <div id="pg-info" class="search-info">Open a document first.</div>
+        <!-- The crop, in numbers: the handles put the box roughly right, these say exactly. Both write
+             the same rectangle. -->
+        <div id="pg-crop-info" class="search-info">Drag a rectangle on the page, or press Crop to adjust the current window.</div>
+        <div class="px-fields">
+          <label>X <input id="pg-x" type="number" step="0.5" disabled/></label>
+          <label>Y <input id="pg-y" type="number" step="0.5" disabled/></label>
+          <label>W <input id="pg-w" type="number" step="0.5" disabled/></label>
+          <label>H <input id="pg-h" type="number" step="0.5" disabled/></label>
+        </div>
+        <ul id="pg-list" class="nav-list"></ul>
+      </section>
+
+      <section id="redact-drawer" class="px-pane-slot">
+        <!-- Commands live in this tool's ribbon (redact.js). The drawer keeps what is READ: the
+             verdict, its method, the state of the work, and one list holding both.
+             The verdict comes FIRST because it is the answer the reader opened the document for, and
+             its method is part of it: an audit whose method is unstated is an opinion. -->
+        <div id="rd-verdict" class="search-info">Not checked yet.</div>
+        <div id="rd-method" class="search-info"></div>
+        <div id="rd-info" class="search-info">Pick zones, find text, or repair the findings — Apply proves and rewrites.</div>
+        <!-- The selected zone, in numbers: the handles put the box roughly where it belongs, these say
+             42.5. Both write the same rectangle, in PAGE space — the units the engine reads. -->
+        <div id="rd-zone-info" class="search-info">Click a zone to select it — the handles move and resize it.</div>
+        <div class="px-fields">
+          <label>X <input id="rd-x" type="number" step="0.5" disabled/></label>
+          <label>Y <input id="rd-y" type="number" step="0.5" disabled/></label>
+          <label>W <input id="rd-w" type="number" step="0.5" disabled/></label>
+          <label>H <input id="rd-h" type="number" step="0.5" disabled/></label>
+        </div>
+        <ul id="rd-list" class="nav-list rd-list"></ul>
+      </section>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="px-foot">
+    <span class="px-foot-l">
+      <!-- Each panel's toggle sits in the corner the panel is in: a control that opens something should
+           point at where that something appears. -->
+      <button id="toggle-rail" class="px-icon" aria-label="Toggle sidebar" title="Toggle sidebar"><i data-icon="panel-left"></i></button>
+      <span id="status" class="px-status"><i data-icon="sparkles"></i> Ready</span>
+      <button id="b-tts" class="px-icon" aria-label="Read aloud" title="Read aloud"><i data-icon="volume-2"></i></button>
+    </span>
+    <span class="px-foot-c">
+      <button id="prev-btn" class="px-icon" aria-label="Previous page"><i data-icon="chevron-left"></i></button>
+      <span class="px-pager"><input id="page-jump" inputmode="numeric" aria-label="Go to page" disabled/><span id="page-total">/ –</span></span>
+      <button id="next-btn" class="px-icon" aria-label="Next page"><i data-icon="chevron-right"></i></button>
+    </span>
+    <span class="px-foot-r">
+    <span class="px-seg" id="layout" aria-label="Layout">
+      <button class="px-segbtn" data-value="scroll" title="Scroll" aria-label="Scroll"><i data-icon="gallery-vertical"></i></button>
+      <button class="px-segbtn" data-value="page" title="Single page" aria-label="Single page"><i data-icon="file"></i></button>
+      <button class="px-segbtn" data-value="spread" title="Two-page spread" aria-label="Two-page spread"><i data-icon="book-open"></i></button>
+    </span>
+    <span class="px-zoom">
+      <button id="fit-width-btn" class="px-icon sm" aria-label="Fit width" title="Fit width"><i data-icon="move-horizontal"></i></button>
+      <button id="fit-page-btn" class="px-icon sm" aria-label="Fit page" title="Fit page"><i data-icon="maximize"></i></button>
+      <button id="zoom-out-btn" class="px-icon sm" aria-label="Zoom out"><i data-icon="zoom-out"></i></button>
+      <span id="zoom-info">100%</span>
+      <button id="zoom-in-btn" class="px-icon sm" aria-label="Zoom in"><i data-icon="zoom-in"></i></button>
+      <button id="toggle-drawer" class="px-icon" aria-label="Toggle tool panel" title="Toggle tool panel"><i data-icon="panel-right"></i></button>
+    </span>
+    <span class="px-sp"></span>
+  </footer>
+
+  <dialog id="export-dialog" class="qry-dialog px-dlg" aria-labelledby="export-dialog-title">
+    <header class="qry-dialog-head"><h2 class="qry-dialog-title" id="export-dialog-title">Export</h2><button type="button" class="px-icon sm" data-close aria-label="Close" title="Close"><i data-icon="x"></i></button></header>
+    <div class="export-grid">
+      <button class="export-opt jx-only" hidden data-to="pdf" data-selectable="true"><i data-icon="file-text"></i><span><span class="n">PDF</span><span class="d">Normalized, selectable text</span></span></button>
+      <button class="export-opt jx-only" hidden data-to="ocd"><i data-icon="braces"></i><span><span class="n">EPUB PRISM</span><span class="d">OCD model</span></span></button>
+      <button class="export-opt jx-only" hidden data-to="epub"><i data-icon="layout-template"></i><span><span class="n">EPUB FL</span><span class="d">Page-faithful replica</span></span></button>
+      <button class="export-opt jx-only" hidden data-to="html"><i data-icon="code"></i><span><span class="n">HTML</span><span class="d">Reflowable</span></span></button>
+      <button class="export-opt jx-only" hidden data-to="md"><i data-icon="file-text"></i><span><span class="n">Markdown</span><span class="d">Reading-order text</span></span></button>
+    </div>
+  </dialog>
+
+  <dialog id="help-dialog" class="qry-dialog px-dlg" aria-labelledby="help-dialog-title">
+    <header class="qry-dialog-head"><h2 class="qry-dialog-title" id="help-dialog-title">Keyboard shortcuts</h2><button type="button" class="px-icon sm" data-close aria-label="Close" title="Close"><i data-icon="x"></i></button></header>
+    <div class="help-grid">
+      <span class="jx-kbd">→ / Space</span><span>Next page / spread</span>
+      <span class="jx-kbd">← / ⇧ Space</span><span>Previous page / spread</span>
+      <span class="jx-kbd">+ / −</span><span>Zoom in / out</span>
+      <span class="jx-kbd">Ctrl + wheel</span><span>Zoom toward the pointer</span>
+      <span class="jx-kbd">Ctrl E</span><span>Export…</span>
+      <span class="jx-kbd">Ctrl Z</span><span>Undo (edit mode)</span>
+      <span class="jx-kbd">F2</span><span>Log console</span>
+    </div>
+  </dialog>
+
+  <dialog id="config-drawer" class="qry-dialog sheet px-config" aria-labelledby="config-drawer-title">
+    <header class="qry-dialog-head"><h2 class="qry-dialog-title" id="config-drawer-title">Settings</h2><button type="button" class="px-icon sm" data-close aria-label="Close" title="Close"><i data-icon="x"></i></button></header>
+    <div class="cfg-row">
+      <span class="cfg-lbl" aria-hidden="true"><i data-icon="ruler"></i> Unit</span>
+      <select id="unit" class="qry-input" aria-label="Unit">
+        <option value="pt">pt</option>
+        <option value="mm">mm</option>
+        <option value="cm">cm</option>
+        <option value="in">in</option>
+        <option value="px">px</option>
+      </select>
+    </div>
+
+    <div class="cfg-sec jx-only" hidden>
+      <div class="cfg-title"><i data-icon="file-cog"></i> Conversion</div>
+      <label class="cfg-switch"><input type="checkbox" role="switch" class="qry-switch cv-opt" data-opt="structure"> Detect text structure</label>
+      <label class="cfg-switch"><input type="checkbox" role="switch" class="qry-switch cv-opt" data-opt="detectHeaders"> Detect headers &amp; footers</label>
+      <label class="cfg-switch"><input type="checkbox" role="switch" class="qry-switch cv-opt" data-opt="ignoreTags"> Ignore PDF tag structure</label>
+      <label class="cfg-switch"><input type="checkbox" role="switch" class="qry-switch cv-opt" data-opt="graphics"> Group vector graphics</label>
+      <label class="cfg-switch"><input type="checkbox" role="switch" class="qry-switch cv-opt" data-opt="generateOutline"> Generate heuristic outline</label>
+      <label class="cfg-switch"><input type="checkbox" role="switch" class="qry-switch cv-opt" data-opt="renderAnnotations"> Render annotations</label>
+      <!-- A switch over a STRING option: data-value is what "on" sends; off sends the engine's default. -->
+      <label class="cfg-switch"><input type="checkbox" role="switch" class="qry-switch cv-opt" data-opt="ocrPrep" data-value="zigzag-gray-despeckle"> Clean images before OCR (ZigZag)</label>
+      <div class="cfg-hint">Applied when a PDF or an image is imported through the engine.</div>
+    </div>
+
+  </dialog>
+
+  <dialog id="fonts-drawer" class="qry-dialog sheet px-fonts" aria-labelledby="fonts-drawer-title">
+    <header class="qry-dialog-head"><h2 class="qry-dialog-title" id="fonts-drawer-title">Fonts</h2><button type="button" class="px-icon sm" data-close aria-label="Close" title="Close"><i data-icon="x"></i></button></header>
+    <div id="fonts-body"><div class="search-info">Open a document first.</div></div>
+  </dialog>
+
+  <dialog id="about-dialog" class="qry-dialog px-about" aria-labelledby="about-dialog-title">
+    <header class="qry-dialog-head"><h2 class="qry-dialog-title" id="about-dialog-title">About PRISM</h2><button type="button" class="px-icon sm" data-close aria-label="Close" title="Close"><i data-icon="x"></i></button></header>
+    <!-- Identity first, then what it is, then how it works, then the facts. The mark stands alone at
+         full size — the cube has its own silhouette, a disc behind it only made it smaller. -->
+    <div class="px-about-head">
+      <span class="px-about-mark"><img src="/shared/sugarcube-mark.svg" alt=""/></span>
+      <div class="px-about-id">
+        <h2>Prism</h2>
+        <p class="px-about-sub">The OCD document workbench</p>
+      </div>
+    </div>
+
+    <p>The native surface of the <b>OCD</b> — the Open Canonical Document, one normalized model a
+       document is lifted into once and projected from many times. Open an OCD-EPUB and its pages are
+       served as they are; drop a PDF and it is lifted into the same model first.</p>
+
+    <dl class="px-about-facts">
+      <dt><i data-icon="shield-check"></i> Nothing is uploaded</dt>
+      <dd>The book is unzipped in your browser and served to the pages by a Service Worker.</dd>
+      <dt><i data-icon="layers"></i> One model, many projections</dt>
+      <dd>PDF, EPUB, HTML, SVG, Markdown — every one of them is written from the same OCD,
+          so what you read here is what any of them will carry.</dd>
+      <dt><i data-icon="box"></i> Built on the qry stack</dt>
+      <dd>Zero-dependency DOM core, native dialogs and menus, Lucide drawings inlined — nothing is fetched.</dd>
+    </dl>
+
+    <div class="qry-dialog-actions"><button type="button" class="qry-btn primary" data-close>Close</button></div>
+  </dialog>
+
+  <section id="log-console" class="qry-console floating" hidden></section>   <!-- the F2 console: Qry's makeConsole fills it -->
+
+</body>
+</html>

@@ -1,0 +1,6 @@
+# The engine's library, PDFBox, is vendored in lib/ and updated by hand; only the workflow's actions are followed here.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

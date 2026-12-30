@@ -1,0 +1,9 @@
+name: An idea or a question
+description: Something jexter should do, or something the documentation does not say.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The need rather than the solution. An example document helps.
+    validations: { required: true }

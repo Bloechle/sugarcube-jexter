@@ -1,0 +1,827 @@
+/* prism.css — PRISM reader, on the qry-ui tokens and /shared/sugarcube.css. Namespace: --px-* / .px-*
+
+   The document is the only lit object. The chrome recedes to hairlines and muted glyphs, the reading
+   field sits DEEPER than the rail so the page floats above it, and the accent is spent only on state —
+   active tab, focus, hover. No ambient wash, no glass: a flat field reads as depth. Dark by default,
+   light follows from the tokens. */
+
+:root { --px-rail-w:264px; --px-bar-h:46px; --zoom:1; --px-gutter:.6rem; }
+
+
+body.jx-app { color:var(--qry-text); background:var(--qry-bg); }
+
+/* ── Header — a hairline, no tint: it should be felt, not seen ────────── */
+.px-head {
+  /* Thin. This row is a menu and a set of tabs, nothing more — the ribbon under it carries the work. */
+  display:flex; align-items:center; gap:.35rem; flex:0 0 auto; padding:.15rem .5rem; min-height:34px; z-index:10;
+  background:var(--qry-bg); border-bottom:1px solid color-mix(in srgb, var(--qry-text) 8%, transparent);
+}
+/* ── About ─────────────────────────────────────────────────────────────────
+   Identity, then what it is, then the facts. The mark sits in a DISC, not on the page: an app icon has
+   a body, and the disc is what turns a drawing into one. Brand tint behind it, a hairline to seat it. */
+.px-about-head { display:flex; align-items:center; gap:.9rem; margin:0 0 1rem; }
+/* The mark stands on its own here — no disc behind it. The cube already carries its own silhouette
+   and its own outline; a tinted circle around it only shrank the thing it was meant to frame. */
+.px-about-mark { flex:0 0 auto; display:grid; place-items:center; width:64px; height:64px; }
+.px-about-mark img { width:64px; height:64px; display:block; }
+.px-about-id h2 { margin:0; font-size:1.15rem; font-weight:700; letter-spacing:-.01em; color:var(--qry-text); }
+.px-about-sub { margin:.1rem 0 0; font-size:.82rem; color:var(--qry-text-muted); }
+
+/* The facts read as a list, not as a paragraph pretending to be one: an icon, a claim, its detail. */
+.px-about-facts { margin:1rem 0 0; display:grid; gap:.1rem; }
+.px-about-facts dt {
+  display:flex; align-items:center; gap:.4rem; margin-top:.7rem;
+  font-size:.82rem; font-weight:600; color:var(--qry-text);
+}
+.px-about-facts dt .qry-icon { width:.9rem; height:.9rem; color:var(--jx-brand-bright); flex:0 0 auto; }
+.px-about-facts dd { margin:.1rem 0 0 1.3rem; font-size:.8rem; line-height:1.5; color:var(--qry-text-muted); }
+.px-sp { flex:1; }
+.px-about p { margin:.35rem 0; font-size:.9rem; line-height:1.55; color:var(--qry-text); }
+.px-about b { color:var(--qry-accent); }
+
+/* Modal inputs (ask / animate) */
+.px-hide { display:none !important; }
+.px-dlg-form { display:grid; gap:.85rem; }
+.px-dlg-field { display:grid; gap:.3rem; font-size:.85rem; }
+.px-dlg-grid { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; align-items:end; }
+
+/* Edit-mode badge (header) — visible only while editing */
+/* The tool's frame uses OUTLINE, not an inset box-shadow. A shadow is painted in the padding box, behind
+   the descendants, so on a scrolling stage the pages slid straight over it and the left edge vanished
+   under the paper. An outline is painted AFTER the descendants and sits on the border box, so it stays
+   on top and does not scroll — one property instead of an extra layer. */
+body.tool-augment .px-stage { outline:2px solid color-mix(in srgb, var(--qry-accent) 50%, transparent); outline-offset:-2px; }
+/* Edit is the one tool that CHANGES the document: the stage says so, in the colour the app uses for
+   consequence, so you always know when a drag will rewrite a page. */
+body.tool-edit .px-stage { outline:2px solid rgba(229,72,77,.45); outline-offset:-2px; }
+
+/* Edits panel rows */
+.edit-row { display:flex; align-items:center; gap:.45rem; }
+.edit-row > i > .qry-icon { width:15px; height:15px; color:var(--jx-brand-bright); flex:0 0 auto; }
+.er-lbl { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.er-acts { display:inline-flex; gap:.05rem; flex:0 0 auto; opacity:.55; transition:opacity .15s; }
+.edit-row:hover .er-acts { opacity:1; }
+.er-btn { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; padding:0;
+  border:0; border-radius:6px; background:transparent; color:var(--qry-text-muted); cursor:pointer; }
+.er-btn:hover { background:var(--qry-tint); color:var(--qry-text); }
+.er-btn .qry-icon { width:14px; height:14px; }
+
+/* ── Icon buttons ─────────────────────────────────────────────────────── */
+.px-icon {
+  display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px;
+  border:0; border-radius:9px; background:transparent; color:var(--qry-text-muted); cursor:pointer;
+  transition:background .15s, color .15s, transform .06s;
+}
+.px-icon:hover { background:color-mix(in srgb, var(--qry-text) 7%, transparent); color:var(--qry-text); }
+.px-icon:active { transform:translateY(.5px); }
+.px-icon.sm { width:28px; height:28px; }
+.px-icon .qry-icon { width:19px; height:19px; }
+.px-icon.sm .qry-icon { width:16px; height:16px; }
+
+/* ── Body: rail + stage ───────────────────────────────────────────────── */
+.px-body { flex:1; display:flex; min-height:0; }
+/* The rail's shell used to be declared here, word for word what the right pane declared 600 lines
+   below: same column, same glass, same fold. It is the SAME OBJECT, so it is stated once — see
+   "The side panes". What a side keeps of its own is its width variable and the edge it borders on. */
+.px-pane-l { width:var(--px-rail-w); border-right:1px solid color-mix(in srgb, var(--qry-text) 8%, transparent); }
+body.rail-collapsed .px-pane-l { width:0; border-right-color:transparent; }
+.px-pane-l > * { width:var(--px-rail-w); }   /* inner width = pane width: no reflow while sliding */
+
+/* ── Edit drawer — right side, only while editing ─────────────────────── */
+/* ── The side panes ───────────────────────────────────────────────────────────
+   ONE mechanic for both sides. The rail on the left and this pane on the right are the same object:
+   a column of a fixed, draggable, remembered width, foldable from the footer corner it sits in, with
+   the same gutter and the same blocks inside. What differs is only WHO fills it — the rail is the
+   document's, this one is the active tool's, exactly as the ribbon row is.
+   The right pane is a HOST, not a stack of panes: tools own slots inside it, so the width, the head,
+   the scrolling and the fold are stated once and a new tool declares a slot and nothing else. */
+.px-pane {
+  flex:0 0 auto; display:flex; flex-direction:column; min-height:0; overflow:hidden;
+  background:var(--qry-glass); -webkit-backdrop-filter:var(--jx-blur); backdrop-filter:var(--jx-blur);
+  transition:width .2s ease;
+}
+/* The right one is closed by default and opens when the active tool has something to put in it — the
+   same condition that shows the corner toggle, so the two can never disagree. */
+.px-pane-r { width:0; border-left:1px solid transparent; }
+body.has-drawer .px-pane-r { width:var(--px-drawer-w,272px); border-left-color:var(--qry-line); }
+/* Folded from the footer corner. The tool stays active — only its pane is out of the way — so the
+   splitter goes with it, and the same rule reads for the rail on the other side. */
+body.drawer-collapsed .px-pane-r { width:0; border-left-color:transparent; }
+body.drawer-collapsed #split-right, body:not(.has-drawer) #split-right { display:none; }
+.px-pane-body { flex:1 1 auto; min-height:0; overflow:auto; display:flex; flex-direction:column; }
+/* One slot per tool, shown by the chassis — the ribbon's own pattern, one row down. */
+.px-pane-slot { display:none; flex:1 1 auto; min-height:0; flex-direction:column; }
+.px-pane-slot.active { display:flex; }
+/* No pane, no toggle: Home and Reveal have no drawer, so the corner stays empty rather than offering a
+   control that would do nothing — the same reason the ribbon row collapses when a tool declares none. */
+#toggle-drawer { display:none; }
+body.has-drawer #toggle-drawer { display:inline-flex; }
+.px-pane-r > * { width:var(--px-drawer-w,272px); flex:0 0 auto; }   /* inner width = pane width: no reflow while sliding */
+.px-pane-r > .px-pane-body { flex:1 1 auto; }
+.px-pane-head {
+  display:flex; align-items:center; gap:.45rem; padding:.62rem .8rem; white-space:nowrap;
+  font-size:.76rem; font-weight:700; color:var(--qry-accent);
+  border-bottom:1px solid color-mix(in srgb, var(--qry-text) 10%, transparent);
+}
+.px-pane-head .qry-icon { width:.95rem; height:.95rem; }
+/* ONE gutter for every block of a pane. They had three (.6 / .5 / .1rem) and the eye reads the
+   difference as damage before it reads the content — the numeric fields sat flush against the edge
+   while the line above them did not. */
+.px-pane .search-info { padding:.5rem var(--px-gutter) 0; white-space:normal; line-height:1.38; }
+.px-pane .nav-list { flex:1 1 auto; overflow:auto; padding:.5rem var(--px-gutter); }
+
+/* ── Tabs — underline, hairline separators ────────────────────────────── */
+/* The rail is resizable, so the three pills must survive a narrow one. They WRAP rather than shrink:
+   a pill that shrinks loses the side padding that makes it a pill, and a label cut to an ellipsis inside
+   one reads as damage. Two lines of whole pills is the honest answer to not enough width. */
+.px-tabs { display:flex; flex-wrap:wrap; flex:0 0 auto; gap:.2rem; padding:.45rem .35rem .35rem; }
+/* The rail's tabs are the same thing as the tool tabs — a choice of destination — so they are the same
+   idiom: pills, sized by their content, not segments stretched to share the width. Two tab bars with two
+   treatments was the larger inconsistency; the stretch was only a `flex` away from being dropped. */
+.tab-btn {
+  position:relative; flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:.3rem;
+  min-width:0; padding:.3rem .7rem; cursor:pointer; font:inherit; font-size:.72rem; font-weight:600; letter-spacing:.01em;
+  color:var(--qry-text-muted); background:transparent; border:0; border-radius:999px;
+  transition:color .15s, background .15s, box-shadow .15s;
+}
+.tab-btn .qry-icon { width:.9rem; height:.9rem; flex:0 0 auto; }
+.tab-btn span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tab-btn:hover { color:var(--qry-text); background:color-mix(in srgb, var(--qry-text) 6%, transparent); }
+/* the active tab, here and in the tool bar: a soft brand fill, no ring, no shadow */
+.tab-btn.active, .px-tooltabs .px-tooltab.active {
+  color:var(--jx-brand-bright); background:color-mix(in srgb, var(--jx-brand) 14%, transparent); font-weight:600;
+}
+:root[data-theme="light"] :is(.tab-btn, .px-tooltabs .px-tooltab).active,
+html:not([data-theme="dark"]) :is(.tab-btn, .px-tooltabs .px-tooltab).active { color:var(--jx-brand-deep); }
+.tab-btn.active .qry-icon { color:currentColor; }
+
+.tab-panel { flex:1; overflow:auto; padding:.5rem; min-height:0; }
+.tab-panel.hidden { display:none; }
+
+/* ── Nav lists (pages · TOC · search) — pg-item look, gradient active ──── */
+.nav-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.14rem; }
+.nav-list li { margin:0; }
+.nav-list a, .nav-list .nav-link {
+  display:block; padding:.4rem .55rem; border-radius:8px; cursor:pointer; text-decoration:none;
+  color:var(--qry-text); font-size:.8rem; border:1px solid transparent;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:background .15s, border-color .15s;
+}
+.nav-list a:hover, .nav-list .nav-link:hover { background:var(--qry-tint); }
+.nav-list a.active {
+  border-color:var(--qry-line); font-weight:600;
+  background:linear-gradient(135deg, color-mix(in srgb, var(--qry-accent) 16%, transparent), color-mix(in srgb, var(--qry-accent) 5%, transparent));
+}
+.nav-tree ol { list-style:none; margin:0; padding-left:.7rem; }
+.nav-tree > li > span, .nav-tree span {
+  display:block; padding:.4rem .55rem .15rem; font-size:.64rem; font-weight:700; letter-spacing:.05em;
+  text-transform:uppercase; color:var(--qry-text-muted);
+}
+
+/* ── Page thumbnails (Pages rail) — real page frames, scaled down ──────── */
+#page-list { gap:.35rem; }
+#page-list .pg-item {
+  display:block; padding:.4rem; border-radius:10px; white-space:normal; cursor:pointer;
+  border:1px solid transparent; transition:background .15s, border-color .15s;
+}
+#page-list .pg-item:hover { background:var(--qry-tint); }
+#page-list .pg-item.active {
+  border-color:var(--qry-line);
+  background:linear-gradient(135deg, color-mix(in srgb, var(--qry-accent) 16%, transparent), color-mix(in srgb, var(--qry-accent) 5%, transparent));
+}
+#page-list .pg-thumb {
+  position:relative; width:var(--tw); height:var(--th); margin:0 auto .3rem; overflow:hidden;
+  background:#fff; border:1px solid var(--qry-line); border-radius:6px;
+  box-shadow:0 1px 2px rgba(0,0,0,.18), 0 6px 16px -8px rgba(0,0,0,.45);
+  transition:box-shadow .15s, border-color .15s;
+}
+#page-list .pg-item.active .pg-thumb {
+  border-color:transparent;
+  box-shadow:0 0 0 2px color-mix(in srgb, var(--qry-accent) 62%, transparent),
+             0 8px 22px -10px color-mix(in srgb, var(--qry-accent) 50%, transparent);
+}
+/* --tw/--th are set on .pg-thumb (which always exists); the picture inside fills it and is made only
+   when the thumbnail is wanted. */
+/* A thumbnail is a picture (shot.js): it fills the box, and the box already has the page's shape.
+   The rotation is baked into the raster, so no transform rides here any more. */
+#page-list .pg-shot {
+  position:absolute; top:0; left:0; width:100%; height:100%; display:block;
+  -webkit-user-drag:none; pointer-events:none;
+  opacity:0; transition:opacity .25s ease;
+}
+#page-list .pg-shot.ready { opacity:1; }
+#page-list .pg-num {
+  display:block; width:fit-content; margin:0 auto; text-align:center; font-size:.68rem;
+  color:var(--qry-text-muted); padding:.05rem .55rem; border-radius:999px; transition:background .15s, color .15s;
+}
+#page-list .pg-item.active .pg-num {
+  color:var(--qry-accent); font-weight:600;
+  background:color-mix(in srgb, var(--qry-accent) 14%, transparent);
+}
+.nav-link { display:flex !important; gap:.45rem; align-items:baseline; white-space:normal !important; line-height:1.35; }
+.nav-link b { font-family:var(--qry-font-mono); color:var(--qry-accent); font-size:.68rem; font-weight:700; flex:0 0 auto; }
+.nav-link .hit { flex:1; min-width:0; }
+/* The secondary half of a pane row — the page's state, a field's status. Muted and smaller, so the
+   row reads as "Page 4, cropped" and not as "cropped, page 4": you come to these lists to find the
+   THING, not its adjective. */
+.nav-link .px-sub { color:var(--qry-text-muted); font-size:.7rem; }
+/* Forms' worklist: the status is the only thing that earns a colour, because it is the only thing you
+   scan the list FOR. Required-and-empty takes the same amber as an unfinished tab — one language for
+   "not done yet" across the app. */
+.nav-link .fm-filled { color:var(--qry-accent); }
+.nav-link .fm-required { color:#c07a12; font-weight:600; }
+/* Compare's rows are the diff itself: removed struck through, added in green, readable in one glance
+   without a legend. The context line is muted because it is the address, not the change. */
+.nav-link .cmp-del { color:#b42318; text-decoration:line-through; margin-right:.35rem; }
+.nav-link .cmp-add { color:#067647; }
+.nav-link .cmp-ctx { display:block; color:var(--qry-text-muted); font-size:.66rem; margin-bottom:.1rem; }
+#cmp-list .nav-link { display:block; white-space:normal; line-height:1.35; }
+.cmp-note { padding:.4rem var(--px-gutter); color:var(--qry-text-muted); font-size:.72rem; }
+/* One heading style for every pane that groups its rows — Forms by page, Redact by list (what is
+   still hidden vs what is to remove), Compare by section. A second declaration would be a second
+   thing to keep in step. */
+.rd-group, .cmp-group, .fm-group, .ocr-group { font-size:.6rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
+  color:var(--qry-text-muted); padding:.55rem .15rem .1rem; }
+.nav-link mark { background:color-mix(in srgb, var(--qry-accent) 34%, transparent); color:var(--qry-text); border-radius:2px; padding:0 .12em; }
+
+/* ── Search box ───────────────────────────────────────────────────────── */
+.search-box { display:flex; gap:.35rem; padding:.15rem .1rem .55rem; }
+.search-box input {
+  flex:1; padding:.45rem .6rem; border:1px solid var(--qry-line); border-radius:9px;
+  background:var(--qry-tint); color:var(--qry-text); font-size:.82rem; outline:none; transition:border-color .15s;
+}
+.search-box input::placeholder { color:var(--qry-text-muted); }
+.search-box input:focus { border-color:var(--qry-accent); }
+.search-box button {
+  border:0; border-radius:9px; width:36px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer;
+  color:#fff; background:linear-gradient(135deg, var(--jx-brand-bright), var(--jx-brand));
+}
+.search-box button:hover { filter:brightness(1.07); }
+.search-box button .qry-icon { width:17px; height:17px; }
+.search-info { font-size:.72rem; color:var(--qry-text-muted); padding:0 .35rem .45rem; }
+
+/* ── Stage — the scroll of fixed-layout pages ─────────────────────────── */
+.px-stage {
+  flex:1; overflow:auto; position:relative; padding-bottom:calc(var(--px-bar-h) + 1.2rem);
+  background:color-mix(in srgb, var(--qry-bg) 92%, var(--qry-text) 8%);
+}
+:root[data-theme="light"] .px-stage,
+html:not([data-theme="dark"]) .px-stage { background:color-mix(in srgb, var(--qry-bg) 95%, var(--qry-text) 5%); }
+/* safe-center, like the paged modes below: a plain `center` centres an item that is WIDER than
+   the container by overflowing it on BOTH sides, and the left overflow is not scrollable — at
+   scrollLeft 0 the page still started 175px off-screen and that column was unreachable. `safe`
+   falls back to start alignment the moment the item overflows, so zooming past the viewport
+   scrolls the whole page instead of clipping its left edge. */
+#epub-stage { display:none; flex-direction:column; align-items:safe center; gap:1.4rem; padding:1.4rem 0; }
+body.has-book #epub-stage { display:flex; }
+body.has-book #empty { display:none; }
+
+/* THREE states, not two. "No document" and "a document is coming" look the same to the old pair of
+   rules, so the drop prompt came back for the instant between the surfaces being emptied and the
+   first page being mounted — a flash that reads as a failed open. `is-loading` hides the prompt
+   without claiming a book is there; the stage stays empty and the status line carries the wait. */
+body.is-loading #empty { display:none; }
+
+/* paged modes: pages centred side by side, others hidden (safe-center keeps a
+   taller-than-viewport page scrollable instead of clipping its top). */
+#epub-scroll[data-mode="page"]   #epub-stage,
+#epub-scroll[data-mode="spread"] #epub-stage {
+  flex-direction:row; flex-wrap:nowrap; gap:1rem; min-height:100%; padding:1.4rem;
+  justify-content:safe center; align-items:safe center;
+}
+/* spread: the two pages touch, with a thin gutter seam down the middle */
+#epub-scroll[data-mode="spread"] #epub-stage { gap:0; }
+#epub-scroll[data-mode="spread"] .prism-page:not(.off) + .prism-page:not(.off) {
+  border-left:1px solid rgba(15,23,34,.18);
+}
+.prism-page.off { display:none; }
+
+/* let us own pinch-zoom (single-finger pan still scrolls) */
+#epub-scroll, .prism-frame { touch-action:pan-x pan-y; }
+
+/* ── Reading-mode segmented control ───────────────────────────────────── */
+.px-seg { display:inline-flex; gap:.15rem; padding:.12rem; border-radius:999px; background:var(--qry-tint); border:1px solid var(--qry-line); }
+.px-seg > * { border-radius:999px; }
+.px-segbtn {
+  display:inline-flex; align-items:center; justify-content:center; width:30px; height:26px;
+  border:0; border-radius:999px; background:transparent; color:var(--qry-text-muted); cursor:pointer; transition:background .15s, color .15s;
+}
+.px-segbtn:hover { color:var(--qry-text); }
+.px-segbtn[aria-pressed="true"] { background:var(--qry-accent); color:#fff; }
+.px-segbtn .qry-icon { width:16px; height:16px; }
+
+.prism-page {
+  position:relative; flex:0 0 auto;
+  width:calc(var(--w) * var(--zoom)); height:calc(var(--h) * var(--zoom));
+  background:#fff; border-radius:3px; overflow:hidden;
+  /* a crisp ring, a contact shadow and an ambient one: the only elevation in the app, which is what
+     makes it read as elevation */
+  box-shadow:0 0 0 1px color-mix(in srgb, var(--qry-text) 10%, transparent), 0 1px 2px rgba(0,0,0,.16), 0 18px 40px -22px rgba(0,0,0,.5);
+}
+.prism-page.flash { animation:px-flash 1s ease-out; }
+@keyframes px-flash {
+  0%   { box-shadow:0 0 0 3px var(--qry-accent), 0 12px 34px -14px rgba(0,0,0,.55); }
+  100% { box-shadow:0 0 0 1px color-mix(in srgb, var(--qry-text) 10%, transparent), 0 1px 2px rgba(0,0,0,.16), 0 18px 40px -22px rgba(0,0,0,.5); }
+}
+.prism-frame {
+  /* The frame is the page's OWN box (--pw/--ph, defaulting to the card's); --rot turns it into the
+     card's visual box. A stored page never rotates itself — the rotation is page metadata. */
+  position:absolute; top:0; left:0; width:var(--pw,var(--w)); height:var(--ph,var(--h)); border:0; background:#fff;
+  transform:scale(var(--zoom)) var(--rot,); transform-origin:top left;
+  opacity:0; transition:opacity .28s ease;   /* white page shows as placeholder; content fades in once loaded */
+}
+.prism-page.ready .prism-frame { opacity:1; }
+
+/* A page that failed to load is not left blank and silent: the console names it, and the card shows it. */
+.prism-page.failed { outline:2px dashed var(--qry-danger); outline-offset:-2px; }
+
+/* Placeholder pages: the book's shape while the engine converts. A slow sweep says "working" without
+   pretending to know a percentage per page — the real progress is counted in the status bar. */
+.prism-page.pending {
+  display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(100deg, #fff 40%, var(--qry-surface-2, #eef1f5) 50%, #fff 60%) #fff;
+  background-size:300% 100%;
+  animation:px-pending 1.6s ease-in-out infinite;
+}
+.prism-page.pending .pg-pending-num {
+  font: 500 calc(11px * var(--zoom)) / 1 var(--qry-font, system-ui), sans-serif;
+  color:var(--qry-text-subtle); user-select:none;
+}
+@keyframes px-pending { 0% { background-position:100% 0; } 100% { background-position:0 0; } }
+@media (prefers-reduced-motion: reduce) { .prism-page.pending { animation:none; } }
+
+/* ── Empty / drop state — a real drop card ────────────────────────────── */
+.px-empty-card {
+  display:flex; flex-direction:column; align-items:center; gap:.9rem;
+  padding:2.2rem 3rem 1.8rem; border-radius:18px;
+  border:1.5px dashed color-mix(in srgb, var(--qry-accent) 38%, var(--qry-line));
+  background:color-mix(in srgb, var(--qry-accent) 4%, transparent);
+}
+.px-empty-mark { width:56px; height:56px; filter:drop-shadow(0 6px 16px color-mix(in srgb, var(--qry-accent) 35%, transparent)); }
+.px-empty-fmts { display:flex; gap:.4rem; }
+.px-empty-fmts span {
+  font-size:.68rem; font-weight:600; color:var(--qry-text-muted);
+  border:1px solid var(--qry-line); border-radius:999px; padding:.12rem .55rem;
+  background:var(--qry-tint);
+}
+.px-empty kbd {
+  font-family:var(--qry-font-mono); font-size:.68rem; color:var(--qry-text-muted);
+  border:1px solid var(--qry-line); border-bottom-width:2px; border-radius:5px; padding:.05rem .35rem;
+}
+.px-empty {
+  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:.7rem; text-align:center; color:var(--qry-text-muted); padding:2rem;
+}
+.px-empty > i:first-child > .qry-icon { width:60px; height:60px; opacity:.4; }
+.px-empty p { margin:0; font-size:.95rem; }
+.px-empty p .qry-icon { width:16px; height:16px; vertical-align:-3px; }
+.px-empty b { color:var(--qry-accent); }
+.px-empty small { font-size:.76rem; opacity:.75; }
+
+/* ── Footer — a hairline, like the header; zoom as a pill ─────────────── */
+.px-foot {
+  flex:0 0 auto; height:var(--px-bar-h); display:grid; grid-template-columns:1fr auto 1fr;
+  align-items:center; gap:.6rem; padding:0 .7rem; z-index:10;
+  background:var(--qry-bg); border-top:1px solid color-mix(in srgb, var(--qry-text) 8%, transparent);
+}
+.px-foot-l, .px-foot-c, .px-foot-r { display:flex; align-items:center; gap:.45rem; min-width:0; }
+.px-foot-l { justify-self:start; }
+.px-foot-c { justify-self:center; }
+.px-foot-r { justify-self:end; }
+.px-zoom {
+  display:inline-flex; align-items:center; gap:.1rem; padding:.1rem .2rem;
+  border:1px solid var(--qry-line); border-radius:999px; background:var(--qry-tint);
+}
+#zoom-info { min-width:3.4ch; text-align:center; }
+/* The ribbon: the active tool's second row. One slot per tool, only the active one shown, and the row
+   itself collapses when that slot is empty — a tool with nothing to offer costs no height, so Home
+   keeps the reader every pixel. No JS decides the height: `:has` reads the slot. */
+.px-ribbon { display:none; align-items:stretch; flex:0 0 auto; padding:0 .5rem;
+  background:color-mix(in srgb, var(--qry-text) 3%, transparent); border-bottom:1px solid color-mix(in srgb, var(--qry-text) 8%, transparent); }
+.px-ribbon:has(> .px-ribbon-slot.active:not(:empty)) { display:flex; }
+.px-ribbon-slot { display:none; align-items:stretch; gap:0; flex:1; min-width:0; overflow-x:auto; }
+.px-ribbon-slot.active { display:flex; }
+
+/* A group: its commands in a row, its name underneath — the Office grammar, which is what makes a
+   ribbon readable at a glance. The separator is a border, so groups need no wrapper of their own. */
+.px-rb-group {
+  display:flex; flex-direction:column; align-items:center; justify-content:space-between;
+  gap:.15rem; padding:.35rem .6rem .2rem; flex:0 0 auto;
+  border-right:1px solid color-mix(in srgb, var(--qry-text) 9%, transparent);
+}
+.px-rb-row { display:flex; align-items:stretch; gap:.1rem; }
+.px-rb-lbl { font-size:.66rem; color:var(--qry-text-muted); letter-spacing:.02em; }
+
+/* A command: icon over label, big enough to hit, quiet until it matters. */
+.px-rb-btn {
+  display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:.18rem;
+  min-width:3.6rem; padding:.3rem .45rem; border:0; border-radius:9px;   /* a two-line target, not a pill:
+     the grammar's 999px is for single-line controls; stacked icon-over-label reads as a small card */
+  background:transparent; color:var(--qry-text); cursor:pointer;
+  font:500 .68rem/1.1 var(--qry-font, system-ui), sans-serif;
+  transition:background .14s ease, color .14s ease;
+}
+.px-rb-btn .qry-icon { width:1.15rem; height:1.15rem; }
+.px-rb-btn:hover:not([disabled]) { background:color-mix(in srgb, var(--qry-text) 7%, transparent); }
+.px-rb-btn.active { background:color-mix(in srgb, var(--qry-accent) 16%, transparent); color:var(--qry-accent); }
+.px-rb-btn[disabled] { opacity:.4; cursor:default; }
+
+/* A group may hold a CONTROL rather than commands — a field, a colour — declared in the same
+   grammar so it sits beside the commands it configures, and BUILT on the same rhythm: the control where
+   a button's icon goes, its caption where the button's label goes. Same box, same width floor, same
+   type — so a row reads as one line of things to touch and one line of names. */
+.px-rb-field {
+  display:inline-flex; flex-direction:column; align-items:center; justify-content:center; gap:.18rem;
+  min-width:3.6rem; padding:.3rem .45rem; border-radius:9px; cursor:pointer;
+  font:500 .68rem/1.1 var(--qry-font, system-ui), sans-serif;
+}
+.px-rb-ctl { display:inline-flex; align-items:center; gap:.25rem; }
+.px-rb-cap { color:var(--qry-text-muted); white-space:nowrap; }
+/* A CAPTIONED control must be exactly as tall as a command, or the whole row grows to fit it (measured:
+   84 px against 72). The caption, the gap and the padding are the button's, so what is left for the
+   control itself is the button's ICON height — 1.15rem, and no more. A wide text field cannot live in
+   1.15rem, so it takes the full box and NO caption: its placeholder is its name and it stands next to
+   its own verb. Small controls are captioned, wide ones speak for themselves. */
+.px-rb-group input[type="search"], .px-rb-group input[type="text"] {
+  height:1.9rem; min-width:11rem; padding:0 .5rem; border-radius:6px;
+  border:1px solid var(--qry-line); background:var(--qry-surface, #fff); color:inherit; font:inherit; font-size:.75rem;
+}
+.px-rb-group input[type="number"] {
+  width:3.5rem; height:1.15rem; padding:0 .1rem 0 .35rem; border-radius:5px;
+  border:1px solid var(--qry-line); background:var(--qry-surface, #fff); color:inherit; font:inherit; font-size:.72rem;
+}
+/* A swatch, not a form control with a colour trapped in it: the native border and padding are replaced
+   by a rounded chip that IS the colour, with the ring carrying hover like every other item. */
+.px-rb-group input[type="color"] {
+  width:2.4rem; height:1.15rem; padding:0; border:0; border-radius:6px; background:transparent; cursor:pointer;
+  box-shadow:0 0 0 1px var(--qry-line), 0 1px 2px rgba(0,0,0,.08);
+  transition:box-shadow .14s ease;
+}
+.px-rb-group input[type="color"]::-webkit-color-swatch-wrapper { padding:2px; }
+.px-rb-group input[type="color"]::-webkit-color-swatch { border:0; border-radius:4px; }
+.px-rb-field:hover input[type="color"] { box-shadow:0 0 0 1px var(--qry-text), 0 1px 3px rgba(0,0,0,.14); }
+.px-rb-field:hover { background:color-mix(in srgb, var(--qry-text) 7%, transparent); }
+.px-rb-group select {
+  height:1.15rem; max-width:9rem; padding:0 .2rem; border-radius:5px;
+  border:1px solid var(--qry-line); background:var(--qry-surface, #fff); color:inherit; font:inherit; font-size:.72rem;
+}
+.px-rb-unit { font-size:.7rem; color:var(--qry-text-muted); }
+
+/* Nothing in a ribbon may make it TALLER. A row that does not fit scrolls sideways — that is what the
+   slot's overflow-x is for — and the height stays the height of one line of controls. So no item wraps:
+   a label squeezed onto two lines, or a help sentence folded into a 75 px column, grows every group with
+   it (measured: 72 px → 185 px on Pages, 259 px on Redact, because the groups stretch to the tallest). */
+.px-rb-btn span, .px-rb-lbl, .px-rb-cap { white-space:nowrap; }
+
+/* A tool whose interaction is implicit says so, in the ribbon, once. It is also the ONE item allowed to
+   shrink: when the commands need the width, the sentence ellipsises and then disappears rather than
+   pushing them out of reach — a note about a gesture is worth less than the commands it describes, and
+   its `title` still carries it whole. */
+.px-rb-help { align-self:center; padding:0 .7rem; font-size:.72rem; color:var(--qry-text-muted);
+  flex:0 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* The File menu replaces the brand: this is a document workbench, not a splash screen. */
+/* The File menu replaces the brand. Brand-coloured, because it is the one place the product signs the
+   chrome now that the wordmark is gone — and small, because it is a menu, not a title. */
+.px-filebtn { display:inline-flex; align-items:center; gap:.32rem; padding:.2rem .6rem;
+  border:0; border-radius:999px; background:transparent; color:var(--jx-brand-bright); cursor:pointer;
+  font:600 .76rem/1 var(--qry-font, system-ui), sans-serif; }
+.px-filebtn .qry-icon { width:.85rem; height:.85rem; }
+.px-filebtn:hover { background:color-mix(in srgb, var(--jx-brand) 14%, transparent); }
+:root[data-theme="light"] .px-filebtn,
+html:not([data-theme="dark"]) .px-filebtn { color:var(--jx-brand-deep); }
+
+/* One icon opens the menu in all three tools — the title bar already names the app, and the mark
+   belongs on the about card and the favicon, not repeated in every chrome. Same glyph, same slot,
+   same gesture everywhere. */
+.px-menu-btn { display:inline-flex; align-items:center; justify-content:center; }
+.px-menu-btn .qry-icon { width:1.1rem; height:1.1rem; }
+
+.px-pager { display:inline-flex; align-items:baseline; gap:.3rem;
+  font-family:var(--qry-font-mono); font-size:.76rem; color:var(--qry-text); }
+.px-pager input { width:3.4ch; border:none; background:transparent; text-align:right; padding:.1rem 0;
+  font:inherit; color:inherit; border-bottom:1px solid transparent; outline:none; }
+.px-pager input:focus { border-bottom-color:var(--qry-accent); }
+.px-pager input:disabled { opacity:.55; }
+#page-total { color:var(--qry-text-muted); white-space:nowrap; }
+.px-zoom {
+  display:inline-flex; align-items:center; gap:.1rem; padding:.12rem .3rem; border-radius:999px;
+  background:var(--qry-tint); border:1px solid var(--qry-line);
+}
+.px-zoom #zoom-info { min-width:3.8ch; text-align:center; font-size:.74rem; color:var(--qry-text); font-family:var(--qry-font-mono); }
+
+/* ── Accent scrollbars ────────────────────────────────────────────────── */
+.tab-panel::-webkit-scrollbar, .px-stage::-webkit-scrollbar { width:10px; height:10px; }
+.tab-panel::-webkit-scrollbar-track, .px-stage::-webkit-scrollbar-track { background:transparent; }
+.tab-panel::-webkit-scrollbar-thumb, .px-stage::-webkit-scrollbar-thumb {
+  background:color-mix(in srgb, var(--qry-accent) 28%, transparent); border-radius:999px; border:2px solid transparent; background-clip:padding-box;
+}
+.tab-panel::-webkit-scrollbar-thumb:hover, .px-stage::-webkit-scrollbar-thumb:hover {
+  background:color-mix(in srgb, var(--qry-accent) 50%, transparent); background-clip:padding-box;
+}
+
+
+
+/* -- jexter seam: structure rail + pills (Prism additions) ----------- */
+.jx-pills { display:flex; flex-wrap:wrap; gap:.35rem; padding:.4rem .5rem .55rem; }
+.jx-pill { font:inherit; font-size:.72rem; padding:.2rem .55rem; border-radius:999px;
+  border:1px solid var(--qry-line-strong); background:transparent; color:inherit; cursor:pointer; }
+.jx-pill.active { border-color:var(--qry-accent); color:var(--qry-accent); font-weight:600; }
+#structure-body .nav-tree a { cursor:pointer; display:block; padding:.22rem .5rem; border-radius:6px; }
+#structure-body .nav-tree a:hover { background:var(--qry-tint); }
+
+
+/* -- jexter-style chrome: footer status + standalone header logo ----- */
+.px-status { display:inline-flex; align-items:center; gap:.4rem; font-size:.78rem;
+  color:var(--qry-text-muted); padding:0 .5rem; white-space:nowrap; min-width:7rem; }
+.px-status .qry-icon { width:.9rem; height:.9rem; }
+
+
+/* -- Settings and Fonts: two sheets (sugarcube.css carries the header signature of every dialog) -- */
+.px-config { --qry-sheet-w: 300px; }
+.px-fonts { --qry-sheet-w: 30rem; }
+.cfg-row { display:flex; align-items:center; justify-content:space-between; gap:.8rem; padding:.35rem 0; }
+.cfg-lbl { display:inline-flex; align-items:center; gap:.45rem; font-size:.85rem; color:var(--qry-text-muted); }
+.cfg-lbl .qry-icon { width:.95rem; height:.95rem; }
+.cfg-row select { width: 6.5rem; min-height: 2rem; padding-block: .2rem; }
+
+/* redact drawer: actions row, findings list */
+body.tool-redact .px-stage { outline:2px solid rgba(229,72,77,.35); outline-offset:-2px; }
+.rd-list .rd-kind { display:inline-block; min-width:1.2rem; margin-right:.4rem; font-size:.66rem; font-weight:700; color:#e5484d; }
+.rd-list .rd-zone-kind { color:var(--jx-brand-bright, #5e9bd6); }
+.rd-list .rd-text { color:var(--qry-text); font-family:var(--qry-font-mono); font-size:.72rem; }
+.rd-list .nav-link { display:flex; align-items:center; gap:.2rem; }
+.rd-list .rd-del { margin-left:auto; opacity:.5; cursor:pointer; font-size:.8rem; } .rd-list .rd-del:hover { opacity:1; }
+/* The list and the page mark the SAME zone: two lists of one thing that disagree is what makes a
+   reader look for a third. */
+.rd-list .nav-link.sel { background:color-mix(in srgb, var(--jx-brand-bright, #5e9bd6) 18%, transparent); border-radius:6px; }
+
+
+/* footer dims (the unit's readout) */
+
+
+/* -- Export modal (Prism look) + shortcuts ---------------------------- */
+.export-grid { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+.export-opt { display:flex; gap:.6rem; align-items:center; text-align:left; padding:.7rem .8rem;
+  border:1px solid var(--qry-line-strong); border-radius:8px; background:transparent;
+  color:inherit; cursor:pointer; transition:border-color .15s, background .15s, transform .15s; }
+.export-opt:hover { border-color:var(--qry-accent); background:var(--qry-tint); transform:translateY(-1px); }
+.export-opt .qry-icon { width:1.3rem; height:1.3rem; color:var(--qry-accent); flex:none; }
+.export-opt .n { font-weight:600; display:block; font-size:.85rem; }
+.export-opt .d { font-size:.72rem; color:var(--qry-text-muted); }
+.help-grid { display:grid; grid-template-columns:auto 1fr; gap:.45rem .9rem; align-items:center; font-size:.85rem; }
+
+
+/* -- App modes (header segmented) + Inspect pane ----------------------- */
+/* The tool tabs drop the .px-seg shell (an outlined pill in an outlined bar is a box in a box) and keep
+   only the active chip — a pill, by the radius grammar above. The footer .px-seg keeps its shell: it IS
+   one choice among equals; a tab bar is a set of destinations. */
+.px-tooltabs { background:none; border:none; padding:0; gap:.1rem; border-radius:0; }
+.px-tooltabs .px-tooltab { display:inline-flex; align-items:center; gap:.3rem; font:inherit; font-size:.78rem;
+  padding:.22rem .7rem; border:0; border-radius:999px; background:none; color:var(--qry-text-muted);
+  cursor:pointer; transition:background .14s ease, color .14s ease; }
+.px-tooltabs .px-tooltab:hover { background:color-mix(in srgb, var(--qry-text) 6%, transparent); color:var(--qry-text); }
+.px-tooltabs .px-tooltab .qry-icon { width:.85rem; height:.85rem; }
+
+/* Tabs still in development. Only rendered when dev mode is on (Ctrl/Cmd+Shift+D), and they mark
+   THEMSELVES — an amber name and a dot. The badge that used to hang off the corner of the bar said
+   the same thing a second time, in a place that belonged to no tab; the tabs say it where it is
+   true. If any name is amber, dev mode is on — and every amber tab is one flag away from shipping. */
+.px-tooltabs .px-tooltab.px-wip::before { content:""; width:.34rem; height:.34rem; border-radius:50%;
+  background:currentColor; opacity:.85; flex:none; margin-right:.05rem; }
+body.tool-analysis .px-stage { outline:2px solid rgba(59,130,246,.35); outline-offset:-2px; }
+.inspect-body { padding:.4rem .6rem; overflow:auto; }
+.nd-type { font-family:var(--qry-font-display); font-weight:600; font-size:.85rem; margin:.2rem 0 .45rem;
+  color:var(--qry-accent-strong); }
+.nd-rows { display:grid; grid-template-columns:auto 1fr; gap:.25rem .7rem; font-size:.78rem; }
+.nd-k { color:var(--qry-text-muted); }
+.nd-v { font-family:ui-monospace,monospace; word-break:break-all; }
+.nd-text { margin-top:.55rem; padding:.45rem .55rem; border:1px solid var(--qry-line);
+  border-radius:6px; font-size:.8rem; max-height:9rem; overflow:auto; }
+
+
+/* -- Draggable splitters (left rail · right contextual pane) ---------- */
+.px-split { flex:0 0 5px; cursor:col-resize; background:transparent; position:relative; z-index:5; }
+/* The console is dragged by its TOP edge — the only edge it has, being pinned to three sides. Same
+   element, same drag, same persistence as the two vertical ones; only the axis differs. */
+.px-split-h { position:absolute; left:0; right:0; top:-3px; height:7px; flex:none; cursor:row-resize; }
+.px-split-h::after { content:""; position:absolute; left:0; right:0; top:3px; height:2px;
+  background:var(--qry-accent); opacity:0; transition:opacity .12s; }
+.px-split-h:hover::after, .px-split-h.is-dragging::after { opacity:1; }
+.px-split::after { content:""; position:absolute; inset:0 2px; background:var(--qry-line); opacity:0; transition:opacity .15s; }
+.px-split:hover::after, .px-split.is-dragging::after { opacity:1; background:var(--qry-accent); }
+body.rail-collapsed #split-left { display:none; }
+/* The right handle is shown by the pane's STATE, not by a list of tool names. A second hardcoded list
+   lived here — augment, analysis, redact, edit — written before Pages and Forms existed, so those two
+   never got a handle at all and the pane could not be resized however well the drag was wired. The
+   condition is above, with the pane itself: has-drawer, one place. */
+
+
+/* -- Analysis pane: toggles + node tree (Prism ntree look) ------------- */
+#page-tree { flex:1 1 45%; min-height:6rem; overflow:auto; padding:.3rem .35rem; border-bottom:1px solid var(--qry-line); font-size:.78rem; }
+.inspect-body { flex:1 1 55%; }
+.nt-item.collapsed > .nt-kids { display:none; }
+.nt-item.collapsed > .nt-row .nt-caret { transform:rotate(0deg); }
+.nt-row { display:flex; align-items:center; gap:.35rem; padding:.16rem .3rem; border-radius:5px; cursor:pointer; white-space:nowrap; }
+.nt-row:hover { background:var(--qry-tint); }
+.nt-row.active { background:color-mix(in srgb, var(--qry-accent) 14%, transparent); color:var(--qry-accent-strong); }
+.nt-caret { display:inline-block; width:.8rem; text-align:center; transform:rotate(90deg); transition:transform .12s; color:var(--qry-text-subtle); }
+.nt-dot { display:inline-block; width:.8rem; text-align:center; }
+.nt-dot::before { content:"\00b7"; color:var(--qry-text-subtle); }
+.nt-lbl { flex:1; overflow:hidden; text-overflow:ellipsis; }
+.nt-id { font-family:ui-monospace,monospace; font-size:.68rem; color:var(--qry-text-subtle); }
+
+
+/* -- Settings drawer sections (Conversion / AI) ------------------------- */
+.cfg-sec { margin-top:1.1rem; padding-top:.8rem; border-top:1px solid var(--qry-line);
+  display:flex; flex-direction:column; gap:.5rem; }
+.cfg-title { display:flex; align-items:center; gap:.45rem; font-family:var(--qry-font-display);
+  font-weight:600; font-size:.82rem; color:var(--qry-text); }
+.cfg-title .qry-icon { width:.95rem; height:.95rem; color:var(--qry-accent); }
+.cfg-switch { display:flex; align-items:center; gap:.6rem; padding:.3rem 0; font-size:.82rem; cursor:pointer; }
+.cfg-switch:has(:disabled) { opacity:.55; cursor:not-allowed; }
+.cfg-hint { font-size:.72rem; color:var(--qry-text-muted); line-height:1.35; }
+
+/* ── Fonts drawer: per-font glyph tables straight from pages/fonts.svg ────── */
+.px-fonts { --size: min(46rem, 94vw); }                  /* drawer width = the --size custom prop */
+.fx-metrics { font-family:var(--qry-font-mono); font-size:.68rem; color:var(--qry-text-muted); margin-bottom:.45rem; }
+.fx-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(3.1rem, 1fr)); gap:.3rem; }
+.fx-cell { border:1px solid var(--qry-line); border-radius:6px; padding:.25rem .2rem .1rem; text-align:center; cursor:pointer; }
+.fx-cell:hover { border-color: var(--jx-brand-bright); }
+.fx-cell.sel { border-color: var(--jx-brand); box-shadow: 0 0 0 1px var(--jx-brand) inset; }
+#fx-pick { display:block; margin-bottom:.7rem; }
+.fx-hint { font-size:.78rem; color:var(--qry-text-muted); padding:.9rem 0 1rem; }
+.fx-inspector { display:flex; gap:1rem; align-items:stretch; margin:.2rem 0 0; }
+#fx-inspect { padding-bottom:1rem; margin-bottom:.9rem; border-bottom:1px solid var(--qry-line); }
+#fx-meta { margin-bottom:.55rem; }
+.fx-big { flex:1 1 62%; min-width:0; height:11rem; color:var(--qry-text);
+  border:1px solid var(--qry-line); border-radius:8px; background:var(--qry-glass); }
+.fx-info { flex:1 1 38%; display:flex; flex-direction:column; gap:.2rem; justify-content:center; }
+.fx-kv { display:flex; justify-content:space-between; gap:.8rem; font-size:.76rem;
+  border-bottom:1px dashed var(--qry-line); padding:.14rem 0; }
+.fx-kv span { color:var(--qry-text-muted); }
+.fx-kv b { font-family:var(--qry-font-mono); font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:14rem; }
+.fx-cell svg { width:100%; height:2rem; color:var(--qry-text); }
+.fx-cell.inkless svg { opacity:.18; }
+.fx-cap { font-family:var(--qry-font-mono); font-size:.6rem; color:var(--qry-text-muted);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+/* ── Quality floor ────────────────────────────────────────────────────── */
+:focus-visible { outline:2px solid var(--jx-brand-bright); outline-offset:2px; border-radius:8px; }
+::selection { background:color-mix(in srgb, var(--qry-accent) 28%, transparent); }
+.px-pane *, .px-stage { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--qry-text) 22%, transparent) transparent; }
+.px-stage::-webkit-scrollbar, .px-pane ::-webkit-scrollbar { width:8px; height:8px; }
+.px-stage::-webkit-scrollbar-thumb, .px-pane ::-webkit-scrollbar-thumb {
+  background:color-mix(in srgb, var(--qry-text) 20%, transparent); border-radius:999px; border:2px solid transparent; background-clip:content-box;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration:.01ms !important; animation-iteration-count:1 !important;
+    transition-duration:.01ms !important; scroll-behavior:auto !important;
+  }
+}
+
+/* ── THE RADIUS GRAMMAR ────────────────────────────────────────────────────────────────────────────
+   This sheet already had one; it had just never been written down, so every new control was a guess.
+   Read off its own 40 uses:
+
+     999px   a control you CLICK that is sized by its CONTENT — the tool tabs, the rail's tabs, its page
+             number, the pager, the zoom, console filters, .jx-pill. The most common radius here.
+     9-10px  a target on two lines — a ribbon command, icon over label. It reads as a small card.
+     6-8px   a SURFACE that contains — panes, fields, list rows, dialogs.
+     the shell (tint + border + 999px container) marks ONE CHOICE among equals — the footer's
+             layout segmented. A tab bar is a set of destinations, not one choice, so it has none.
+
+   The test for a new control: is it clicked, and is it sized by its content? Then it is a pill — and if
+   it is stretched, ask whether the stretch is essential before reaching for another radius; for the rail
+   it was not. Two-line? A card. Does it contain something? A surface. ────────────────────────────── */
+
+
+/* ── Empty state: the footer is a DOCUMENT toolbar ─────────────────────────
+   With no book open every control in it is dead — a pager over nothing, read-aloud
+   with nothing to read, view modes with nothing to view, a zoom over empty space.
+   Four groups of controls answering questions nobody asked. Only the app status
+   stays; the bar becomes a thin status line and the drop card carries the screen.
+   Keyed on body.has-book, the same flag the stage already uses. */
+body:not(.has-book) .px-foot-c,
+body:not(.has-book) .px-foot-r,
+body:not(.has-book) #b-tts { display:none; }
+body:not(.has-book) .px-foot { justify-content:start; }
+
+/* ── Trace: the caption that follows the pointer ───────────────────────────
+   Chassis-level, because it must float over the page frame. Small, typographic,
+   two columns of facts — it is a label, not a panel: the page is the interface.
+   The class prefix is HALF of a contract whose other half lives in trace.js:
+   renaming one side alone leaves the element unstyled, and an unstyled caption is
+   not invisible — it is a 1500 x 438 block of default `display:block`, sitting over
+   the app with `pointer-events:auto`. Measured, the moment the sed touched only
+   the module. Rename both sides or neither. */
+.trc-cap {
+  position:fixed; z-index:60; pointer-events:none; opacity:0; transition:opacity .12s ease;
+  min-width:12rem; max-width:19rem; padding:.5rem .62rem;
+  font-size:.72rem; line-height:1.35; color:var(--qry-text);
+  background:color-mix(in srgb, var(--qry-bg) 92%, transparent);
+  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  border:1px solid color-mix(in srgb, var(--qry-text) 12%, transparent);
+  border-radius:10px; box-shadow:0 10px 30px -14px rgba(0,0,0,.55);
+}
+.trc-cap.on { opacity:1; }
+.trc-cap.pin { border-color:color-mix(in srgb, var(--jx-brand) 55%, transparent); }
+.trc-cap b { font-size:.7rem; font-weight:650; letter-spacing:.07em; text-transform:uppercase;
+  color:var(--jx-brand-bright); }
+.trc-cap .trc-id { float:right; font:.66rem ui-monospace, monospace; color:var(--qry-text-muted); }
+.trc-cap dl { display:grid; grid-template-columns:auto 1fr; gap:.1rem .55rem; margin:.4rem 0 0; }
+.trc-cap dt { color:var(--qry-text-muted); }
+.trc-cap dd { margin:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+
+
+/* ── The light table (Pages) ───────────────────────────────────────────────
+   The Pages tool swaps the reader for a grid of the whole document: the unit of work is the PAGE, and
+   moving one needs room and neighbours in sight — a drawer is a column and a modal hides the book.
+   Thumbnails are real page frames, exactly like the rail's, mounted lazily. */
+body.tool-pages #epub-stage { display:none; }                 /* the table IS the tool's view of the stage */
+body.tool-pages:not(.has-book) #epub-stage { display:flex; }   /* …except with no book: that is the drop card */
+body.tool-pages:not(.has-book) #pages-table { display:none; }
+/* …until a command needs the page itself. FLEX, not block: the stage IS a centred column with a gap
+   (see #epub-stage above), and `display:block` un-hides it while silently dropping both — the pages
+   come back flush against the rail, touching each other. A rule that re-shows something must restore
+   what it was, not pick a value that merely makes it visible. */
+body.tool-pages.tool-pages-page #epub-stage { display:flex; }
+body.tool-pages #pages-table { display:grid; }
+body.tool-pages.tool-pages-page #pages-table { display:none; }
+.px-table {
+  /* Columns stretch, so a tile's width is not the nominal one — its HEIGHT must follow from its own
+     aspect-ratio, not from a computed pixel height (see renderTable). */
+  grid-template-columns:repeat(auto-fill, minmax(var(--pt-w, 150px), 1fr));
+  align-items:start;
+  gap:1.1rem; padding:1.2rem 1.4rem calc(var(--px-bar-h) + 1.6rem);
+  align-content:start;
+}
+.px-tile {
+  position:relative; border-radius:4px; background:#fff; cursor:grab;
+  user-select:none; -webkit-user-drag:none;        /* the table drags with pointer events, never natively */
+  box-shadow:0 1px 2px rgba(0,0,0,.14), 0 8px 22px -12px rgba(0,0,0,.5);
+  outline:2px solid transparent; outline-offset:2px; transition:outline-color .12s, transform .12s, opacity .12s;
+}
+.px-tile:focus-visible { outline-color:var(--qry-accent); }
+.px-tile.sel { outline-color:var(--qry-accent); }
+.px-tile.drag { opacity:.35; cursor:grabbing; }
+.px-tile.drop-before::before, .px-tile.drop-after::after {
+  content:""; position:absolute; top:-4px; bottom:-4px; width:3px; border-radius:2px; background:var(--qry-accent);
+}
+.px-tile.drop-before::before { left:-8px; }
+.px-tile.drop-after::after   { right:-8px; }
+.px-tile-shot { position:relative; width:100%; overflow:hidden; background:#fff; border-radius:4px; }
+/* The tile is as tall as its page is: the ratio is set per tile (renderTable), never assumed. */
+.px-tile-img {
+  -webkit-user-drag:none; pointer-events:none;
+  position:absolute; top:0; left:0; width:100%; height:100%; display:block;
+  opacity:0; transition:opacity .18s ease;         /* a tile is a PICTURE: rasterized once, then free */
+}
+.px-tile-img.ready { opacity:1; }
+.px-tile.blank .px-tile-shot { background:repeating-linear-gradient(45deg, #fff, #fff 8px, #f3f5f7 8px, #f3f5f7 16px); }
+.px-tile-num {
+  position:absolute; left:.35rem; bottom:.35rem; font:600 .68rem/1 var(--qry-font, system-ui), sans-serif;
+  color:#fff; background:rgba(15,23,34,.68); padding:.1rem .45rem; border-radius:999px; pointer-events:none;
+}
+.px-tile-tag {
+  position:absolute; right:.35rem; bottom:.35rem; font:600 .62rem/1 var(--qry-font, system-ui), sans-serif;
+  color:var(--qry-accent); background:color-mix(in srgb, var(--qry-accent) 16%, #fff); padding:.1rem .4rem; border-radius:999px; pointer-events:none;
+}
+.px-table-empty { grid-column:1 / -1; color:var(--qry-text-muted); font-size:.85rem; padding:2rem; text-align:center; }
+@media (prefers-reduced-motion: reduce) { .px-tile { transition:none; } }
+
+/* A rectangle in numbers — four small fields, the drawer's own grid. Pages states a crop with it and
+   Redact a zone: one geometry, one grid, so the two drawers cannot drift apart. */
+.px-fields { display:grid; grid-template-columns:1fr 1fr; gap:.4rem .6rem; padding:.3rem var(--px-gutter) .6rem; }
+.px-fields label { display:flex; align-items:center; gap:.35rem; font-size:.72rem; color:var(--qry-text-muted); }
+.px-fields input {
+  width:100%; min-width:0; padding:.22rem .4rem; font:inherit; font-size:.74rem;
+  color:var(--qry-text); background:var(--qry-surface-2, rgba(127,127,127,.08));
+  border:1px solid var(--qry-line); border-radius:4px;
+}
+.px-fields input:disabled { opacity:.45; }
+
+/* The amber of an unfinished tab, stated last so it wins over the `.active` colours above — an
+   unfinished tab stays unfinished-looking while it is the one you are on. */
+.px-tooltabs .px-tooltab.px-wip,
+.px-tooltabs .px-tooltab.px-wip.active,
+html:not([data-theme="dark"]) .px-tooltabs .px-tooltab.px-wip.active { color:#c07a12; }
+:root[data-theme="dark"] .px-tooltabs .px-tooltab.px-wip,
+:root[data-theme="dark"] .px-tooltabs .px-tooltab.px-wip.active { color:#e8b268; }
+.px-tooltabs .px-tooltab.px-wip:hover { color:#9c6210; }
+:root[data-theme="dark"] .px-tooltabs .px-tooltab.px-wip:hover { color:#f2c688; }
+
+/* ── A phone ──────────────────────────────────────────────────────────────────
+   The page gets the width. The rail starts folded (prism.js) and opens OVER the stage, as the tool pane
+   does, opaque; the tabs keep their icons; the footer keeps the rail, the pager and the zoom. */
+@media (max-width: 760px) {
+  .px-body { position:relative; }
+  .px-pane-l, .px-pane-r { position:absolute; top:0; bottom:0; z-index:6; background:var(--qry-bg);
+    box-shadow:0 0 0 1px var(--qry-line), 0 18px 40px -18px color-mix(in srgb, #000 55%, transparent); }
+  .px-pane-l { left:0; }
+  .px-pane-r { right:0; }
+  #split-left, #split-right { display:none; }
+  .px-tooltabs .px-tooltab span { display:none; }
+  #b-help, .px-status, .px-foot-r > .px-seg, #fit-page-btn { display:none; }
+  .px-foot { grid-template-columns:auto 1fr auto; gap:.25rem; padding:0 .3rem; }
+}

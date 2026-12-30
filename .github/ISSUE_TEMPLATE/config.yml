@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem
+    url: https://github.com/Bloechle/sugarcube-jexter/security/advisories/new
+    about: Report it in private, please.
+  - name: A commercial licence
+    url: https://github.com/Bloechle/sugarcube-jexter/blob/main/COMMERCIAL.md
+    about: Needed for any commercial use, internal use included.

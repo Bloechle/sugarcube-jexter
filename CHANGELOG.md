@@ -1,0 +1,54 @@
+# Changelog
+
+What changes for those who use jexter. The commits say the rest. Versions follow [Semantic Versioning](https://semver.org/); the
+OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
+
+## 2.0.0 (2026-12-30)
+
+### Added
+
+- **Marks of origin.** The PDFs, EPUBs and HTML pages jexter writes say that they come from it: unseen on the page, and without any data
+  about the user or the document ([usage](doc/USAGE.md#where-a-file-comes-from)). `cli.Origin` reads them back.
+- **Tagged PDF**: `--tagged` writes PDF/UA-1 from the document's structure, painting the same page.
+- **Accessible fixed-layout EPUB**: `--textLayer` lays the words over each page for screen readers, search and selection.
+- **Four looks** for the reflowable EPUB and the HTML page (`--look`), with embedded fonts. `original` is measured on the document.
+- **Tables** drawn with rules or bands, **lists** and **displayed formulas** are found by geometry.
+- **Scanned PDFs are read** by the OCR engine you bind (`--ocrPages`), and the words can be redrawn as sharp text
+  (`--ocrText=redrawn`).
+- **Style rules**: `--styleRoles` states which style is which heading, and the `styles` target lists the styles.
+- Metadata can be set at conversion (`--title`, `--authors`, `--language`…), addresses in the text made clickable (`--detectLinks`).
+- `PdfImporter.unlock` opens a protected PDF with its password.
+
+### Changed
+
+- **The licence.** jexter is now under the [PolyForm Noncommercial License 1.0.0](LICENSE.md), or a [commercial licence](COMMERCIAL.md).
+  Any commercial use needs the second one, internal use included; a company evaluates it free for 30 days. Earlier versions were
+  published under the AGPL-3.0 and stay under it.
+- **Java 25 is needed**, to run the jar and to build it. The packaged applications bring their own.
+- PDFBox 3.0.8, with its JBIG2 decoder 3.0.5.
+- **OCD-EPUB is at version 8**, and only version 8 is read. Convert older containers again from their source.
+- **Pictures are lighter.** A photograph under a mask stays a JPEG, a black and white scan stays one bit a pixel and becomes fax G4 in a PDF, and a
+  picture used on many pages is stored once. Pictures of the EPUBs and of HTML are fitted to reading (`--imageMaxDpi`, `--imageQuality`).
+- **Large documents convert faster**, some several times, in less memory.
+- The engine holds no language model any more (`refineStructure` and `llmModel` are gone). It gives a host what such a pass needs
+  ([analysis, § 8](doc/ANALYSIS.md#8-a-models-pass-in-the-host)).
+- An OCR engine that fails stops the conversion with its reason, instead of leaving pages without their words.
+
+### Removed
+
+- The DocTags target (`DocTagsWriter`). Markdown and HTML carry the same structure.
+- The binding to Azure's OCR (`AzureOcrClient`). Bind an engine of your own through `core.OcrClient`.
+- The model's classes: `LlmClient`, `HttpLlmClient`, `LlmEngines`, `Refiner`, `RefinerPrompts`.
+
+### Fixed
+
+- A caption that a tagged PDF sets outside a figure no longer makes an EPUB that checkers refuse: it is a paragraph with the look of a
+  caption, and the `<caption>` of its table when it has one. The caption of a list is no longer lost in Markdown.
+- The jar and the packaged applications carry jexter's licence and notices, in `META-INF/sugarcube-jexter/` and beside the launchers. They
+  held only those of PDFBox.
+- Text drawn twice for a shadow or a halo is read once. Text beyond the edge of the page is not read.
+- In a tagged PDF, tables with `THead` and `TBody` keep their rows, and code keeps its lines and indents.
+- Hidden layers stay hidden. Gradients inside patterns, JPEG 2000 pictures under a mask and four-ink JPEGs are painted right.
+- Fonts that name their glyphs by number, Type 3 fonts and turned pages no longer lose their words.
+- The redaction audit no longer reports white text on a coloured shape that lies on a white one.
+- Prism's page number names the page being read.

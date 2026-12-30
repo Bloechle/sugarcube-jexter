@@ -1,0 +1,39 @@
+# What the loops over real documents taught
+
+The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, public and local libraries, up to 1000 documents each) fixed, taught and left. Documents are never named.
+
+## Lessons
+
+- **Doubt the measure first.** Two families of « added » and « lost » letters were the sweep's own: PDFBox places letters from the crop box, and gives no width to letters written upwards. PDFBox
+  reads no JPEG 2000 there, so « model » and « shared » are high together and « blind » alone speaks.
+- **A better measure can look like a worse engine.** « model » once read pages after an EPUB had reduced their pictures, which flattered them: some 0.3 % « worse » was that error ending, proved on nine
+  documents. A tenth « lost » 2.3 % of its letters: the reference counted those of the next page, up to two sizes past the edge. One letter was lost, not 933.
+- **Green on its fixture is not fixed on the document.** The first rule against doubled text ran before the fonts were one, and did nothing where it was needed. Measure again on the document it was made
+  for.
+- **A guess is measured before it is written.** Slow four-ink pictures were blamed on one loop of PDFBox; on the first document they came from its colour profile. On documents without a profile the
+  same change won three quarters of the time: measure on two kinds before dropping an idea.
+- **PIXELS counts a pixel wrong from 64 levels.** A stencil half as dark was 63 levels off: gate TONES reads the tone of blocks.
+- **A figure that disagrees with itself is a bug.** A PDF of 17 MB, of 54 after an EPUB was asked, meant that the model had kept reduced pictures.
+- **Ask of each step what became of its result.** Scans were reduced, came out heavier and were thrown away, the work lost.
+- **A size is explained by its members** before any code: `--container --explain=<id>`.
+- **State everything a parallel piece may open.** Figures that declared two million pixels and opened thirty exhausted the memory of the document after them.
+- **A rasterizer rounds a clip and a picture differently.** Removing a clip that lies on its picture's edge paints one row of pixels more.
+
+## What they changed, by effect
+
+| | Before | After |
+|---|---|---|
+| « blind » pixels, mean over the tune lot | 0.82 % | 0.06 % |
+| documents over the time limit, of 1000 | 21 | 6 |
+| mean time of a document | 4.9 s | 3.1 s |
+| a container, against its PDF, mean | 145 % | 131 % |
+| 48 photographs seen through masks | 95 MB | 3.7 MB |
+| a scanned book of 277 pages, written as PDF | 162 MB | 36 MB |
+
+## Left
+
+- A glow under white discs in a soft mask: poppler shows the discs, the model hides them, PDFBox shows nothing.
+- JPEG 2000 scans of 50 colour pages at 600 dpi, near the time limit. Two books of drawings whose containers are too large to read back in 2 GB.
+- A capitals-only font whose « a » and « A » are one glyph reads one case for both.
+- In the reflowable book, a photograph under a mask is still a PNG with alpha: an `<img>` is one file.
+- On designed annual reports: about 2 % of pixels on two pages; two titles of a contents page side by side read as one; a box read in the middle of a column's sentence.

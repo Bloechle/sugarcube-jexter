@@ -1,0 +1,503 @@
+package sugarcube.jexter.ocd.io;
+
+import sugarcube.jexter.core.JxName;
+import sugarcube.jexter.core.JxRect;
+import sugarcube.jexter.core.JxText;
+import sugarcube.jexter.core.JxColor;
+import sugarcube.jexter.core.JxTransform;
+import sugarcube.jexter.ocd.model.OCDDocument;
+import sugarcube.jexter.ocd.model.OCDFont;
+import sugarcube.jexter.ocd.model.OCDGlyph;
+import sugarcube.jexter.ocd.model.OCDGraphic;
+import sugarcube.jexter.ocd.model.OCDGroup;
+import sugarcube.jexter.ocd.model.OCDImage;
+import sugarcube.jexter.ocd.model.OCDMedia;
+import sugarcube.jexter.ocd.model.OCDNode;
+import sugarcube.jexter.ocd.model.OCDPage;
+import sugarcube.jexter.ocd.model.OCDParagraph;
+import sugarcube.jexter.ocd.model.OCDPath;
+import sugarcube.jexter.ocd.model.OCDEcho;
+import sugarcube.jexter.ocd.model.OCDText;
+import sugarcube.jexter.ocd.model.OCDVideo;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import static sugarcube.jexter.core.JxText.attr;
+import static sugarcube.jexter.core.JxNum.fmt;
+
+/**
+ * Emits an {@link OCDPage} as an <b>SVG-OCD</b> page — the canonical, SELF-CONTAINED page
+ * serialization of the OCD-EPUB format: paths only (every glyph is a {@code <use>} of an
+ * em-normalized outline in the shared font sheet), and the page also carries its text stream,
+ * reading order, line structure, links and page boxes: the page is the single source of truth.
+ *
+ * <p>The grammar (doc/FORMAT.md Part B; all OCD semantics ride on {@code data-*} attributes,
+ * stripped by generic export):
+ * <ul>
+ *   <li>{@code <svg data-ocd="page" data-version="N" data-mediabox="x y w h" [data-bleedbox|data-trimbox|data-artbox]
+ *       [data-dpi] [data-rotate] [data-blending]>} — viewBox = the CROP WINDOW over the media frame, Y-up→SVG flip exactly
+ *       as {@link SvgPaint} (the same audited math as {@code write.SvgWriter});</li>
+ *   <li>{@code OCDParagraph} → {@code <g id data-ocd="paragraph">} containing {@code <g data-ocd="line">}
+ *       line groups (children in CONTENT order, split on {@link sugarcube.jexter.ocd.model.OCDBreak}
+ *       — pure grouping, render-neutral);</li>
+ *   <li>{@code OCDText} run → {@code <g id data-ocd="run" data-font data-size data-text [data-chars] [data-blanks] class
+ *       transform>}: the font size is FACTORED INTO the run matrix ({@code matrix(fs·…)}) so each
+ *       painted glyph is one {@code <use href="#fN-gid" [x="em"]/>} (x omitted when 0); {@code data-text} is the unicode of
+ *       the full stream (blanks included), {@code data-chars} the per-glyph char counts (only when
+ *       non-uniform), {@code data-blanks} the never-painted sentinels as {@code at:xem} / {@code
+ *       at:gid:xem} tokens;</li>
+ *   <li>glyph outlines live ONCE per document in the shared sibling {@code pages/fonts.svg}
+ *       (grouped per font: {@code <g id="fN" data-f>}); pages reference them via external
+ *       {@code <use href="fonts.svg#fN-gid">} — the same pattern as the shared images;</li>
+ *   <li>PDF link annotations → native {@code <a href>} hit-rects in a trailing {@code <g
+ *       data-ocd="links">} (clickable in any reader; internal targets point at the sibling page
+ *       file and carry {@code data-y}, the destination's y anchor);</li>
+ *   <li>{@code OCDPath}/{@code OCDImage} → {@link SvgPaint}'s audited emitters, with ids;
+ *       groups → {@code <g id data-ocd="g|gr|media">}; clips/gradients/styles deduped.</li>
+ * </ul>
+ *
+ * <p>Paint order = document order (z), as ever. Reading order is carried by {@code data-order}
+ * (the content index), emitted only where it differs from the paint position.
+ */
+public final class SvgOcdWriter {
+
+    private SvgOcdWriter() {}
+
+    public static String render(OCDDocument doc, OCDPage page, Fonts glyphs) {
+        // The stored page is the UNROTATED document, exactly as PDF stores it: geometry in the media
+        // frame, the crop as a window (the viewBox), the rotation as page metadata (data-rotate). So
+        // width/height are the window's, not the visual size — a viewer that honours data-rotate turns the
+        // page itself. Nothing here depends on either, which is the point: cropping or rotating a page
+        // rewrites this element and no other.
+        JxRect win = page.svgWindow();
+        double w = win.width(), h = win.height();
+        var styles = new LinkedHashMap<String, String>();   // css decl -> class
+        var clips  = new LinkedHashMap<String, String>();   // MODEL clip id -> clip d (SvgPaint.clipRef)
+        var defs   = new LinkedHashMap<String, String>();   // gradient or mask def -> id
+        var body   = new StringBuilder(8192);
+
+        children(body, doc, page, page.content(), styles, clips, defs, glyphs);
+        SvgPaint.links(body, page, true);
+
+        var sb = new StringBuilder(body.length() + 2048);
+        sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" ")
+          .append("viewBox=\"").append(f(win.x())).append(' ').append(f(win.y())).append(' ')
+          .append(f(w)).append(' ').append(f(h)).append("\" ")
+          .append("width=\"").append(f(w)).append("\" height=\"").append(f(h)).append("\" ")
+          .append("data-ocd=\"page\" data-version=\"").append(OCDVocab.VERSION).append('"');
+        String lang = pageLang(doc, page);
+        if (!lang.isEmpty()) sb.append(" xml:lang=\"").append(attr(lang)).append('"');
+        if (page.rotation() != 0) sb.append(" data-rotate=\"").append(page.rotation()).append('"');
+        if (page.cmykBlending()) sb.append(" data-blending=\"cmyk\"");
+        // The crop IS the viewBox and the rotation IS data-rotate: one representation each, both on the
+        // root, so neither can reach a content element. There is no data-crop.
+        box(sb, "data-mediabox", page.mediaBox());
+        box(sb, "data-bleedbox", page.bleedBox());
+        box(sb, "data-trimbox",  page.trimBox());
+        box(sb, "data-artbox",   page.artBox());
+        if (page.dpi() != 72) sb.append(" data-dpi=\"").append(f(page.dpi())).append('"');
+        sb.append(">\n");
+        if (!styles.isEmpty()) {
+            sb.append("<style>\n");
+            for (var e : styles.entrySet()) sb.append('.').append(e.getValue()).append('{').append(e.getKey()).append("}\n");
+            sb.append("</style>\n");
+        }
+        sb.append("<defs>\n");
+        for (var e : clips.entrySet())
+            sb.append("<clipPath id=\"").append(e.getKey()).append("\" clipPathUnits=\"userSpaceOnUse\">")
+              .append("<path d=\"").append(e.getValue()).append("\"/></clipPath>\n");   // id AND geometry are the model's (SvgPaint.clipRef)
+        for (var e : defs.entrySet())
+            sb.append(e.getKey().replace("__ID__", e.getValue())).append('\n');
+        sb.append("</defs>\n");
+
+        sb.append(body);
+        sb.append("</svg>\n");
+        return sb.toString();
+    }
+
+    /** Emits siblings in PAINT order (z), tagging {@code data-order} (content index) wherever the
+     *  paint position differs — the reader restores reading order by sorting on it. */
+    private static void children(StringBuilder sb, OCDDocument doc, OCDPage page, java.util.List<OCDNode> content,
+                                 Map<String, String> styles, Map<String, String> clips,
+                                 Map<String, String> defs, Fonts glyphs) {
+        // Paint order RULES the document (format contract: paint order = document order).
+        // Render-transparent OCDGraphic wrappers (analysis clustering: identity transform, no
+        // clip/blend, opaque) are SPLICED — their children emit individually at their own z —
+        // exactly as OCDNode.inPaintOrder paints them. Emitting such a wrapper as one atomic
+        // <g> block would serialize its whole subtree at the group's z and silently invert the
+        // paint interleave in the stored file (measured: icon connectors covered by their tile).
+        // Groups that carry a paint context (transform, clip, blend, alpha) stay atomic, as in
+        // paint. Reading order is carried by data-order against the same spliced list on both sides —
+        // emitted ONLY where the two orders disagree, so a document that reads as it paints says nothing.
+        var spliced = spliceGraphics(content);
+        var reading = new java.util.IdentityHashMap<OCDNode, Integer>(spliced.size());
+        for (int i = 0; i < spliced.size(); i++) reading.put(spliced.get(i), i);
+        var painted = byZ(spliced);
+        for (int zi = 0; zi < painted.size(); zi++) {
+            OCDNode n = painted.get(zi);
+            int ci = reading.get(n);
+            node(sb, doc, page, n, ci != zi ? ci : -1, styles, clips, defs, glyphs);
+        }
+    }
+
+    static java.util.List<OCDNode> spliceGraphics(java.util.List<OCDNode> in) {
+        var out = new java.util.ArrayList<OCDNode>(in.size());
+        for (OCDNode n : in) {
+            if (dissolves(n)) out.addAll(spliceGraphics(((OCDGraphic) n).children()));
+            else out.add(n);
+        }
+        return out;
+    }
+
+    /** A render-neutral OCDGraphic is DISSOLVED, on purpose: its children do NOT hold a contiguous z
+     *  range — other content paints between them. Wrapping them in one {@code <g>} would force them into
+     *  a single depth slot, and a path would paint over text. A structure ref to it is written as refs to
+     *  what it held ({@link OcdMembers}), the Cleaner's rule for a spliced wrapper. */
+    static boolean dissolves(OCDNode n) {
+        return n instanceof OCDGraphic g && g.transform().isIdentity() && !g.hasClip() && !g.hasBlend() && g.alpha() == 1f;
+    }
+
+    private static void node(StringBuilder sb, OCDDocument doc, OCDPage page, OCDNode n, int order,
+                             Map<String, String> styles, Map<String, String> clips,
+                             Map<String, String> defs, Fonts glyphs) {
+        // ONE clip rule, every node kind alike (§B3): a typed <g> wrapper carries the NATIVE clip-path, so
+        // any SVG engine clips with no script and no data-* interpretation to do. See SvgPaint.clipOpen.
+        String clipG = SvgPaint.clipOpen(page, n, clips, true, 4);
+        sb.append(clipG);
+        switch (n) {
+            case OCDText t   -> text(sb, doc, t, t, page, order, styles, glyphs);
+            case OCDEcho e   -> text(sb, doc, e.run(), e, page, order, styles, glyphs);
+            case OCDParagraph para -> {
+                sb.append("<g id=\"").append(para.id()).append("\" data-ocd=\"paragraph\"");
+                o(sb, order);
+                // A block whose runs interleave in paint order is stored as several contiguous fragments
+                // sharing one flow id — emitted ONLY then, so a whole paragraph serializes byte-identically.
+                if (para.isFragment()) sb.append(" data-flow=\"").append(para.flow()).append('"');
+                if (para.transform() != null && !para.transform().isIdentity())
+                    sb.append(" data-matrix=\"").append(para.transform().toMatrix6()).append('"');
+                state(sb, para);
+                sb.append(">\n");
+                // lines: CONTENT order, split on OCDBreak — pure grouping, render-neutral
+                boolean open = false;
+                for (OCDNode c : para.children()) {
+                    if (c instanceof sugarcube.jexter.ocd.model.OCDBreak) {
+                        if (open) { sb.append("</g>\n"); open = false; }
+                        continue;
+                    }
+                    if (!open) { sb.append("<g data-ocd=\"line\">\n"); open = true; }
+                    node(sb, doc, page, c, -1, styles, clips, defs, glyphs);
+                }
+                if (open) sb.append("</g>\n");
+                sb.append("</g>\n");
+            }
+            case OCDPath p   -> SvgPaint.path(sb, page, p, styles, defs, attrs(n, said(n) + cmykAttrs(p), order), 4);
+            case OCDImage im -> SvgPaint.image(sb, page, im, defs, attrs(n, said(n), order));
+            case OCDMedia m  -> {
+                sb.append("<g id=\"").append(m.id()).append("\" data-ocd=\"media\"");
+                o(sb, order);
+                sb.append(" data-kind=\"")
+                  .append(m instanceof OCDVideo ? "video" : "audio")
+                  .append("\" data-src=\"").append(attr(m.resourceRef())).append('"');
+                if (m instanceof OCDVideo v && v.poster() != null) sb.append(" data-poster=\"").append(attr(v.poster())).append('"');
+                if (m.transform() != null && !m.transform().isIdentity())
+                    sb.append(" data-matrix=\"").append(m.transform().toMatrix6()).append('"');
+                if (!m.controls()) sb.append(" data-controls=\"0\"");
+                if (m.autoplay())  sb.append(" data-autoplay=\"1\"");
+                if (m.loop())      sb.append(" data-loop=\"1\"");
+                if (m.muted())     sb.append(" data-muted=\"1\"");
+                state(sb, m);
+                sb.append(">\n");
+                if (m instanceof OCDVideo v && v.poster() != null) {
+                    OCDImage poster = new OCDImage(v.poster());
+                    poster.transform(m.transform());
+                    SvgPaint.image(sb, page, poster, defs, null);
+                }
+                sb.append("</g>\n");
+            }
+            case OCDGroup g  -> {
+                sb.append("<g id=\"").append(g.id()).append("\" data-ocd=\"").append(kind(g)).append('"');
+                o(sb, order);
+                if (g.transform() != null && !g.transform().isIdentity())
+                    sb.append(" data-matrix=\"").append(g.transform().toMatrix6()).append('"');
+                if (g instanceof sugarcube.jexter.ocd.model.OCDLayerContent lc && lc.layerId() != null)
+                    sb.append(" data-layer=\"").append(attr(lc.layerId())).append('"');
+                state(sb, g);
+                sb.append(SvgPaint.groupStyle(g));   // data-blend/-alpha are the model; this is the paint
+                sb.append(">\n");
+                children(sb, doc, page, g.children(), styles, clips, defs, glyphs);
+                sb.append("</g>\n");
+            }
+            default -> { }   // OCDBreak: text-layer member only — never paints
+        }
+        if (!clipG.isEmpty()) sb.append(SvgPaint.CLIP_CLOSE);
+    }
+
+    /** Siblings in paint order, containment preserved: SVG-OCD nests paragraphs/groups (the
+     *  editing surface needs the containment), so z is honored per level — never spliced flat.
+     *  Fidelity vs the flat-splice reference is pixel-gated by the Fid2 harness. */
+    private static java.util.List<OCDNode> byZ(java.util.List<OCDNode> nodes) {
+        var out = new java.util.ArrayList<>(nodes);
+        out.sort(java.util.Comparator.comparingDouble(OCDNode::z));
+        return out;
+    }
+
+    /** Non-visual model state as data-* passthrough — never painted (visual parity with the
+     *  audited SvgWriter), restored verbatim by the loader. */
+    private static void state(StringBuilder sb, OCDNode n) {
+        sb.append(said(n));
+        if (n.hasBlend()) sb.append(" data-blend=\"").append(attr(n.blend())).append('"');
+        if (n.alpha() < 1f) sb.append(" data-alpha=\"").append(f(n.alpha())).append('"');
+        sb.append(cmykAttrs(n));
+    }
+
+    /** What a node of any kind is called and stands for. */
+    private static String said(OCDNode n) {
+        return (n.name() == null || n.name().isEmpty() ? "" : " data-name=\"" + attr(n.name()) + '"') + (n.hasRole() ? " data-role=\"" + attr(n.role()) + '"' : "");
+    }
+
+    /** Every attribute value goes through here: {@link JxText#attr} escapes the quote that would end it. */
+
+    private static String kind(OCDGroup g) {
+        if (g instanceof OCDParagraph) return "paragraph";
+        if (g instanceof OCDGraphic)   return "graphic";
+        if (g instanceof sugarcube.jexter.ocd.model.OCDLayerContent) return "layer";
+        return "group";
+    }
+
+    // ── Text run: outline glyphs, model x verbatim ─────────────────────────────
+
+    /** The run {@code t}, or the echo {@code n} that paints as {@code t}: the same letters, and nothing they would say. */
+    private static void text(StringBuilder sb, OCDDocument doc, OCDText t, OCDNode n, OCDPage page, int order,
+                             Map<String, String> styles, Fonts glyphs) {
+        if (t.glyphs().isEmpty()) return;
+        OCDFont font = doc.findFont(t.fontId());
+        String ff = JxName.safe(t.fontId());
+        double fs = t.fontSize();
+
+        JxTransform flip = SvgPaint.pageFlip(page);
+        // Outline glyphs are Y-up (baseline y=0, ascenders +Y): pageFlip · tr maps them straight
+        // to screen. The extra flipY of the native-<text> path is the FONT renderer's Y-down
+        // compensation and must NOT apply here (it would mirror every glyph about its baseline).
+        // v2: the FONT SIZE is factored into the run matrix, so glyphs place with a bare em x.
+        JxTransform T = flip.concat(t.transform()).concat(JxTransform.scale(fs > 0 ? fs : 1));
+
+        String cls = SvgPaint.classFor(styles, textCss(t, fs));
+
+        // full-stream unicode (blanks included) + cluster map + never-painted sentinels
+        var u = new StringBuilder();
+        boolean uniform = true;
+        for (OCDText.Glyph g : t.glyphs()) {
+            String gu = g.unicode() == null ? "" : g.unicode();
+            if (gu.length() != 1) uniform = false;
+            u.append(gu);
+        }
+        // The FONT SIZE is stated, not inferred. It is also folded into the run matrix (glyphs are
+        // em-normalized, so the matrix must carry it to place them), but the matrix alone cannot give it
+        // back: recovering it from the determinant only works when the run's own matrix has |det| = 1, and
+        // an anisotropic run — PDF Tz horizontal scaling, a squeezed CTM — makes the two indistinguishable.
+        // The product still paints correctly, so the error is silent; it surfaces later, as a wrong size in
+        // the analysis signals. One number removes the guess.
+        boolean echo = n instanceof OCDEcho;
+        sb.append("<g id=\"").append(n.id()).append("\" data-ocd=\"").append(echo ? "echo" : "run").append("\" data-font=\"").append(ff)
+          .append("\" data-size=\"").append(f(fs)).append('"');
+        o(sb, order);
+        if (n instanceof OCDEcho e && e.of() != null && page.texts().anyMatch(r -> r.id().equals(e.of().id())))
+            sb.append(" data-of=\"").append(e.of().id()).append('"');
+        if (!echo) sb.append(" data-text=\"").append(sugarcube.jexter.core.JxText.attr(u)).append('"');
+        if (!uniform && !echo) {
+            sb.append(" data-chars=\"");
+            boolean first = true;
+            for (OCDText.Glyph g : t.glyphs()) {
+                if (!first) sb.append(' ');
+                sb.append(g.unicode() == null ? 0 : g.unicode().length());
+                first = false;
+            }
+            sb.append('"');
+        }
+        double k = fs > 0 ? fs : 1;
+        var b = new StringBuilder();
+        int i = 0;
+        // ONE predicate decides the partition. A glyph is recorded in data-blanks iff it will not be
+        // painted, and it will not be painted iff it has no outline to reference — glyphDef returns
+        // null for the Spacer's sentinel (gid −1), for an unknown gid and for an inkless glyph alike.
+        // Driving data-blanks off isBlank() (unicode-blank) while <use> skipped on "no outline" made two
+        // predicates partition the same set, and a glyph that is inkless but NOT unicode-blank fell
+        // between them: NBSP (U+00A0) is not whitespace to Character.isWhitespace, so it was painted
+        // nowhere and recorded nowhere, while data-text still carried its char. The reader then aligned
+        // N-1 glyphs against N chars and TRUNCATED the tail of the run — measured on a real form:
+        // "VA\u00A0FORM" came back "VA\u00A0FOR", and a run holding a lone NBSP came back empty.
+        if (!echo) for (OCDText.Glyph g : t.glyphs()) {
+            if (glyphDef(font, ff, g.gid(), glyphs) == null) {
+                if (b.length() > 0) b.append(' ');
+                b.append(i).append(':');
+                if (g.gid() != -1) b.append(g.gid()).append(':');
+                b.append(f(g.x() / k));
+            }
+            i++;
+        }
+        if (b.length() > 0) sb.append(" data-blanks=\"").append(b).append('"');
+        if (t.renderMode() != OCDText.FILL) sb.append(" data-render=\"").append(t.renderMode()).append('"');
+        // The recognizer's confidence in this word (§B4), in [0, 1] — only on recognized text, so every
+        // composed run stays byte-identical.
+        if (t.hasConfidence()) sb.append(" data-conf=\"").append(f(t.confidence())).append('"');
+        // The mode is stated, so the colour that goes with it must be too: a stroke-only or invisible
+        // run gets fill:none, and its fill would otherwise have no home in the page and read back as 0.
+        // Emitted ONLY when the CSS drops a real colour, so every ordinary run stays byte-identical.
+        if (!t.paintsFill() && (t.fill() >>> 24) != 0)
+            sb.append(" data-fill=\"").append(new JxColor(t.fill()).hex()).append('"');
+        state(sb, n);
+        sb.append(" class=\"").append(cls).append("\" transform=\"matrix(").append(T.toMatrix6()).append(")\">");
+
+        for (OCDText.Glyph g : t.glyphs()) {
+            String def = glyphDef(font, ff, g.gid(), glyphs);
+            if (def == null) continue;                        // no outline: recorded in data-blanks above, paints nothing
+            // x="0" is SVG's default and the reader's: not written.
+            String gx = f(g.x() / k);
+            sb.append("<use href=\"fonts.svg#").append(def);
+            if (!"0".equals(gx)) sb.append("\" x=\"").append(gx);
+            sb.append("\"/>");
+        }
+        sb.append("</g>\n");
+    }
+
+    /** Document-stable font aliases: {@code f0..fN} over the SORTED safe font names —
+     *  deterministic on both sides of the round-trip, independent of page and usage order. */
+    public static final class Fonts {
+        final java.util.TreeMap<String, String> alias = new java.util.TreeMap<>();
+        public Fonts(OCDDocument doc) {
+            var names = new java.util.TreeSet<String>();
+            for (OCDFont f : doc.fonts().values()) names.add(JxName.safe(f.id()));
+            int i = 0;
+            for (String n : names) alias.put(n, "f" + i++);
+        }
+    }
+
+    /** The shared font file ({@code pages/fonts.svg}) — THE single font representation: per font a
+     *  {@code <g id="fN" data-font data-id …metrics… data-cmap>} carrying the COMPLETE model (weight, style, ascent/descent, cap/x-height,
+     *  space width, explicit cmap sorted by codepoint) and EVERY glyph as {@code <path
+     *  id="qN-gid" d data-advance [data-text] [data-glyphname]>} — inkless glyphs (spaces) keep an empty
+     *  {@code d} so their advance and unicode survive. Sorted fonts, sorted gids, sorted cmap:
+     *  byte-deterministic. */
+    public static String glyphsSvg(OCDDocument doc, Fonts glyphs) {
+        var byName = new java.util.TreeMap<String, OCDFont>();
+        for (OCDFont f : doc.fonts().values()) byName.put(JxName.safe(f.id()), f);
+        var sb = new StringBuilder(128 * 1024);
+        sb.append("<svg xmlns=\"http://www.w3.org/2000/svg\" data-ocd=\"fonts\" data-version=\"").append(OCDVocab.VERSION).append("\">\n<defs>\n");
+        for (var fe : byName.entrySet()) {
+            OCDFont f = fe.getValue();
+            sb.append("<g id=\"").append(glyphs.alias.get(fe.getKey()))
+              .append("\" data-font=\"").append(attr(fe.getKey()))
+              .append("\" data-id=\"").append(sugarcube.jexter.core.JxText.attr(f.id())).append('"');
+            if (!f.name().isEmpty() && !f.name().equals(f.id()))
+                sb.append(" data-name=\"").append(sugarcube.jexter.core.JxText.attr(f.name())).append('"');
+            if (!f.family().isEmpty() && !f.family().equals(f.name()))
+                sb.append(" data-family=\"").append(sugarcube.jexter.core.JxText.attr(f.family())).append('"');
+            if (!"normal".equals(f.weight())) sb.append(" data-weight=\"").append(attr(f.weight())).append('"');
+            if (!"normal".equals(f.style()))  sb.append(" data-style=\"").append(attr(f.style())).append('"');
+            if (f.embedded()) sb.append(" data-embedded=\"1\"");
+            sb.append(" data-ascent=\"").append(f(f.ascent())).append("\" data-descent=\"").append(f(f.descent()))
+              .append("\" data-capheight=\"").append(f(f.capHeight())).append("\" data-xheight=\"").append(f(f.xHeight()))
+              .append("\" data-space=\"").append(f(f.spaceWidth())).append('"');
+            if (!f.cmap().isEmpty()) {
+                sb.append(" data-cmap=\"");
+                boolean first = true;
+                for (var e : new java.util.TreeMap<>(f.cmap()).entrySet()) {
+                    if (!first) sb.append(' ');
+                    sb.append(e.getKey()).append(':').append(e.getValue());
+                    first = false;
+                }
+                sb.append('"');
+            }
+            sb.append(">\n");
+            for (var ge : new java.util.TreeMap<>(f.glyphs()).entrySet())
+                glyphPath(sb, glyphs.alias.get(fe.getKey()), ge.getValue());
+            sb.append("</g>\n");
+        }
+        sb.append("</defs>\n</svg>\n");
+        return sb.toString();
+    }
+
+    /** The ONE glyph markup: {@code <path id="fN-gid" d data-advance [data-text] [data-glyphname]/>} —
+     *  emitted identically into {@code pages/fonts.svg} (full library) and into each page's own
+     *  {@code <defs data-ui="fonts">} (used subset). */
+    private static void glyphPath(StringBuilder sb, String alias, OCDGlyph g) {
+        sb.append("<path id=\"").append(alias).append('-').append(g.gid())
+          .append("\" d=\"").append(g.outline() != null ? g.outline().toSvg() : "")
+          .append("\" data-advance=\"").append(f(g.advance())).append('"');
+        if (g.unicode() != null && !g.unicode().isEmpty())
+            sb.append(" data-text=\"").append(sugarcube.jexter.core.JxText.attr(g.unicode())).append('"');
+        if (g.name() != null && !g.name().isEmpty())
+            sb.append(" data-glyphname=\"").append(sugarcube.jexter.core.JxText.attr(g.name())).append('"');
+        sb.append("/>\n");
+    }
+
+    /** Register the glyph outline in defs (dedup) and return its aliased id — null when no ink. */
+    private static String glyphDef(OCDFont font, String ff, int gid, Fonts glyphs) {
+        if (font == null) return null;
+        OCDGlyph g = font.glyphs().get(gid);
+        if (g == null || g.outline() == null || g.outline().isEmpty()) return null;
+        String q = glyphs.alias.get(ff);
+        return q == null ? null : q + "-" + gid;             // inkless glyphs already returned null above
+    }
+
+    // ── reading order + links ────────────────────────────────────────────────────
+
+    private static void o(StringBuilder sb, int order) {
+        if (order >= 0) sb.append(" data-order=\"").append(order).append('"');
+    }
+
+    /** The model's attributes on an element a shared {@link SvgPaint} helper paints (path, image): the id,
+     *  {@code extra} (a leading-space attribute list), then the reading order. */
+    private static String attrs(OCDNode n, String extra, int order) {
+        return "id=\"" + n.id() + "\"" + extra + (order >= 0 ? " data-order=\"" + order + "\"" : "");
+    }
+
+    /** The source CMYK behind a node's fill and stroke, when the document stated one (§B3). */
+    private static String cmykAttrs(OCDNode n) {
+        String s = "";
+        if (n.fillCmyk() != null)   s += " data-cmyk=\"" + n.fillCmyk().toData() + "\"";
+        if (n.strokeCmyk() != null) s += " data-cmyk-stroke=\"" + n.strokeCmyk().toData() + "\"";
+        return s;
+    }
+
+    /** The page's language: detected from its own text (deterministic — the round-trip stays
+     *  byte-stable), falling back to the document language. Empty when both are undetermined. */
+    private static String pageLang(OCDDocument doc, OCDPage page) {
+        var txt = new StringBuilder(2048);
+        for (OCDText t : (Iterable<OCDText>) page.texts()::iterator) {
+            txt.append(t.text()).append(' ');
+            if (txt.length() >= 2500) break;
+        }
+        String lang = sugarcube.jexter.ocd.analysis.LanguageDetector.guess(txt.toString());
+        if (!lang.isEmpty()) return lang;
+        return doc.meta() != null ? doc.meta().language().trim() : "";
+    }
+
+    private static void box(StringBuilder sb, String name, sugarcube.jexter.core.JxRect r) {
+        if (r == null) return;
+        sb.append(' ').append(name).append("=\"").append(f(r.x())).append(' ').append(f(r.y()))
+          .append(' ').append(f(r.width())).append(' ').append(f(r.height())).append('"');
+    }
+
+    /** Paint CSS for a run — {@link SvgPaint}'s semantics on outline glyphs: stroke widths are
+     *  divided by the font size (the {@code <use>} scale re-multiplies them back to text space). What
+     *  paints is the model's to say ({@link OCDText#paintsFill}, {@link OCDText#paintsStroke}). */
+    private static String textCss(OCDText t, double fs) {
+        boolean stroked = t.paintsStroke();
+        boolean filled  = t.paintsFill();
+        var css = new StringBuilder();
+        if (filled) {
+            css.append("fill:").append(new JxColor(t.fill()).rgbHex());
+            float a = new JxColor(t.fill()).alpha();
+            if (a < 1f) css.append(";fill-opacity:").append(f(a));
+        } else {
+            css.append("fill:none");
+        }
+        if (stroked) SvgPaint.strokeCss(css, t.stroke(), t.pen(), fs > 0 ? fs : 1);
+        if (t.hasBlend() && !t.blend().equalsIgnoreCase("Normal"))
+            css.append(";mix-blend-mode:").append(SvgPaint.cssBlend(t.blend()));
+        return css.toString();
+    }
+
+    private static String f(double v) { return fmt(v); }
+}

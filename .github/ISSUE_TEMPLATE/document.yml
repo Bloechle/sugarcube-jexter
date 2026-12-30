@@ -1,0 +1,32 @@
+name: A document that comes out wrong
+description: The page looks different, words are missing or in the wrong order, the structure is wrong, the conversion fails.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**This issue is public.** Attach only a document you may publish. A small page that shows the same fault is ideal."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what did you expect?
+      description: Name the page. A screenshot of each helps.
+    validations: { required: true }
+  - type: textarea
+    id: file
+    attributes:
+      label: The document
+      description: Drop the file here, or give its public address. If it cannot be shared, say which program made it.
+    validations: { required: true }
+  - type: textarea
+    id: run
+    attributes:
+      label: What did you run?
+      description: The command and its options, or the application, and the message if there was one.
+      render: shell
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release, or what `java -cp sugarcube-jexter.jar sugarcube.jexter.Conversion --version` prints. And your Java and system.
+    validations: { required: true }

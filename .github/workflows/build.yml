@@ -1,0 +1,180 @@
+# The delivery gate, on every push: the tree must compile at 0 errors and
+# 0 warnings, nothing may reference a file that is not there, and the engine must
+# pass its functional gates (test/Gates.java) over the fixture corpus.
+# No Maven, no network — the two dependencies are vendored in lib/, which is
+# exactly why they are kept there.
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the older run useless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # One JDK, the floor and the one everything is built with. The reason this line is a comment and
+      # not part of the step's name: a colon followed by a space inside an unquoted YAML scalar opens a
+      # mapping, and the whole workflow stops being a workflow.
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      # -Werror encodes the project rule: a warning is a defect, not a note.
+      - name: javac — 0 errors, 0 warnings
+        run: |
+          find src -name '*.java' > sources.txt
+          javac --release 25 -encoding UTF-8 -Xlint:all -Werror -cp "lib/*" -d target/ci-classes @sources.txt
+          javac --release 25 -encoding UTF-8 -Xlint:all -Werror -cp "target/ci-classes:lib/*" -d target/ci-test test/*.java
+          echo "compiled $(wc -l < sources.txt) files"
+
+      # javac sees a DANGLING doc comment; it cannot see a MISATTACHED one. A comment whose
+      # declaration was removed silently re-attaches to whatever follows and then lies —
+      # a rect→box helper's doc ended up on a percentage formatter, green on every gate.
+      # doclint also resolves every {@link}/{@value}, so a renamed method breaks the build
+      # instead of rotting. -missing only: undocumented members are a choice, not a defect.
+      # src/jj2000 is VENDORED upstream code (the JJ2000 JPEG 2000 codec). It compiles at the same
+      # 0/0 as everything else — its classes carry one @SuppressWarnings saying what they are — but
+      # its javadoc is from 2001: <tt> tags HTML5 dropped, @see references to packages that were
+      # renamed before it was vendored. Doclint exists to keep OUR references from rotting, and
+      # rewriting an upstream codec's comments to satisfy it would be maintaining a fork of its
+      # prose. -sourcepath keeps every jj2000 type resolvable from the files that ARE linted.
+      - name: javadoc — every reference resolves
+        run: |
+          grep -v '^src/jj2000/' sources.txt > ours.txt
+          javadoc -quiet -encoding UTF-8 -Xdoclint:all,-missing -d target/ci-doc -cp "lib/*" -sourcepath src @ours.txt
+
+      # The client is half the product: ocd.js is the grammar authority and book.js the document
+      # authority, yet only the build orchestrator was syntax-checked. A parse error in any of
+      # them ships silently — the browser just stops.
+      # The client files are ES MODULES — the browser loads them with <script type="module">.
+      # `node --check foo.js` parses as a CommonJS SCRIPT, and the two do not have the same rules:
+      # a duplicate top-level `const` is a SyntaxError in a module and passes as a script. That exact
+      # miss shipped an engine-seam module the browser refused to load, so the whole tool seam went dark
+      # while CI stayed green. Check them as what they are.
+      - name: Build orchestrator and client scripts parse
+        run: |
+          node --check nimbus-jexter.cjs
+          fail=0
+          for f in $(find src -name '*.js'); do
+            cp "$f" /tmp/check.mjs
+            node --check /tmp/check.mjs || { echo "::error file=$f::module parse failed"; fail=1; }
+          done
+          exit $fail
+
+      # A module parses fine and still dies on load: `Cannot access 'x' before initialization`. That is a
+      # TEMPORAL DEAD ZONE — a top-level call reaching a const declared further down — and no parser sees
+      # it. It cost a dark tool seam on 2026-09-05, twice in one day.
+      - name: Client modules have no temporal dead zone
+        run: |
+          python3 - <<'PY'
+          import re, glob, sys
+          bad = []
+          for f in glob.glob('src/**/*.js', recursive=True):
+              src = open(f, encoding='utf-8').read().split('\n')
+              depth, decls, calls, bodies = 0, {}, [], {}
+              cur, start = None, 0
+              for i, line in enumerate(src, 1):
+                  code = line.split('//')[0]
+                  if depth == 0:
+                      m = re.match(r'(?:const|let) ([A-Za-z_$][\w$]*)\s*=', code)
+                      if m: decls[m.group(1)] = i
+                      c = re.match(r'([A-Za-z_$][\w$]*)\(', code.strip())
+                      if c and c.group(1) not in ('if','for','while','switch','return','function','catch'):
+                          calls.append((c.group(1), i))
+                      fn = re.match(r'(?:async )?function ([A-Za-z_$][\w$]*)', code)
+                      if fn: cur, start = fn.group(1), i
+                  depth += code.count('{') - code.count('}')
+                  if cur and depth == 0 and i > start:
+                      bodies[cur] = "\n".join(src[start-1:i]); cur = None
+              for name, at in calls:
+                  body = bodies.get(name)
+                  if not body: continue
+                  for d, dline in decls.items():
+                      if dline > at and re.search(r'\b' + re.escape(d) + r'\b', body):
+                          bad.append(f"{f}: {name}() at line {at} reads '{d}' declared at line {dline}")
+          for b in bad: print("::error::" + b)
+          sys.exit(1 if bad else 0)
+          PY
+
+      # Every data-* that names an element must find it. Ids are referenced DYNAMICALLY here — the rail
+      # does $('#' + btn.attr('data-tab')) — so a grep for '#tab-toc' finds nothing and an "orphan id"
+      # cleanup deletes a live target. That shipped on 2026-09-05: three ids removed, three panels dead.
+      - name: Every data-tab / data-panel resolves
+        run: |
+          python3 - <<'PY'
+          # Two conventions are in use and both are legitimate: Prism names its panel with an
+          # id, PDFInspector pairs a button and a <section> that carry the SAME data-tab. A tab
+          # resolves if EITHER matches; what this gate catches is a tab pointing at nothing.
+          import re, glob, sys
+          bad = []
+          for f in glob.glob('src/**/*.html', recursive=True):
+              html = open(f, encoding='utf-8').read()
+              ids = set(re.findall(r'\bid="([^"]+)"', html))
+              for attr in ('data-tab', 'data-panel'):
+                  values = re.findall(attr + r'="([^"]+)"', html)
+                  for t in set(values):
+                      if t in ids: continue
+                      if values.count(t) > 1: continue        # button + panel, paired by the attribute
+                      bad.append(f"{f}: {attr}=\"{t}\" resolves to nothing")
+          for b in bad: print("::error::" + b)
+          sys.exit(1 if bad else 0)
+          PY
+
+      # A renamed asset or a moved document is invisible until a user hits a 404.
+      - name: Links resolve
+        run: |
+          python3 - <<'PY'
+          import re, os, sys
+          bad = []
+          for root, _, files in os.walk('src'):
+              for n in files:
+                  if not n.endswith('.html'): continue
+                  p = os.path.join(root, n)
+                  html = open(p, encoding='utf-8', errors='replace').read()
+                  for ref in re.findall(r'(?:src|href)="([^"]+)"', html):
+                      if ref.startswith(('http', '//', 'data:', '#', 'mailto:', '/')): continue
+                      if not os.path.exists(os.path.normpath(os.path.join(root, ref))):
+                          bad.append(f"{p} -> {ref}")
+          # Every document at the root and in doc/: its files, and its anchors as GitHub makes them.
+          import glob
+          def anchors(md):
+              text = re.sub(r'```.*?```', '', open(md, encoding='utf-8').read(), flags=re.S)
+              return {re.sub(r'[^\w\- ]', '', re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', h).strip().lower()).replace(' ', '-')
+                      for h in re.findall(r'^#{1,6} (.+)$', text, flags=re.M)}
+          for md in glob.glob('*.md') + glob.glob('doc/*.md') + glob.glob('.github/*.md'):
+              text = re.sub(r'```.*?```|`[^`\n]*`', '', open(md, encoding='utf-8').read(), flags=re.S)       # prose: an example is no link
+              for ref in sorted(set(re.findall(r'\]\((?!http|mailto)([^)\s]+)\)', text) + re.findall(r'(?:src|href)="(?!http|mailto)([^"]+)"', text))):
+                  path, _, anchor = ref.partition('#')
+                  file = os.path.normpath(os.path.join(os.path.dirname(md), path)) if path else md
+                  if not os.path.exists(file): bad.append(f"{md} -> {ref}")
+                  elif anchor and file.endswith('.md') and anchor not in anchors(file): bad.append(f"{md} -> {ref}")
+          for b in bad: print("broken:", b)
+          sys.exit(1 if bad else 0)
+          PY
+
+      # The compile gates prove the code builds; this one proves it still WORKS: every target
+      # reproducible, write(read(x)) == x in bytes and in the model, the read tiers agreeing, no
+      # dangling clip, hostile containers refused or warned — over the whole fixture corpus.
+      # Compiles test/ at the same -Werror gate, writes the fixture corpus (PDFBox only) and gates it.
+      - name: Functional gates
+        run: node nimbus-jexter.cjs --run=test
+
+      # The skill's scripts are tools a session runs against the engine, and nothing compiled them: a
+      # rename in src broke one for a whole batch of work, unseen. They build against the classes the
+      # gates just compiled.
+      - name: Skill scripts compile
+        run: javac -encoding UTF-8 -cp "target/classes:lib/*" -d target/skill-classes .claude/skills/*/scripts/*.java .claude/skills/*/scripts/bench/*.java

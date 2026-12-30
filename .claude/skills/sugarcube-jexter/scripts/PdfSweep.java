@@ -1,0 +1,833 @@
+/*
+ * PdfSweep — the engine measured over a library of real PDFs, with nobody watching and no model: what crashes, what
+ * hangs, the text lost, the pixels that differ, what the structure became. One CSV line a document, then a report short
+ * enough for an agent to start from, compared with the build last accepted.
+ *
+ *   node nimbus-jexter.cjs --run=sweep [--n=300] [--from=<library>] [--accept] [--fresh] [--base=<commit>]
+ *
+ *
+ * THE LIBRARY is a folder of PDFs in sub-folders. Without --from: JEXTER_LIBRARY, else the first drive holding
+ * PDF-library/_index.csv — an external disk changes its letter, not its content. --n documents are drawn from it, the same
+ * ones every time: one sub-folder after the other, so no producer fills the sample.
+ *
+ * TWO LOTS, by the hash of the document's path: « tune » is what a fix may be worked on; « held » (a third) is told as
+ * totals only, never by document. A rule that helps the first and harms the second was learnt on its documents.
+ *
+ * PRIVACY: the documents are other people's. The report names each by an id (8 hex digits); paths stay in the CSV, in
+ * the lab's folder on this machine (JEXTER_LAB, else ~/.jexter/lab), never in the report, a commit or a repository.
+ *
+ * A document is read in a child JVM, killed after --limit seconds (120) and started again: a parser looping on the CPU,
+ * or out of memory, costs its own line and nothing else. RESUMABLE: a document already measured for this commit is
+ * skipped, so a cut run is continued by running it again; --fresh starts over. A tree with uncommitted changes always does.
+ *
+ * MEASURED, on up to --pages pages (3) spread through the document for the pixels, on all of it for the text:
+ *   lost, added   % of the letters PDFBox reads that the read-out lacks, or has beside
+ *   model         % of pixels where the model's render differs from PDFBox's (72 dpi, > 64 on a channel)
+ *   pdf           the same for the PDF written from the model
+ *   blind         % where the model differs from poppler MORE than PDFBox does: ours alone. Empty without pdftoppm;
+ *                 near 0, a high « model » is PDFBox's own fault, and is not listed
+ *   shared        % where PDFBox itself differs from poppler: a defect we may share, which no PDFBox gate sees
+ *   trip          the OCD container written and read back: the worst page's % of pixels (> 8 on a channel: it is our own render
+ *                 twice), 100 when a page reads other words
+ *   drift         members that differ when what was read is written again: write(read(x)) = x says 0
+ *   size          the container, in % of the PDF
+ *   heads, rows, items, figures, words   what the Markdown says: a move here is to be read, not a fault by itself
+ *
+ * --explain=<id>[,<id>] says WHERE a document of the « tune » lot fails, in facts that quote nothing: each worst page, the
+ * code points lost and added with their counts, its fonts, what its stream uses, the boxes that differ and the nodes there.
+ * It opens on the container: what each kind of member weighs, and what a second writing says otherwise; --container stops there.
+ * --profile instead says where its TIME goes: each step's seconds, and the methods found at work, ours and the innermost.
+ * A step over --limit seconds is stopped at its next checkpoint.
+ *
+ * --accept makes this run the base of the next ones. Exit 3: a document got worse than the base, in either lot. Time is
+ * told and never judged: documents are read side by side.
+ */
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
+import sugarcube.jexter.Conversion;
+import sugarcube.jexter.core.ConvertOptions;
+import sugarcube.jexter.core.JxBuild;
+import sugarcube.jexter.ocd.model.OCDDocument;
+import sugarcube.jexter.ocd.model.OCDIndex;
+import sugarcube.jexter.ocd.model.OCDParagraph;
+import sugarcube.jexter.ocd.render.OCDRenderer;
+import sugarcube.jexter.pdfimport.PdfImporter;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.BufferedReader;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.text.Normalizer;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.stream.Stream;
+
+public class PdfSweep {
+
+    static final List<String> COLUMNS = List.of("id", "lot", "group", "status", "pages", "seconds", "lost", "added", "model", "pdf", "blind", "shared",
+            "trip", "drift", "size", "heads", "rows", "items", "figures", "words", "error", "path");
+    static final List<String> SCORES = List.of("lost", "added", "model", "pdf", "blind", "trip", "drift");
+    /** How much worse than the base is worse: below, it is anti-aliasing. In points of %. */
+    static final double WORSE = 0.2;
+
+    static final Map<String, String> ARGS = new HashMap<>();
+    static String arg(String key, String otherwise) { return ARGS.getOrDefault(key, otherwise); }
+    static int number(String key, int otherwise) { return Integer.parseInt(arg(key, String.valueOf(otherwise))); }
+
+    public static void main(String[] args) throws Exception {
+        System.setOut(new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8));
+        for (String a : args) {
+            if (!a.matches("--(n|explain|container|profile|from|accept|fresh|base|limit|pages|most|threads|lab|worker)(=.*)?")) { System.err.println("unknown: " + a); System.exit(2); }
+            int eq = a.indexOf('=');
+            ARGS.put(eq < 0 ? a.substring(2) : a.substring(2, eq), eq < 0 ? "" : a.substring(eq + 1));
+        }
+        if (ARGS.containsKey("worker")) { worker(); return; }
+
+        Path library = library(), lab = Path.of(arg("lab", Objects.requireNonNullElse(System.getenv("JEXTER_LAB"), System.getProperty("user.home") + "/.jexter/lab")));
+        Files.createDirectories(lab.resolve("runs"));
+        String build = JxBuild.current().commit().isEmpty() ? "dev" : JxBuild.current().commit();
+        boolean unsure = build.equals("dev") || build.endsWith("-dirty");
+        Path csv = lab.resolve("runs").resolve(build + ".csv");
+        if (ARGS.containsKey("explain")) {
+            Map<String, String> paths = new HashMap<>();
+            for (Path p : sample(library, Integer.MAX_VALUE)) paths.put(id(library, p), rel(library, p));
+            for (String id : arg("explain", "").split(",")) {
+                if (!paths.containsKey(id)) System.out.println(id + ": no such document");
+                else if (lot(id).equals("held")) System.out.println(id + ": held out, never looked at");
+                else explain(id, library.resolve(paths.get(id)).toFile());
+            }
+            return;
+        }
+        if (ARGS.containsKey("fresh") || unsure) Files.deleteIfExists(csv);
+
+        List<Path> sample = sample(library, number("n", 300));
+        Map<String, Map<String, String>> done = read(csv);
+        List<Path> todo = sample.stream().filter(p -> !done.containsKey(id(library, p))).toList();
+        System.out.printf("engine %s · %d documents of the library, %d already measured%n", build, sample.size(), sample.size() - todo.size());
+        if (!todo.isEmpty()) measure(library, todo, csv);
+
+        Set<String> ids = new HashSet<>();
+        for (Path p : sample) ids.add(id(library, p));
+        Map<String, Map<String, String>> now = read(csv);
+        now.keySet().retainAll(ids);
+        Path mark = lab.resolve("base.txt");
+        String base = arg("base", Files.exists(mark) ? Files.readString(mark).strip() : "");
+        Path before = lab.resolve("runs").resolve(base + ".csv");
+        if (!base.isEmpty() && !Files.exists(before)) { System.err.println("no run of the base " + base); System.exit(2); }
+        Report r = report(build, now, base.isEmpty() || base.equals(build) ? Map.of() : read(before), base);
+        Files.writeString(lab.resolve("report.md"), r.text());
+        System.out.println(r.text());
+        if (ARGS.containsKey("accept")) {
+            if (unsure) { System.err.println("only a committed build can be the base"); System.exit(2); }
+            Files.writeString(mark, build);
+            System.out.println("base: " + build);
+        } else if (r.worse() > 0) System.exit(3);
+    }
+
+    // ── the documents ──
+
+    static Path library() {
+        String said = arg("from", System.getenv("JEXTER_LIBRARY"));
+        if (said != null) { if (Files.isDirectory(Path.of(said))) return Path.of(said).toAbsolutePath().normalize(); System.err.println("no such folder: --from"); System.exit(2); }
+        for (File root : File.listRoots()) {
+            Path p = root.toPath().resolve("PDF-library");
+            if (Files.isRegularFile(p.resolve("_index.csv"))) return p;
+        }
+        System.err.println("the library is on none of the drives (" + Arrays.toString(File.listRoots()) + "): its disk is not plugged in? --from=<folder> names it");
+        System.exit(2);
+        return null;
+    }
+
+    static String rel(Path root, Path p) { return root.relativize(p).toString().replace('\\', '/'); }
+    static String id(Path root, Path p) { return hash(rel(root, p)).substring(0, 8); }
+    static String lot(String id) { return Integer.parseInt(id.substring(0, 4), 16) % 3 == 0 ? "held" : "tune"; }
+    static String group(Path root, Path p) { Path r = root.relativize(p); return r.getNameCount() < 2 ? "-" : r.getName(0).toString(); }
+    static String hash(String s) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); }
+        catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    /** {@code n} documents, one sub-folder after the other, each sub-folder's in the order of their hash: the same every time,
+     *  and a longer sample holds the shorter one. */
+    static List<Path> sample(Path root, int n) throws IOException {
+        Map<String, Deque<Path>> groups = new TreeMap<>();
+        try (Stream<Path> s = Files.walk(root)) {
+            s.filter(p -> p.toString().toLowerCase(Locale.ROOT).endsWith(".pdf") && Files.isRegularFile(p))
+             .sorted(Comparator.comparing(p -> hash(rel(root, p)))).forEach(p -> groups.computeIfAbsent(group(root, p), k -> new ArrayDeque<>()).add(p));
+        }
+        List<Path> out = new ArrayList<>();
+        while (out.size() < n && groups.values().stream().anyMatch(g -> !g.isEmpty()))
+            for (var g : groups.values()) if (!g.isEmpty() && out.size() < n) out.add(g.poll());
+        return out;
+    }
+
+    // ── the run: children that measure, one document at a time each ──
+
+    static void measure(Path root, List<Path> todo, Path csv) throws Exception {
+        int threads = number("threads", Math.max(1, Math.min(6, Runtime.getRuntime().availableProcessors() / 2))), limit = number("limit", 120);
+        Queue<Path> queue = new ConcurrentLinkedQueue<>(todo);
+        boolean head = !Files.exists(csv);
+        long t0 = System.nanoTime();
+        int[] count = {0};
+        try (BufferedWriter out = Files.newBufferedWriter(csv, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+             ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            if (head) { out.write(String.join(",", COLUMNS)); out.newLine(); }
+            List<Future<?>> all = new ArrayList<>();
+            for (int i = 0; i < threads; i++) all.add(pool.submit(() -> {
+                Child child = null;
+                try {
+                    for (Path p; (p = queue.poll()) != null; ) {
+                        if (child == null) child = new Child();
+                        long at = System.nanoTime();
+                        String said = child.ask(p.toString(), limit);
+                        Map<String, String> v = new HashMap<>();
+                        if (said == null) {                                     // silent: hung, or gone
+                            v.put("status", child.process.isAlive() ? "timeout" : "died");
+                            child.close();
+                            child = null;
+                        } else for (String kv : said.split("\t")) { int eq = kv.indexOf('='); v.put(kv.substring(0, eq), kv.substring(eq + 1)); }
+                        String id = id(root, p);
+                        v.putAll(Map.of("id", id, "lot", lot(id), "group", group(root, p), "path", rel(root, p)));
+                        v.putIfAbsent("seconds", String.format(Locale.ROOT, "%.1f", (System.nanoTime() - at) / 1e9));
+                        synchronized (count) {
+                            StringJoiner line = new StringJoiner(",");
+                            for (String c : COLUMNS) line.add(quote(v.getOrDefault(c, "")));
+                            out.write(line.toString()); out.newLine(); out.flush();
+                            if (++count[0] % 25 == 0) System.out.printf("  %d / %d  (%.0f min)%n", count[0], todo.size(), (System.nanoTime() - t0) / 60e9);
+                        }
+                    }
+                } finally { if (child != null) child.close(); }
+                return null;
+            }));
+            for (Future<?> f : all) f.get();
+        }
+        System.out.printf("  %d documents in %.1f min%n", todo.size(), (System.nanoTime() - t0) / 60e9);
+    }
+
+    /** One child JVM: a path in, a line of figures out. */
+    static final class Child implements AutoCloseable {
+        static final String SOURCE = ".claude/skills/sugarcube-jexter/scripts/PdfSweep.java";   // from the project's root, where the deck runs it
+        final Process process;
+        final BufferedWriter to;
+        final BlockingQueue<Optional<String>> answers = new LinkedBlockingQueue<>();
+
+        Child() throws IOException {
+            List<String> c = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx2g", "-Djava.awt.headless=true",
+                    "-cp", System.getProperty("java.class.path"), SOURCE, "--worker",
+                    "--pages=" + number("pages", 3), "--most=" + number("most", 150)));
+            process = new ProcessBuilder(c).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            to = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
+            Thread t = new Thread(() -> {
+                try (var in = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                    for (String l; (l = in.readLine()) != null; ) if (l.startsWith("@@")) answers.add(Optional.of(l.substring(2)));
+                } catch (IOException ignored) {}
+                answers.add(Optional.empty());
+            });
+            t.setDaemon(true);
+            t.start();
+            Runtime.getRuntime().addShutdownHook(new Thread(process::destroyForcibly));
+        }
+        String ask(String path, int seconds) throws Exception {
+            try { to.write(path); to.newLine(); to.flush(); } catch (IOException e) { return null; }
+            Optional<String> a = answers.poll(seconds, TimeUnit.SECONDS);
+            if (a != null && a.isEmpty()) process.waitFor(5, TimeUnit.SECONDS);
+            return a == null ? null : a.orElse(null);
+        }
+        @Override public void close() { process.destroyForcibly(); }
+    }
+
+    // ── the child ──
+
+    static void worker() throws IOException {
+        java.util.logging.LogManager.getLogManager().reset();                  // PDFBox's complaints about a file are its business
+        PrintStream out = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+        System.setOut(System.err);                                             // whatever the engine says: never an answer
+        var in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+        for (String l; (l = in.readLine()) != null; ) {
+            StringJoiner s = new StringJoiner("\t");
+            one(new File(l)).forEach((k, v) -> s.add(k + "=" + v.replaceAll("[\\t\\r\\n]+", " ")));
+            out.println("@@" + s);
+        }
+    }
+
+    static Map<String, String> one(File pdf) {
+        Map<String, String> v = new TreeMap<>();
+        String step = "open";
+        long t0 = System.nanoTime();
+        try (PDDocument src = Loader.loadPDF(pdf)) {
+            int n = src.getNumberOfPages();
+            v.put("pages", String.valueOf(n));
+            if (n > number("most", 150)) { v.put("status", "skipped"); return v; }
+            step = "import";
+            t0 = System.nanoTime();
+            OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions());
+            v.put("seconds", String.format(Locale.ROOT, "%.1f", (System.nanoTime() - t0) / 1e9));
+
+            step = "markdown";
+            String md = new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8);
+            v.put("heads", count(md, "(?m)^#{1,6} "));
+            v.put("rows", count(md, "(?m)^\\|"));
+            v.put("items", count(md, "(?m)^\\s*([-*+]|\\d+[.)]) "));
+            v.put("figures", count(md, "<!-- image -->"));
+            v.put("words", count(md, "\\p{L}{2,}"));
+            step = "ocd";
+            trip(doc, pdf, v);
+            step = "epub";
+            Conversion.convert(doc, "epub", Map.<String, String>of());
+            step = "pdf";
+            byte[] written = Conversion.convert(doc, "pdf", Map.<String, String>of()).bytes();
+            v.put("status", "ok");                                             // the engine did its work: what follows only measures it
+            StringBuilder mine = new StringBuilder();
+            for (int i = 0; i < doc.pageCount(); i++) mine.append(words(doc, i));
+            try { letters(new OnPage(true).getText(src), new OnPage(false).getText(src), mine.toString(), v); } catch (OutOfMemoryError e) { v.put("error", "reference text: OutOfMemoryError"); }
+            step = "pixels";
+            pixels(pdf, src, doc, written, v);
+        } catch (InvalidPasswordException e) {
+            v.put("status", "locked");
+        } catch (Throwable e) {
+            v.put("status", step.equals("open") ? "unreadable" : "error");      // PDFBox cannot open it: not ours to fix
+            v.put("error", step + ": " + e.getClass().getSimpleName() + where(e));  // never the message: it may quote the document
+        }
+        return v;
+    }
+
+    /** The container: what it costs, what a reader gets back, and whether writing that again says the same. */
+    static void trip(OCDDocument doc, File pdf, Map<String, String> v) throws Exception {
+        byte[] once = Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes();
+        Path at = Files.createTempFile("sweep", ".ocd.epub");
+        try {
+            Files.write(at, once);
+            OCDDocument back = sugarcube.jexter.ocd.io.OCDReader.read(at.toFile());
+            byte[] twice = Conversion.convert(back, "ocd", Map.<String, String>of()).bytes();
+            Map<String, String> a = members(once), b = members(twice);
+            Set<String> all = new TreeSet<>(a.keySet());
+            all.addAll(b.keySet());
+            List<String> moved = all.stream().filter(k -> !Objects.equals(a.get(k), b.get(k))).toList();
+            v.put("drift", String.valueOf(moved.size()));
+            v.put("size", percent(100.0 * once.length / Math.max(1, pdf.length())));
+            double worst = doc.pageCount() == back.pageCount() ? 0 : 100;
+            int n = Math.min(doc.pageCount(), back.pageCount()), k = Math.min(n, number("pages", 3));
+            for (int i = 0; i < n; i++) if (!words(doc, i).equals(words(back, i))) worst = 100;
+            for (int j = 0; j < k; j++) {
+                int i = k == 1 ? 0 : (int) Math.round(j * (n - 1) / (double) (k - 1));
+                worst = Math.max(worst, differs(OCDRenderer.render(doc.page(i), doc, 72, false), OCDRenderer.render(back.page(i), back, 72, false), 8));
+            }
+            v.put("trip", percent(worst));
+            if (!moved.isEmpty()) v.put("error", "drift: " + moved.stream().map(m -> m.replaceAll("\\d+", "N")).distinct().limit(4).toList());
+        } finally { Files.deleteIfExists(at); }
+    }
+    static Map<String, String> members(byte[] zip) throws IOException {
+        Map<String, String> m = new HashMap<>();
+        try (var in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (java.util.zip.ZipEntry e; (e = in.getNextEntry()) != null; ) m.put(e.getName(), hash(new String(in.readAllBytes(), StandardCharsets.ISO_8859_1)));
+        }
+        return m;
+    }
+
+    /** The deepest frame of ours, else the deepest of all: what makes two failures one. */
+    static String where(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+        StackTraceElement[] f = root.getStackTrace();
+        String at = f.length == 0 ? "" : " at " + f[0].getClassName().replaceAll(".*\\.", "") + "." + f[0].getMethodName() + ":" + f[0].getLineNumber();
+        for (StackTraceElement s : f) if (s.getClassName().startsWith("sugarcube.")) return (s == f[0] ? "" : at + " <-") + " " + s.getClassName().replaceAll(".*\\.", "") + "." + s.getMethodName() + ":" + s.getLineNumber();
+        return at;
+    }
+
+    static String words(OCDDocument doc, int page) {
+        StringBuilder b = new StringBuilder();
+        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).forEach(p -> b.append(OCDIndex.text(p)).append(' '));
+        return b.toString();
+    }
+
+    static String count(String s, String regex) { return String.valueOf(java.util.regex.Pattern.compile(regex).matcher(s).results().count()); }
+
+    /** PDFBox's reading of a page, less the letters wholly beyond a box of it (the neighbour's half of a spread): the crop
+     *  box, what the page shows and may not be lost; the media box and an em round it, all it may hold and nothing be added
+     *  to: a letter on the very edge is neither. */
+    static class OnPage extends PDFTextStripper {
+        private final boolean shown;
+        OnPage(boolean shown) { this.shown = shown; }
+        @Override protected void processTextPosition(org.apache.pdfbox.text.TextPosition t) {
+            var crop = getCurrentPage().getCropBox();                          // a TextPosition is measured from the crop box's corner
+            var b = shown ? crop : getCurrentPage().getMediaBox();
+            var m = t.getTextMatrix();                                          // an em is its unit: the letter's cell, from its start to the next one's
+            float x = m.getTranslateX(), y = m.getTranslateY(), ux = m.getShearX(), uy = m.getScaleY();
+            var cell = new java.awt.geom.Rectangle2D.Float(x - 0.4f * ux, y - 0.4f * uy, 0, 0);
+            cell.add(x + 1.2f * ux, y + 1.2f * uy);
+            cell.add(t.getEndX() - 0.4f * ux, t.getEndY() - 0.4f * uy);
+            cell.add(t.getEndX() + 1.2f * ux, t.getEndY() + 1.2f * uy);
+            if (!shown) { double em = Math.hypot(ux, uy); cell.setRect(cell.x - em, cell.y - em, cell.width + 2 * em, cell.height + 2 * em); }
+            double left = b.getLowerLeftX() - crop.getLowerLeftX(), low = b.getLowerLeftY() - crop.getLowerLeftY();
+            if (cell.getMaxX() > left && cell.getMinX() < left + b.getWidth() && cell.getMaxY() > low && cell.getMinY() < low + b.getHeight()) super.processTextPosition(t);
+        }
+    }
+
+    static void letters(String shown, String held, String ours, Map<String, String> v) {
+        Map<Integer, Integer> a = histogram(shown), most = histogram(held), b = histogram(ours);
+        long all = 0, lost = 0, added = 0;
+        for (var e : a.entrySet()) { all += e.getValue(); lost += Math.max(0, e.getValue() - b.getOrDefault(e.getKey(), 0)); }
+        for (var e : b.entrySet()) added += Math.max(0, e.getValue() - most.getOrDefault(e.getKey(), 0));
+        if (all < 50) return;                                                  // a scan, a drawing: a share of nothing
+        v.put("lost", percent(100.0 * lost / all));
+        v.put("added", percent(100.0 * added / all));
+    }
+    static Map<Integer, Integer> histogram(String s) {
+        Map<Integer, Integer> m = new HashMap<>();
+        Normalizer.normalize(s, Normalizer.Form.NFKC).codePoints().filter(Character::isLetterOrDigit).forEach(c -> m.merge(c, 1, Integer::sum));
+        return m;
+    }
+    static String percent(double d) { return String.format(Locale.ROOT, "%.2f", d); }
+
+    static void pixels(File pdf, PDDocument src, OCDDocument doc, byte[] written, Map<String, String> v) throws Exception {
+        double model = 0, out = 0, blind = 0, shared = 0;
+        boolean second = false;
+        try (PDDocument again = Loader.loadPDF(written)) {
+            PDFRenderer a = new PDFRenderer(src), b = new PDFRenderer(again);
+            a.setAnnotationsFilter(x -> false);
+            b.setAnnotationsFilter(x -> false);
+            int n = src.getNumberOfPages(), k = Math.min(n, number("pages", 3));
+            for (int j = 0; j < k; j++) {                                      // the worst page speaks for the document
+                int i = k == 1 ? 0 : (int) Math.round(j * (n - 1) / (double) (k - 1));
+                BufferedImage box;
+                try { box = a.renderImage(i, 1f); } catch (Throwable e) { continue; }   // the reference's own failure: nothing to compare with
+                BufferedImage ours = OCDRenderer.render(doc.page(i), doc, 72, false);
+                model = Math.max(model, differs(box, ours));
+                out = Math.max(out, i < again.getNumberOfPages() ? differs(box, b.renderImage(i, 1f)) : 100);
+                BufferedImage other = poppler(pdf, i + 1);
+                if (other == null) continue;
+                second = true;
+                double theirs = differs(box, other);
+                shared = Math.max(shared, theirs);
+                blind = Math.max(blind, differs(ours, other) - theirs);
+            }
+        }
+        v.put("model", percent(model));
+        v.put("pdf", percent(out));
+        if (second) { v.put("blind", percent(blind)); v.put("shared", percent(shared)); }
+    }
+
+    static boolean noPoppler;
+    static BufferedImage poppler(File pdf, int page) throws Exception {
+        if (noPoppler) return null;
+        Path at = Files.createTempFile("sweep", "");
+        File png = new File(at + ".png");
+        try {
+            Process p = new ProcessBuilder("pdftoppm", "-r", "72", "-cropbox", "-hide-annotations", "-f", "" + page, "-l", "" + page, "-png", "-singlefile", pdf.getPath(), at.toString())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            if (!p.waitFor(30, TimeUnit.SECONDS)) { p.destroyForcibly(); return null; }
+            return png.exists() ? ImageIO.read(png) : null;
+        } catch (IOException e) { noPoppler = true; return null; }
+        finally { Files.deleteIfExists(at); Files.deleteIfExists(png.toPath()); }
+    }
+
+    /** Percentage of pixels (over the common area) whose largest channel difference exceeds 64: Gates' PIXELS measure. */
+    static double differs(BufferedImage a, BufferedImage b) { return differs(a, b, 64); }
+    static double differs(BufferedImage a, BufferedImage b, int least) {
+        int w = Math.min(a.getWidth(), b.getWidth()), h = Math.min(a.getHeight(), b.getHeight());
+        long n = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int p = a.getRGB(x, y), q = b.getRGB(x, y);
+            for (int s = 0; s < 24; s += 8) if (Math.abs(((p >> s) & 255) - ((q >> s) & 255)) > least) { n++; break; }
+        }
+        return 100.0 * n / Math.max(1, (long) w * h);
+    }
+
+    // ── one document, explained without a word of it ──
+
+    record PageScore(int page, double value) {}
+
+    static void explain(String id, File pdf) throws Exception {
+        java.util.logging.LogManager.getLogManager().reset();
+        System.out.println("## " + id);
+        if (ARGS.containsKey("profile")) { profile(pdf); return; }
+        try (PDDocument src = Loader.loadPDF(pdf)) {
+            var info = src.getDocumentInformation();
+            System.out.printf("%d pages, %d KB, PDF %.1f, producer « %s », tagged %b%n", src.getNumberOfPages(), pdf.length() / 1024, src.getVersion(), info.getProducer(), src.getDocumentCatalog().getStructureTreeRoot() != null);
+            OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions());
+            container(doc, pdf);
+            if (ARGS.containsKey("container")) return;
+            List<PageScore> text = new ArrayList<>(), ink = new ArrayList<>();
+            Map<Integer, Integer> lost = new HashMap<>(), added = new HashMap<>();
+            PDFTextStripper st = new OnPage(true), whole = new OnPage(false);
+            PDFRenderer r = new PDFRenderer(src);
+            r.setAnnotationsFilter(x -> false);
+            for (int i = 0; i < doc.pageCount(); i++) {
+                st.setStartPage(i + 1);
+                st.setEndPage(i + 1);
+                whole.setStartPage(i + 1);
+                whole.setEndPage(i + 1);
+                Map<Integer, Integer> a = histogram(st.getText(src)), held = histogram(whole.getText(src)), b = histogram(words(doc, i));
+                int gone = 0, more = 0;
+                for (var e : a.entrySet()) { int d = e.getValue() - b.getOrDefault(e.getKey(), 0); if (d > 0) { lost.merge(e.getKey(), d, Integer::sum); gone += d; } }
+                for (var e : b.entrySet()) { int d = e.getValue() - held.getOrDefault(e.getKey(), 0); if (d > 0) { added.merge(e.getKey(), d, Integer::sum); more += d; } }
+                if (gone + more > 0) text.add(new PageScore(i, gone + more));
+                double d = differs(r.renderImage(i, 1f), OCDRenderer.render(doc.page(i), doc, 72, false));
+                if (d > 0.5) ink.add(new PageScore(i, d));
+            }
+            Comparator<PageScore> most = Comparator.comparingDouble(p -> -p.value());
+            text.sort(most);
+            ink.sort(most);
+            System.out.println("letters lost: " + points(lost) + "\nletters added: " + points(added));
+            System.out.println("pages by letters: " + text.stream().limit(8).map(p -> (p.page() + 1) + " (" + (int) p.value() + ")").toList() + " of " + text.size());
+            System.out.println("pages by pixels: " + ink.stream().limit(8).map(p -> (p.page() + 1) + " (" + percent(p.value()) + " %)").toList() + " of " + ink.size());
+            Map<String, String> v = new TreeMap<>();                           // the sweep's own three pages: a page may differ from poppler alone
+            pixels(pdf, src, doc, Conversion.convert(doc, "pdf", Map.<String, String>of()).bytes(), v);
+            System.out.println("as the sweep measures: " + v);
+            Set<Integer> worst = new LinkedHashSet<>();
+            text.stream().limit(2).forEach(p -> worst.add(p.page()));
+            ink.stream().filter(q -> q.value() > 2).limit(2).forEach(p -> worst.add(p.page()));
+            for (int i : worst) page(src, doc, r, i, st, pdf);
+        }
+    }
+
+    interface Step { Object run() throws Exception; }
+    /** The time of each step the sweep takes, and who was at work: the stacks of this thread and of its pieces' (JxParallel), looked at every 10 ms. */
+    static void profile(File pdf) throws Exception {
+        OCDDocument[] doc = new OCDDocument[1];
+        byte[][] ocd = new byte[1][];
+        try (PDDocument src = Loader.loadPDF(pdf)) {
+            Map<String, Integer> pictures = new TreeMap<>();
+            Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (var page : src.getPages()) if (page.getResources() != null) pictures(page.getResources(), pictures, seen, 0);
+            System.out.println(src.getNumberOfPages() + " pages, " + pdf.length() / 1024 + " KB; pictures, in millions of pixels: "
+                    + pictures.entrySet().stream().map(e -> e.getKey() + " " + e.getValue() / 1000.0).toList());
+        }
+        step("import", () -> doc[0] = PdfImporter.convert(pdf, new ConvertOptions()));
+        if (doc[0] == null) return;
+        step("markdown", () -> Conversion.convert(doc[0], "md", Map.<String, String>of()));
+        step("ocd", () -> ocd[0] = Conversion.convert(doc[0], "ocd", Map.<String, String>of()).bytes());
+        Path at = Files.createTempFile("sweep", ".ocd.epub");
+        try {
+            Files.write(at, ocd[0]);
+            OCDDocument[] back = new OCDDocument[1];
+            step("read", () -> back[0] = sugarcube.jexter.ocd.io.OCDReader.read(at.toFile()));
+            step("ocd again", () -> Conversion.convert(back[0], "ocd", Map.<String, String>of()));
+        } finally { Files.delete(at); }
+        step("epub", () -> Conversion.convert(doc[0], "epub", Map.<String, String>of()));
+        step("pdf", () -> Conversion.convert(doc[0], "pdf", Map.<String, String>of()));
+        step("3 pages", () -> { for (int i : new int[] { 0, (doc[0].pageCount() - 1) / 2, doc[0].pageCount() - 1 }) OCDRenderer.render(doc[0].page(i), doc[0], 72, false); return null; });
+    }
+    /** Pixels by codec and colours of every picture drawn or not, each once, forms included. */
+    static void pictures(org.apache.pdfbox.pdmodel.PDResources r, Map<String, Integer> sum, Set<Object> seen, int deep) {
+        for (var n : r.getXObjectNames()) try {
+            var x = r.getXObject(n);
+            if (deep > 8 || !seen.add(x.getCOSObject())) continue;
+            if (x instanceof org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject f && f.getResources() != null) pictures(f.getResources(), sum, seen, deep + 1);
+            else if (x instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject i) {
+                var filters = i.getCOSObject().getFilters();
+                String how = filters == null ? "raw" : filters.toString().replaceAll("COS\\w+|[{}\\[\\];]|Decode", " ").trim().replaceAll("\\s+", "+"), colours;
+                try { colours = i.isStencil() ? "stencil" : i.getColorSpace().getName() + i.getColorSpace().getNumberOfComponents(); } catch (Exception | Error e) { colours = "?"; }
+                sum.merge(how + "/" + colours, (int) ((long) i.getWidth() * i.getHeight() / 1000), Integer::sum);
+                sum.merge("count", 1000, Integer::sum);
+            }
+        } catch (Exception e) { sum.merge("unread", 1000, Integer::sum); }
+    }
+    static void step(String name, Step s) {
+        Thread me = Thread.currentThread();
+        Map<String, Integer> ours = new HashMap<>(), inner = new HashMap<>(), way = new HashMap<>();
+        boolean[] over = { false };
+        long t0 = System.nanoTime();
+        Thread look = new Thread(() -> {
+            while (!over[0]) {
+                if (System.nanoTime() - t0 > number("limit", 120) * 1_000_000_000L) me.interrupt();     // it stops at its next checkpoint
+                for (var t : Thread.getAllStackTraces().entrySet()) if (t.getKey() == me || t.getKey().getName().equals("jexter-piece")) {
+                    StackTraceElement[] f = t.getValue();
+                    if (f.length == 0 || f[0].getMethodName().equals("park")) continue;          // it waits for another's work
+                    inner.merge(name(f[0]), 1, Integer::sum);
+                    way.merge(String.join(" < ", Arrays.stream(f).filter(e -> e.getClassName().startsWith("sugarcube.")).limit(5).map(PdfSweep::name).toList()), 1, Integer::sum);
+                    Arrays.stream(f).filter(e -> e.getClassName().startsWith("sugarcube.") || e.getClassName().startsWith("jj2000.")).findFirst().ifPresent(e -> ours.merge(name(e), 1, Integer::sum));
+                }
+                try { Thread.sleep(10); } catch (InterruptedException e) { return; }
+            }
+        });
+        look.setDaemon(true);
+        look.start();
+        String failed = "";
+        try { s.run(); } catch (Throwable e) { failed = "  " + e.getClass().getSimpleName() + where(e); }
+        double seconds = (System.nanoTime() - t0) / 1e9;
+        over[0] = true;
+        Thread.interrupted();
+        try { look.join(); } catch (InterruptedException ignored) {}
+        System.out.printf("%-10s %6.1f s%s%n", name, seconds, failed);
+        if (seconds > 1) System.out.println("    ours   " + most(ours) + "\n    inner  " + most(inner));
+        if (seconds > 30) way.entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(4).forEach(e -> System.out.println("    way    " + e.getValue() + " x " + e.getKey()));
+    }
+    static String name(StackTraceElement e) { return e.getClassName().replaceAll(".*\\.", "") + "." + e.getMethodName(); }
+    static String most(Map<String, Integer> m) {
+        int all = Math.max(1, m.values().stream().mapToInt(i -> i).sum());
+        return String.join(", ", m.entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(7).map(e -> e.getKey() + " " + 100 * e.getValue() / all + " %").toList());
+    }
+
+    /** The container by kind of member, and where writing it again says something else: attributes and figures, never text. */
+    static void container(OCDDocument doc, File pdf) throws Exception {
+        byte[] once = Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes();
+        Map<String, long[]> kinds = new TreeMap<>();
+        Map<String, String> a = texts(once, kinds);
+        System.out.println("container " + once.length / 1024 + " KB, PDF " + pdf.length() / 1024 + " KB: " + kinds.entrySet().stream()
+                .map(e -> e.getKey() + " x" + e.getValue()[0] + " " + e.getValue()[1] / 1024 + " KB (" + e.getValue()[2] / 1024 + " inflated)").toList());
+        Path at = Files.createTempFile("sweep", ".ocd.epub");
+        Files.write(at, once);
+        OCDDocument back = sugarcube.jexter.ocd.io.OCDReader.read(at.toFile());
+        Files.delete(at);
+        Map<String, String> b = texts(Conversion.convert(back, "ocd", Map.<String, String>of()).bytes(), new TreeMap<>());
+        Map<String, Integer> moved = new TreeMap<>();
+        for (String k : a.keySet()) {
+            if (a.get(k).equals(b.getOrDefault(k, ""))) continue;
+            String[] x = a.get(k).split("(?=<)"), y = b.getOrDefault(k, "").split("(?=<)");
+            String kind = k.replaceAll("\\d+", "N").replaceAll(".*/", "");
+            if (x.length != y.length) moved.merge(kind + ": " + x.length + " elements, then " + y.length, 1, Integer::sum);
+            for (int i = 0; i < Math.min(x.length, y.length); i++) if (!x[i].equals(y[i])) {
+                Map<String, String> p = attributes(x[i]), q = attributes(y[i]);
+                Set<String> names = new TreeSet<>(p.keySet());
+                names.addAll(q.keySet());
+                for (String n : names) if (!Objects.equals(p.get(n), q.get(n)))
+                    moved.merge(kind + " " + x[i].split("[ >]")[0] + " " + n + ": " + shape(p.get(n), q.get(n)), 1, Integer::sum);
+                if (x.length != y.length) break;                                 // what follows is only shifted
+            }
+        }
+        if (!moved.isEmpty()) System.out.println("written again otherwise: " + moved.entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(12).map(e -> "\n  " + e.getValue() + " x " + e.getKey()).reduce("", String::concat));
+        for (int i = 0, said = 0; i < Math.min(doc.pageCount(), back.pageCount()) && said < 4; i++) {
+            String p = words(doc, i), q = words(back, i);
+            if (p.equals(q)) continue;
+            said++;
+            System.out.println("page " + (i + 1) + " read back: " + p.length() + " characters then " + q.length() + ", the same letters " + histogram(p).equals(histogram(q)) + ", paragraphs "
+                    + doc.page(i).nodes().filter(OCDParagraph.class::isInstance).count() + " then " + back.page(i).nodes().filter(OCDParagraph.class::isInstance).count());
+        }
+    }
+    static Map<String, String> attributes(String tag) {
+        Map<String, String> m = new TreeMap<>();
+        var f = java.util.regex.Pattern.compile("([\\w:-]+)=\"([^\"]*)\"").matcher(tag);
+        while (f.find()) m.put(f.group(1), f.group(2));
+        return m;
+    }
+    /** What differs, as figures: numbers as they are, characters as code points. */
+    static String shape(String a, String b) {
+        if (a == null || b == null) return a == null ? "none, then one" : "one, then none";
+        int i = 0;
+        while (i < Math.min(a.length(), b.length()) && a.charAt(i) == b.charAt(i)) i++;
+        String p = a.substring(Math.max(0, i - 6), Math.min(a.length(), i + 10)), q = b.substring(Math.max(0, i - 6), Math.min(b.length(), i + 10));
+        if ((p + q).matches("[-0-9., MLHVCQZ:]*")) return "« " + p + " » then « " + q + " »";
+        return a.length() + " characters then " + b.length() + ", " + (i < a.length() ? String.format("U+%04X", a.codePointAt(i)) : "end") + " then " + (i < b.length() ? String.format("U+%04X", b.codePointAt(i)) : "end");
+    }
+    static Map<String, String> texts(byte[] zip, Map<String, long[]> kinds) throws IOException {
+        Map<String, String> m = new TreeMap<>();
+        Path at = Files.createTempFile("sweep", ".zip");
+        Files.write(at, zip);
+        try (var z = new java.util.zip.ZipFile(at.toFile())) {
+            for (var e : Collections.list(z.entries())) {
+                long[] k = kinds.computeIfAbsent(e.getName().contains("/images/") ? "images/*" + e.getName().replaceAll(".*(\\.\\w+)$", "$1") : e.getName().replaceAll("\\d+", "N").replaceAll(".*/", ""), x -> new long[3]);
+                k[0]++; k[1] += e.getCompressedSize(); k[2] += e.getSize();
+                if (e.getName().matches(".*\\.(xhtml|svg|json)")) m.put(e.getName(), new String(z.getInputStream(e).readAllBytes(), StandardCharsets.UTF_8));
+            }
+        } finally { Files.delete(at); }
+        return m;
+    }
+
+    static void page(PDDocument src, OCDDocument doc, PDFRenderer r, int i, PDFTextStripper st, File pdf) throws Exception {
+        var p = src.getPage(i);
+        System.out.printf("### page %d  crop %s  rotate %d%n", i + 1, p.getCropBox(), p.getRotation());
+        Map<String, Integer> ops = new TreeMap<>();
+        try { for (Object t : new org.apache.pdfbox.pdfparser.PDFStreamParser(p).parse()) if (t instanceof org.apache.pdfbox.contentstream.operator.Operator o) ops.merge(o.getName(), 1, Integer::sum); } catch (IOException e) { System.out.println("stream: " + e.getClass().getSimpleName()); }
+        System.out.println("operators " + ops);
+        var res = p.getResources();
+        if (res != null) {
+            for (var n : res.getFontNames()) try {
+                var f = res.getFont(n);
+                System.out.println("font " + n.getName() + "  " + f.getSubType() + "  embedded " + f.isEmbedded() + "  ToUnicode " + f.getCOSObject().containsKey(org.apache.pdfbox.cos.COSName.TO_UNICODE)
+                        + "  encoding " + (f.getCOSObject().getDictionaryObject(org.apache.pdfbox.cos.COSName.ENCODING) instanceof org.apache.pdfbox.cos.COSName e ? e.getName() : "own or none"));
+            } catch (Exception e) { System.out.println("font " + n.getName() + "  " + e.getClass().getSimpleName()); }
+            Map<String, Integer> same = new TreeMap<>();
+            for (var n : res.getXObjectNames()) try {
+                var d = (org.apache.pdfbox.cos.COSStream) res.getCOSObject().getCOSDictionary(org.apache.pdfbox.cos.COSName.XOBJECT).getDictionaryObject(n);
+                same.merge("object " + d.getNameAsString(org.apache.pdfbox.cos.COSName.SUBTYPE) + "  filter " + (d.getDictionaryObject(org.apache.pdfbox.cos.COSName.FILTER) instanceof org.apache.pdfbox.cos.COSName f ? f.getName() : "several or none")
+                        + Stream.of("SMask", "Mask", "ImageMask", "Decode", "Group", "OC", "Matrix").filter(k -> d.containsKey(org.apache.pdfbox.cos.COSName.getPDFName(k))).map(k -> " " + k).reduce("", String::concat), 1, Integer::sum);
+            } catch (Exception e) { same.merge("object " + e.getClass().getSimpleName(), 1, Integer::sum); }
+            for (var n : res.getExtGStateNames()) same.merge("state " + res.getExtGState(n).getCOSObject().entrySet().stream().filter(e -> List.of("BM", "ca", "CA", "SMask", "OPM").contains(e.getKey().getName()))
+                    .map(e -> e.getKey().getName() + "=" + (e.getValue() instanceof org.apache.pdfbox.cos.COSNumber v ? "" + v.floatValue() : e.getValue() instanceof org.apache.pdfbox.cos.COSName v ? v.getName() : "...")).toList(), 1, Integer::sum);
+            same.forEach((k, v) -> System.out.println(k + "  x" + v));
+            for (var n : res.getColorSpaceNames()) try { System.out.println("colour " + n.getName() + "  " + res.getColorSpace(n).getName()); } catch (Exception e) { System.out.println("colour " + n.getName() + "  " + e.getClass().getSimpleName()); }
+        }
+        Map<String, Integer> kinds = new TreeMap<>();
+        doc.page(i).nodes().forEach(n -> kinds.merge(n.getClass().getSimpleName() + (doc.hides(n) ? " hidden" : ""), 1, Integer::sum));
+        System.out.println("model " + kinds);
+        for (var n : doc.page(i).nodes().filter(sugarcube.jexter.ocd.model.OCDImage.class::isInstance).map(sugarcube.jexter.ocd.model.OCDImage.class::cast).toList()) {
+            var pic = doc.image(n.resourceRef());
+            var ink = n.ink();
+            BufferedImage m = pic == null ? null : ImageIO.read(new java.io.ByteArrayInputStream(pic));
+            System.out.printf(Locale.ROOT, "picture z %d  %s  drawn %.2f x %.2f at %.2f, %.2f  alpha %.2f  blend %b  clip %b%n", (long) n.z(), m == null ? "unread" : m.getWidth() + " x " + m.getHeight() + (m.getColorModel().hasAlpha() ? " with alpha" : "") + " mean " + mean(m, 0, 0, m.getWidth(), m.getHeight()),
+                    ink.width(), ink.height(), ink.x(), ink.y(), n.alpha(), n.hasBlend(), n.clipId() != null);
+        }
+        // the letters: where PDFBox has them, and how far into the model they came
+        int[] at = new int[3];
+        var box = p.getCropBox();
+        new PDFTextStripper() {
+            @Override protected void processTextPosition(org.apache.pdfbox.text.TextPosition t) {
+                int letters = (int) Objects.requireNonNullElse(t.getUnicode(), "").codePoints().filter(Character::isLetterOrDigit).count();
+                float x = t.getTextMatrix().getTranslateX() + box.getLowerLeftX(), y = t.getTextMatrix().getTranslateY() + box.getLowerLeftY();
+                at[0] += letters;
+                if (!box.contains(x, y)) at[1] += letters;
+                if (getGraphicsState().getTextState().getRenderingMode() == org.apache.pdfbox.pdmodel.graphics.state.RenderingMode.NEITHER) at[2] += letters;
+            }
+            { setStartPage(i + 1); setEndPage(i + 1); }
+        }.getText(src);
+        List<sugarcube.jexter.ocd.model.OCDText> all = doc.page(i).nodes().flatMap(n -> n.stream()).distinct().filter(sugarcube.jexter.ocd.model.OCDText.class::isInstance).map(sugarcube.jexter.ocd.model.OCDText.class::cast).toList();
+        for (int j = 0, said = 0; j < all.size() && said < 8; j++) for (int k = 0; k < all.size(); k++) {
+            var a = all.get(j);
+            var b = all.get(k);
+            if (k == j || a.z() >= b.z() || letters(a.text()) < 2 || !a.text().strip().equals(b.text().strip())) continue;
+            double h = Math.max(0.1, a.ink().height()), dx = b.ink().x() - a.ink().x(), dy = b.ink().y() - a.ink().y();
+            if (Math.hypot(dx, dy) > h) continue;
+            said++;
+            System.out.printf(Locale.ROOT, "drawn twice: %d letters, z %d then %d, moved %.2f, %.2f pt (height %.1f), same font %b, modes %d %d, alpha %.2f %.2f, fills %08x %08x, strokes %08x %08x, cmyk %s / %s, clips %s %s, blends %b %b, %s%n", letters(a.text()), (long) a.z(), (long) b.z(), dx, dy, h,
+                    a.fontId().equals(b.fontId()), a.renderMode(), b.renderMode(), a.alpha(), b.alpha(), a.fill(), b.fill(), a.stroke(), b.stroke(), a.hasFill() ? a.fillCmyk() : a.strokeCmyk(), b.hasFill() ? b.fillCmyk() : b.strokeCmyk(), a.clipId(), b.clipId(), a.hasBlend(), b.hasBlend(), apart(a, b));
+            break;
+        }
+        Map<String, Integer> echoes = new TreeMap<>();
+        doc.page(i).nodes().filter(sugarcube.jexter.ocd.model.OCDEcho.class::isInstance).map(sugarcube.jexter.ocd.model.OCDEcho.class::cast).forEach(e -> {
+            var of = e.of();
+            double em = e.run().fontSize() * e.transform().scaleX(), away = of == null ? -1 : Math.hypot(e.transform().tx() - of.transform().tx(), e.transform().ty() - of.transform().ty());
+            echoes.merge(String.format(Locale.ROOT, "%d letters, %.2f em aside, modes %d under %d, run hidden %b", e.run().count(), away / em, e.run().renderMode(), of == null ? -1 : of.renderMode(), of != null && (of.isInvisible() || of.alpha() == 0 || of.fill() >>> 24 == 0)), 1, Integer::sum);
+        });
+        if (!echoes.isEmpty()) System.out.println("echoes " + echoes.values().stream().mapToInt(x -> x).sum() + ": " + echoes.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(24).map(e -> "\n  " + e.getValue() + " x " + e.getKey()).reduce("", String::concat));
+        StringBuilder runs = new StringBuilder(), read = new StringBuilder();
+        doc.page(i).nodes().flatMap(n -> n.stream()).distinct().filter(sugarcube.jexter.ocd.model.OCDText.class::isInstance).forEach(n -> runs.append(OCDIndex.text(n)));
+        read.append(words(doc, i));
+        System.out.printf("letters: PDFBox %d (outside the crop box %d, invisible %d) · the model's runs %d · its paragraphs %d%n", at[0], at[1], at[2], letters(runs), letters(read));
+        BufferedImage a = r.renderImage(i, 1f), b = OCDRenderer.render(doc.page(i), doc, 72, false), c = poppler(pdf, i + 1);
+        if (c != null) System.out.printf("pixels: model-PDFBox %s, model-poppler %s, PDFBox-poppler %s%n", percent(differs(a, b)), percent(differs(b, c)), percent(differs(a, c)));
+        // where: the page in 8 x 12 cells, the ones that differ, with what the model has there
+        int cw = Math.max(1, a.getWidth() / 8), ch = Math.max(1, a.getHeight() / 12);
+        List<String> cells = new ArrayList<>();
+        for (int y = 0; y + ch <= Math.min(a.getHeight(), b.getHeight()); y += ch) for (int x = 0; x + cw <= Math.min(a.getWidth(), b.getWidth()); x += cw) {
+            double d = differs(a.getSubimage(x, y, cw, ch), b.getSubimage(x, y, cw, ch));
+            if (d > 2) cells.add(String.format(Locale.ROOT, "%d,%d %.0f%% (%s -> %s, poppler %s)", x, y, d, mean(a, x, y, cw, ch), mean(b, x, y, cw, ch),
+                    c != null && x + cw <= c.getWidth() && y + ch <= c.getHeight() ? mean(c, x, y, cw, ch) : "-"));
+        }
+        if (!cells.isEmpty()) System.out.println("cells (x,y share, mean colour PDFBox -> ours): " + cells.stream().limit(8).toList() + (cells.size() > 8 ? " of " + cells.size() : ""));
+    }
+    /** What keeps two copies of one text from being one, as figures: the largest gap of a glyph's place, of the matrices, the glyphs of another number. */
+    static String apart(sugarcube.jexter.ocd.model.OCDText a, sugarcube.jexter.ocd.model.OCDText b) {
+        if (a.count() != b.count()) return "glyphs " + a.count() + " and " + b.count();
+        double x = 0;
+        int others = 0;
+        for (int i = 0; i < a.count(); i++) { x = Math.max(x, Math.abs(a.glyphs().get(i).x() - b.glyphs().get(i).x())); if (a.glyphs().get(i).gid() != b.glyphs().get(i).gid()) others++; }
+        var m = a.transform();
+        var n = b.transform();
+        double t = Math.max(Math.max(Math.abs(m.a() - n.a()), Math.abs(m.b() - n.b())), Math.max(Math.abs(m.c() - n.c()), Math.abs(m.d() - n.d())));
+        return String.format(Locale.ROOT, "places %.4f, matrices %.4f, origins %.4f, sizes %.4f, other glyphs %d of %d", x, t, Math.hypot(m.tx() - n.tx(), m.ty() - n.ty()), Math.abs(a.fontSize() - b.fontSize()), others, a.count());
+    }
+    static long letters(CharSequence s) { return s.codePoints().filter(Character::isLetterOrDigit).count(); }
+    static String mean(BufferedImage m, int x, int y, int w, int h) {
+        long r = 0, g = 0, b = 0;
+        for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) { int p = m.getRGB(i, j); r += (p >> 16) & 255; g += (p >> 8) & 255; b += p & 255; }
+        long n = (long) w * h;
+        return String.format("%02x%02x%02x", r / n, g / n, b / n);
+    }
+    static String points(Map<Integer, Integer> m) {
+        return m.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(16).map(e -> String.format("U+%04X x%d", e.getKey(), e.getValue())).toList() + " of " + m.values().stream().mapToInt(x -> x).sum();
+    }
+
+    // ── the report ──
+
+    record Report(String text, int worse) {}
+
+    static boolean failed(Map<String, String> r) { return List.of("error", "timeout", "died").contains(r.get("status")); }
+    static double score(Map<String, String> r, String k) { String s = r.getOrDefault(k, ""); return s.isEmpty() ? Double.NaN : Double.parseDouble(s); }
+
+    static Report report(String build, Map<String, Map<String, String>> now, Map<String, Map<String, String>> base, String baseName) {
+        StringBuilder b = new StringBuilder("# Sweep of " + build + (base.isEmpty() ? "" : " against " + baseName) + "\n");
+        int worse = 0;
+        for (String lot : List.of("tune", "held")) {
+            List<Map<String, String>> rows = now.values().stream().filter(r -> lot.equals(r.get("lot"))).toList();
+            Map<String, Long> status = new TreeMap<>();
+            rows.forEach(r -> status.merge(r.get("status"), 1L, Long::sum));
+            b.append("\n## ").append(lot.equals("tune") ? "Tune" : "Held out (totals only)").append(": ").append(rows.size()).append(" documents, ").append(status).append("\n");
+            for (String k : List.of("seconds", "lost", "added", "model", "pdf", "blind", "shared", "trip", "drift", "size")) {
+                double[] s = rows.stream().filter(r -> "ok".equals(r.get("status"))).mapToDouble(r -> score(r, k)).filter(d -> !Double.isNaN(d)).sorted().toArray();
+                if (s.length > 0) b.append(String.format(Locale.ROOT, "%-8s mean %.2f  median %.2f  p90 %.2f  max %.2f  (%d)%n", k, Arrays.stream(s).average().orElse(0), s[s.length / 2], s[(int) (s.length * 0.9)], s[s.length - 1], s.length));
+            }
+            List<String> down = new ArrayList<>(), up = new ArrayList<>(), moved = new ArrayList<>();
+            int compared = 0;
+            for (var r : rows) {
+                var was = base.get(r.get("id"));
+                if (was == null) continue;
+                compared++;
+                StringJoiner bad = new StringJoiner(", "), good = new StringJoiner(", "), other = new StringJoiner(", ");
+                if (failed(r) != failed(was)) (failed(r) ? bad : good).add(was.get("status") + " -> " + r.get("status"));
+                for (String k : SCORES) { double d = score(r, k) - score(was, k); if (d > WORSE) bad.add(k + " " + was.get(k) + " -> " + r.get(k)); else if (d < -WORSE) good.add(k + " " + was.get(k) + " -> " + r.get(k)); }
+                for (String k : List.of("heads", "rows", "items", "figures", "words")) if (!failed(r) && !failed(was) && !Objects.equals(r.get(k), was.get(k))) other.add(k + " " + was.get(k) + " -> " + r.get(k));
+                if (bad.length() > 0) down.add(r.get("id") + "  " + bad);
+                if (good.length() > 0) up.add(r.get("id") + "  " + good);
+                if (other.length() > 0) moved.add(r.get("id") + "  " + other);
+            }
+            worse += down.size();
+            if (!base.isEmpty()) {
+                b.append("\nAgainst the base, ").append(compared).append(" compared: ").append(down.size()).append(" worse, ").append(up.size()).append(" better, ").append(moved.size()).append(" read differently\n");
+                if (lot.equals("tune")) { list(b, "Worse", down); list(b, "Better", up); list(b, "Read differently", moved); }
+            }
+            if (lot.equals("held")) continue;
+            Map<String, List<String>> families = new HashMap<>();
+            rows.stream().filter(PdfSweep::failed).forEach(r -> families.computeIfAbsent(r.get("status").equals("error") ? r.get("error") : r.get("status"), k -> new ArrayList<>()).add(r.get("id")));
+            list(b, "Failures, by where", families.entrySet().stream().sorted((x, y) -> y.getValue().size() - x.getValue().size()).map(e -> e.getValue().size() + " x " + e.getKey() + "  " + e.getValue().stream().limit(5).toList()).toList());
+            Map<String, List<String>> drifts = new HashMap<>();
+            rows.stream().filter(r -> r.getOrDefault("error", "").startsWith("drift")).forEach(r -> drifts.computeIfAbsent(r.get("error"), k -> new ArrayList<>()).add(r.get("id")));
+            list(b, "Written again otherwise, by member", drifts.entrySet().stream().sorted((x, y) -> y.getValue().size() - x.getValue().size()).map(e -> e.getValue().size() + " x " + e.getKey() + "  " + e.getValue().stream().limit(5).toList()).toList());
+            list(b, "Highest trip", rows.stream().filter(r -> score(r, "trip") > 0.05).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "trip"))).limit(8).map(r -> r.get("id") + "  " + r.get("trip") + " %  " + r.get("pages") + " p").toList());
+            for (String k : List.of("lost", "added", "model", "pdf", "blind", "shared"))
+                list(b, "Highest " + k, rows.stream().filter(r -> score(r, k) > 1 && !(List.of("model", "pdf").contains(k) && score(r, "blind") <= 1)).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, k))).limit(8).map(r -> r.get("id") + "  " + r.get(k) + " %  " + r.get("pages") + " p").toList());
+            list(b, "Heaviest container", rows.stream().filter(r -> score(r, "size") > 300).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "size"))).limit(8).map(r -> r.get("id") + "  " + r.get("size") + " %  " + r.get("pages") + " p").toList());
+            list(b, "Slowest", rows.stream().filter(r -> score(r, "seconds") > 60).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "seconds"))).limit(8).map(r -> r.get("id") + "  " + r.get("seconds") + " s  " + r.get("pages") + " p").toList());
+        }
+        return new Report(b.toString(), worse);
+    }
+    static void list(StringBuilder b, String title, List<String> lines) {
+        if (lines.isEmpty()) return;
+        b.append("\n### ").append(title).append("\n");
+        lines.stream().limit(20).forEach(l -> b.append("- ").append(l).append("\n"));
+        if (lines.size() > 20) b.append("- … ").append(lines.size() - 20).append(" more\n");
+    }
+
+    // ── the CSV ──
+
+    static String quote(String s) { return s.matches("[^,\"\\r\\n]*") ? s : "\"" + s.replace("\"", "\"\"") + "\""; }
+    static List<String> split(String line) {
+        List<String> out = new ArrayList<>();
+        StringBuilder b = new StringBuilder();
+        boolean in = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') { if (in && i + 1 < line.length() && line.charAt(i + 1) == '"') { b.append('"'); i++; } else in = !in; }
+            else if (c == ',' && !in) { out.add(b.toString()); b.setLength(0); }
+            else b.append(c);
+        }
+        out.add(b.toString());
+        return out;
+    }
+    /** The lines of a run by id; a line cut short by a stopped run is left out, and measured again. */
+    static Map<String, Map<String, String>> read(Path csv) throws IOException {
+        Map<String, Map<String, String>> out = new LinkedHashMap<>();
+        if (!Files.exists(csv)) return out;
+        for (String l : Files.readAllLines(csv, StandardCharsets.UTF_8)) {
+            List<String> c = split(l);
+            if (c.size() != COLUMNS.size() || c.get(0).equals("id")) continue;
+            Map<String, String> r = new HashMap<>();
+            for (int i = 0; i < c.size(); i++) r.put(COLUMNS.get(i), c.get(i));
+            out.put(c.get(0), r);
+        }
+        return out;
+    }
+}
