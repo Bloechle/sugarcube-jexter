@@ -6,7 +6,8 @@ package sugarcube.jexter.core;
  *
  * <p>None is painted. They stand in places that do not depend on each other, so a tool that drops one leaves the others:
  * <ul>
- *   <li>a PDF: {@code Producer} and {@code Creator}, which any viewer shows in the document's properties; on each page, a marked-content
+ *   <li>a PDF: {@code Producer}, which any viewer shows in the document's properties — {@code Creator} stays the program the source
+ *       was made with, and says {@link #BY} only when the source names none; on each page, a marked-content
  *       point ({@link #TAG}) at the head of its content, and a page-piece dictionary of the same name;</li>
  *   <li>an EPUB: the {@code generator} and a contributor in its package; the {@code generator} of each page or chapter; the first line
  *       of each style sheet;</li>

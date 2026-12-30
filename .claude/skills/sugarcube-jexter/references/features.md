@@ -51,7 +51,10 @@ and Unicode mapping, not glyph drawing.
 | `page_rotate` | `/Rotate 90` |
 | `page_mediabox_cropbox` | CropBox inset 15 mm from the MediaBox |
 | `doc_outline_links` | two pages, outline, an external URI link; the second bookmark and the internal link are NAMED destinations (`/Names /Dests` and the catalog `/Dests`, as hyperref and InDesign write them) |
-| `doc_metadata` | Info dictionary: title, author, subject, keywords |
+| `doc_metadata` | Info dictionary: title, author, subject, keywords; its creator, producer and creation date (TRAITS) |
+| `doc_secret` | a name to redact, and bookmarks that quote it (REDACT) |
+| `doc_covered` | text hidden by a thick pen and by four kinds of annotation, and six lines plain to see beside them (REDACT) |
+| `doc_traits` | facts whose loss shows nowhere else: a field whose widget names no page (TRAITS) |
 | `doc_addresses` | an e-mail and web addresses written in the text, one already linked by the source (CALLER: `detectLinks`, the metadata options) |
 | `doc_ruled_table` | a table ruled as pdfTeX does (each rule a filled box): its words stay text, and it reads as a TABLE (TABLES) |
 | `doc_table_grid` | a ruled grid with merged cells (« Sales » over two years, « Region » over two rows), two header rows in bold (TABLES) |

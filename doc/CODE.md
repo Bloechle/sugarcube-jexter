@@ -101,7 +101,7 @@ which a member is inflated, counted.
 
 One contract, `write(document, stream, options)`.
 
-- `PdfWriter`, with `PdfTags` for PDF/UA, `PdfForms` and `PdfImages`. The tags are the exact inverse of `TaggedStructureBuilder`.
+- `PdfWriter`, with `PdfTags` for PDF/UA, `PdfForms`, `PdfImages`, and `PdfXmp` for the metadata. The tags are the exact inverse of `TaggedStructureBuilder`.
 - `EpubWriter`: the page as SVG. With `textLayer`, a silent facsimile under `TextLayer`, whose lines lie on their glyphs.
 - `ReflowEpubWriter` and `HtmlWriter` share one markup and one stylesheet (`look/look.css`). `BookIdentity` measures the original's typography. `InlineMarks` finds
   emphasis, indices and links. `KernTable` keeps the kerning of the embedded fonts. A stylesheet never sets what belongs to the reader: text size, margins, paper colour.

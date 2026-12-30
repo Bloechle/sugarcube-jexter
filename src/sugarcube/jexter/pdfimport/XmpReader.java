@@ -1,5 +1,6 @@
 package sugarcube.jexter.pdfimport;
 
+import sugarcube.jexter.core.JxOrigin;
 import sugarcube.jexter.core.JxXml;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -32,6 +33,7 @@ final class XmpReader {
     private static final String XMP  = "http://ns.adobe.com/xap/1.0/";
     private static final String PDF  = "http://ns.adobe.com/pdf/1.3/";
     private static final String MM   = "http://ns.adobe.com/xap/1.0/mm/";
+    private static final String EVT  = "http://ns.adobe.com/xap/1.0/sType/ResourceEvent#";
     private static final String XMLNS = "http://www.w3.org/XML/1998/namespace";
 
     static void apply(InputStream xmp, OCDMeta m) {
@@ -104,6 +106,10 @@ final class XmpReader {
             if (nz(modified))   m.modified(modified);
             if (nz(tool))       m.creator(tool);
             if (nz(producer))   m.producer(producer);
+            if (JxOrigin.NAME.equals(m.producer())) {        // a PDF this engine wrote: its history says what produced its source
+                NodeList agents = d.getElementsByTagNameNS(EVT, "softwareAgent");
+                if (agents.getLength() > 0) m.producer(agents.item(0).getTextContent().trim());
+            }
             if (nz(identifier)) m.custom("identifier", identifier);
             if (nz(publisher))  m.custom("publisher", publisher);
             if (nz(rights))     m.custom("rights", rights);

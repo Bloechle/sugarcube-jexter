@@ -516,10 +516,8 @@ public final class EpubPackage {
     public static String deterministicModified(OCDDocument doc) {
         String m = doc.meta().modified();
         if (m == null || m.isBlank()) m = doc.meta().created();
-        if (m != null && !m.isBlank()) {
-            try { return Instant.parse(m).truncatedTo(ChronoUnit.SECONDS).toString(); } catch (Exception ignore) { }
-        }
-        return "2000-01-01T00:00:00Z";
+        Instant at = JxClock.instant(m);
+        return at != null ? at.truncatedTo(ChronoUnit.SECONDS).toString() : "2000-01-01T00:00:00Z";
     }
 
     public static String dublinCore(OCDMeta m) {
@@ -532,7 +530,7 @@ public final class EpubPackage {
         }
         if (!m.subject().isBlank())  sb.append("<dc:description>").append(JxText.text(m.subject())).append("</dc:description>\n");
         for (String k : m.keywords()) sb.append("<dc:subject>").append(JxText.text(k)).append("</dc:subject>\n");
-        if (!m.created().isBlank())  sb.append("<dc:date>").append(JxText.text(m.created())).append("</dc:date>\n");
+        if (JxClock.instant(m.created()) != null) sb.append("<dc:date>").append(JxText.text(m.created())).append("</dc:date>\n");
         String publisher = m.custom().get("publisher");
         if (publisher != null && !publisher.isBlank())
             sb.append("<dc:publisher>").append(JxText.text(publisher)).append("</dc:publisher>\n");

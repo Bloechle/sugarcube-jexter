@@ -2483,6 +2483,9 @@ final class Fixtures {
         info.setAuthor("Author AUTHOR_TOKEN");
         info.setSubject("Subject SUBJECT_TOKEN");
         info.setKeywords("alpha,beta,KEYWORD_TOKEN");
+        info.setCreator("A Word Processor");
+        info.setProducer("Some PDF Library 9");
+        info.setCreationDate(new GregorianCalendar(TimeZone.getTimeZone("UTC")) {{ setTimeInMillis(1_100_000_000_000L); }});
         try (var cs = d.page(A4)) {
             d.header(cs, "doc_metadata");
             text(cs, d.sans(), 14, 20 * MM, H - 40 * MM, "The Info dictionary carries title/author/subject/keywords.");

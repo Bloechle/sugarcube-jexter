@@ -67,7 +67,7 @@ public final class Origin {
                 COSDictionary data = page.getCOSObject().getCOSDictionary(COSName.getPDFName("PieceInfo"));
                 if (data != null && data.containsKey(COSName.getPDFName(JxOrigin.TAG))) pieces++;
             }
-            return List.of(new Mark("properties", (JxOrigin.NAME.equals(info.getProducer()) ? 1 : 0) + (JxOrigin.BY.equals(info.getCreator()) ? 1 : 0), 2),
+            return List.of(new Mark("properties", JxOrigin.NAME.equals(info.getProducer()) ? 1 : 0, 1),
                     new Mark("page contents", points, n), new Mark("page data", pieces, n));
         }
     }

@@ -5,6 +5,12 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
 ## Unreleased
 
+### Changed
+
+- **A converted PDF says who made the document.** The program it was made with (`Creator`) and its creation date are the source's.
+  jexter is the `Producer`, at the date of the modification. Every PDF carries an XMP packet with the same metadata, whose history
+  names the program that produced the source.
+
 ### Fixed
 
 - **Redaction** also removes what quotes the redacted words: bookmarks (the ones under them are kept), the description of a figure, the

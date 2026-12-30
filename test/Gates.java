@@ -48,7 +48,7 @@
 //             alt, a MathML), a halo and a shadow with their word; the audit sees what a fill, a thick pen or an
 //             annotation hides, and nothing that is plain to see: it tells white on white from white on a disc.
 //   TRAITS    once: the facts whose loss shows nowhere else (doc_traits), each asserted in what is written: a field whose
-//             widget names no page.
+//             widget names no page; the program a document was made with, its producer and its date, kept in the PDF.
 //   FIGURES   every picture the body shows is a FIGURE of the structure the writers read (a tagged PDF's
 //             own tree aside; a panel holding copy is that copy's, no figure), and the reflow book draws each one: a <figure> always holds its <img> —
 //             once, 81 of 83 documents with pictures lost every one in the reflowable EPUB.
@@ -1367,6 +1367,23 @@ public final class Gates {
             var form = pdf.getDocumentCatalog().getAcroForm();
             var field = form == null ? null : form.getField("orphan");
             if (field == null || !field.getValueAsString().equals("Ada")) bad.add("a field whose widget names no page is lost: " + field);
+        }
+
+        byte[] made = Files.readAllBytes(CORPUS.resolve("doc_metadata.pdf"));                // who made the document, who wrote this file
+        for (String tagged : List.of("false", "true")) {
+            byte[] out = Conversion.convert(made, "pdf", Map.of("tagged", tagged)).bytes();
+            try (PDDocument pdf = Loader.loadPDF(out)) {
+                var info = pdf.getDocumentInformation();
+                String said = info.getCreator() + " / " + info.getProducer() + " / " + info.getCreationDate().getTimeInMillis() + " / " + info.getModificationDate().getTimeInMillis();
+                String want = "A Word Processor / Sugarcube jexter / 1100000000000 / " + sugarcube.jexter.core.JxClock.millis();
+                if (!said.equals(want)) bad.add("the PDF's properties say " + said + ", expected " + want);
+                var meta = pdf.getDocumentCatalog().getMetadata();
+                String xmp = meta == null ? "" : new String(meta.toByteArray(), StandardCharsets.UTF_8);
+                for (String w : List.of("<xmp:CreatorTool>A Word Processor<", "<pdf:Producer>Sugarcube jexter<", "<stEvt:softwareAgent>Some PDF Library 9<", "Author AUTHOR_TOKEN", "KEYWORD_TOKEN", "TITLE_TOKEN", "SUBJECT_TOKEN"))
+                    if (!xmp.contains(w)) bad.add("the PDF's XMP lacks " + w);
+            }
+            OCDMeta again = PdfImporter.convert(out, ConvertOptions.defaults()).meta();
+            if (!(again.creator() + " / " + again.producer()).equals("A Word Processor / Some PDF Library 9")) bad.add("read again, the PDF comes from " + again.creator() + " / " + again.producer());
         }
         return bad;
     }

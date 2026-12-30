@@ -7,7 +7,6 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.COSObjectable;
-import org.apache.pdfbox.pdmodel.common.PDMetadata;
 import org.apache.pdfbox.pdmodel.common.PDNameTreeNode;
 import org.apache.pdfbox.pdmodel.common.PDNumberTreeNode;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
@@ -41,7 +40,6 @@ import sugarcube.jexter.ocd.model.OCDEcho;
 import sugarcube.jexter.ocd.model.OCDText;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -369,11 +367,6 @@ final class PdfTags {
         PDViewerPreferences vp = new PDViewerPreferences(new COSDictionary());
         vp.setDisplayDocTitle(true);
         catalog.setViewerPreferences(vp);
-        String title = title();
-        pdf.getDocumentInformation().setTitle(title);
-        PDMetadata xmp = new PDMetadata(pdf);
-        xmp.importXMPMetadata(xmp(title, language()).getBytes(StandardCharsets.UTF_8));
-        catalog.setMetadata(xmp);
         pdf.setVersion(1.7f);
     }
 
@@ -557,7 +550,7 @@ final class PdfTags {
 
     /** The document's language: as declared, else as the analysis detected it ({@code LanguageDetector}); « en »
      *  only when neither said anything, logged — PDF/UA needs one, and it is a guess. */
-    private String language() {
+    String language() {
         String l = doc.meta().language();
         if (l != null && !l.isBlank()) return l.strip();
         if (!warnedLanguage) { JxLog.warn(PdfTags.class, "no language declared or detected: the tagged PDF says \"en\""); warnedLanguage = true; }
@@ -566,7 +559,7 @@ final class PdfTags {
     private boolean warnedLanguage;
 
     /** The title a reader shows: the document's own, else its first heading, else its first words. */
-    private String title() {
+    String title() {
         String t = doc.meta().title();
         if (t != null && !t.isBlank()) return t.strip();
         String h = firstHeading(root);
@@ -587,27 +580,5 @@ final class PdfTags {
         }
         for (Elem k : e.kids) { String t = firstHeading(k); if (t != null) return t; }
         return null;
-    }
-
-    /** The XMP packet, written by hand: the title (as {@code /Info} says it) and the PDF/UA part. */
-    static String xmp(String title, String lang) {
-        return "<?xpacket begin=\"﻿\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n"
-             + "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n"
-             + " <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n"
-             + "  <rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
-             + " xmlns:pdf=\"http://ns.adobe.com/pdf/1.3/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\">\n"
-             + "   <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">" + esc(title) + "</rdf:li></rdf:Alt></dc:title>\n"
-             + "   <dc:language><rdf:Bag><rdf:li>" + esc(lang) + "</rdf:li></rdf:Bag></dc:language>\n"
-             + "   <pdf:Producer>" + sugarcube.jexter.core.JxOrigin.NAME + "</pdf:Producer>\n"
-             + "   <xmp:CreatorTool>" + sugarcube.jexter.core.JxOrigin.BY + "</xmp:CreatorTool>\n"
-             + "   <pdfuaid:part>1</pdfuaid:part>\n"
-             + "  </rdf:Description>\n"
-             + " </rdf:RDF>\n"
-             + "</x:xmpmeta>\n"
-             + "<?xpacket end=\"w\"?>";
-    }
-
-    private static String esc(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 }

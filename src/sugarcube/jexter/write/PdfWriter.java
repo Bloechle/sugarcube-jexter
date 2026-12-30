@@ -29,6 +29,7 @@ import org.apache.pdfbox.pdmodel.interactive.documentnavigation.destination.PDPa
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxCmyk;
 import sugarcube.jexter.core.JxLog;
+import sugarcube.jexter.core.JxClock;
 import sugarcube.jexter.core.JxOrigin;
 import sugarcube.jexter.core.JxPath;
 import sugarcube.jexter.core.JxRect;
@@ -112,9 +113,9 @@ public final class PdfWriter {
             PdfAnnots.write(pdf, doc);               // the annotation layer: live links, review markup
             outline(pdf, doc);                       // navigable bookmarks: the source's, else the headings
             outputIntent(pdf, doc);                  // what the device colours mean — as the source said
-            stamp(pdf, doc);                         // deterministic CreationDate + trailer /ID
-            describe(pdf, doc);                      // the model's title, authors, subject, keywords → the /Info
+            stamp(pdf, doc);                         // deterministic trailer /ID
             if (tags != null) tags.finish(pdf);      // the tag tree, the parent tree, the PDF/UA catalog entries
+            describe(pdf, doc, tags);                // what the model says of the document → the /Info and the XMP
             pdf.save(out);
         }
     }
@@ -149,8 +150,7 @@ public final class PdfWriter {
 
     /** The page's own data of origin, beside the mark in its content ({@link JxOrigin}): a page-piece dictionary (PDF 32000 § 14.5). */
     private static void origin(PDPage page) {
-        java.util.Calendar at = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
-        at.setTimeInMillis(sugarcube.jexter.core.JxClock.millis());
+        java.util.Calendar at = calendar(JxClock.millis());
         COSDictionary data = new COSDictionary(), pieces = new COSDictionary();
         data.setDate(COSName.LAST_MODIFIED, at);
         data.setString(COSName.getPDFName("Private"), JxOrigin.BY);
@@ -742,27 +742,37 @@ public final class PdfWriter {
     }
     private record Lvl(int level, PDOutlineItem node) {}
 
-    /** The document's own description in its {@code /Info}: what the source said, or what the caller set over it
-     *  ({@code ConvertOptions} METADATA). Before, a normalized PDF lost its title and authors. */
-    private static void describe(PDDocument pdf, OCDDocument doc) {
+    /** The document's own description, in its {@code /Info} and in the same words in its XMP ({@link PdfXmp}): what the source
+     *  said, or what the caller set over it ({@code ConvertOptions} METADATA). The document stays the source's — its creator
+     *  and its creation date are kept; this engine is the producer of the file, at the date of its modification. */
+    private static void describe(PDDocument pdf, OCDDocument doc, PdfTags tags) throws IOException {
         var m = doc.meta();
         var info = pdf.getDocumentInformation();
+        String title = tags != null ? tags.title() : m.title();
         info.setProducer(JxOrigin.NAME);
-        info.setCreator(JxOrigin.BY);
-        if (!m.title().isBlank())    info.setTitle(m.title());
+        info.setCreator(PdfXmp.creator(m));
+        java.time.Instant made = JxClock.instant(m.created());
+        info.setCreationDate(calendar(made == null ? JxClock.millis() : made.toEpochMilli()));
+        info.setModificationDate(calendar(JxClock.millis()));
+        if (!title.isBlank())        info.setTitle(title);
         if (!m.authors().isEmpty())  info.setAuthor(String.join("; ", m.authors()));
         if (!m.subject().isBlank())  info.setSubject(m.subject());
         if (!m.keywords().isEmpty()) info.setKeywords(String.join(", ", m.keywords()));
+        var xmp = new org.apache.pdfbox.pdmodel.common.PDMetadata(pdf);
+        xmp.importXMPMetadata(PdfXmp.of(doc, title, tags != null ? tags.language() : m.language(), tags != null)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        pdf.getDocumentCatalog().setMetadata(xmp);
     }
 
-    /** Deterministic document identity: CreationDate from the clock authority and a trailer
-     *  {@code /ID} derived from the model id — the same model saved twice is byte-identical
+    private static java.util.Calendar calendar(long millis) {
+        java.util.Calendar cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        cal.setTimeInMillis(millis);
+        return cal;
+    }
+
+    /** Deterministic document identity: a trailer {@code /ID} derived from the model id — the same model saved twice is byte-identical
      *  (PDFBox would otherwise hash the wall clock into the {@code /ID}). */
     private static void stamp(PDDocument pdf, OCDDocument doc) {
-        java.util.Calendar cal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
-        cal.setTimeInMillis(sugarcube.jexter.core.JxClock.millis());
-        pdf.getDocumentInformation().setCreationDate(cal);
-        pdf.getDocumentInformation().setModificationDate(cal);
         try {
             byte[] h = java.security.MessageDigest.getInstance("MD5")
                     .digest(("jexter:" + doc.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
