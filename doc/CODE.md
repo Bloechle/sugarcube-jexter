@@ -110,8 +110,8 @@ One contract, `write(document, stream, options)`.
 
 ## redact
 
-`RedactionAudit` finds what is still under opaque shapes, from paint order alone. `Redactor` removes glyphs, shapes, pixels, links, annotations and fields, then audits
-the result. Nothing is written if it is not clean.
+`RedactionAudit` finds what is still under opaque shapes, thick strokes and the annotations that hide, from paint order alone. `Redactor` removes glyphs,
+shapes, pixels, links, annotations and fields, and the bookmarks and descriptions that quote them, then audits the result. Nothing is written if it is not clean.
 
 ## font
 

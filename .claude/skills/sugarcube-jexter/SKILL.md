@@ -101,7 +101,7 @@ plus the workflow's client steps (every `src/**/*.js` parses as a module, no tem
 
 The gates (`test/Gates.java`, one JVM, `SOURCE_DATE_EPOCH` pinned by the deck — Gates refuses to run
 without it): REPRO · ROUTE · STABLE · MODEL · TIERS · NAV · TAGS · PIXELS · FURNITURE · WORDS · AGAIN ·
-STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · DOUBLED · MASKED · STENCIL · TONES · FIGURES · BOOK · TABLES · REFLOW · UA · HOSTILE per document, then BOUNDS, ALIGN, FORMULA, ORDER, READ and CALLER once,
+STRADDLE · CLIPS · COPY · DRAWN · EDITED · LAYERS · DOUBLED · MASKED · STENCIL · TONES · FIGURES · BOOK · TABLES · REFLOW · FACTS · UA · HOSTILE · ORIGIN per document, then BOUNDS, ALIGN, FORMULA, ORDER, REDACT, TRAITS, READ and CALLER once,
 each described in the file's header. **A change is done
 when they are green; a new defect class gets its check there.** Every check reports through the exit
 code — a gate that prints a report someone greps can be wired never to go red, and two once were.

@@ -170,7 +170,7 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
 <div class="sheet">
 <header class="docbar">
   <span class="crumbs">sugarcube-jexter<i>/</i><b>ARCHITECTURE</b></span>
-  <span class="meta">Technical documentation · revised 2026-12-29</span>
+  <span class="meta">Technical documentation · revised 2026-12-30</span>
 </header>
 <main>
 
@@ -235,16 +235,16 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
 
 <div class="part" id="glance">
   <h2>At a glance</h2>
-  <p class="lead">Counted on 2026-12-29, from the source.</p>
+  <p class="lead">Counted on 2026-12-30, from the source.</p>
   <div class="facts">
-    <div class="fact"><b>169</b><span>Java files of our own, ZigZag's copy included (35,900 lines)</span></div>
+    <div class="fact"><b>172</b><span>Java files of our own, ZigZag's copy included (36,600 lines)</span></div>
     <div class="fact"><b>159</b><span>vendored JJ2000 files (JPEG 2000 decode)</span></div>
     <div class="fact"><b>24</b><span>client modules (8,924 lines of JS)</span></div>
     <div class="fact"><b>12</b><span>targets in <code>Conversion.Target</code></span></div>
-    <div class="fact"><b>40</b><span>options in <code>ConvertOptions</code></span></div>
-    <div class="fact"><b>39</b><span>functional gates in <code>test/Gates.java</code></span></div>
+    <div class="fact"><b>41</b><span>options in <code>ConvertOptions</code></span></div>
+    <div class="fact"><b>42</b><span>functional gates in <code>test/Gates.java</code></span></div>
     <div class="fact"><b>3</b><span>local web apps, one port each</span></div>
-    <div class="fact"><b>1</b><span>jar in <code>lib/</code>: PDFBox 3.0.8, with its JBIG2 decoder</span></div>
+    <div class="fact"><b>1</b><span>jar in <code>lib/</code>: PDFBox 3.0.8, with its JBIG2 decoder and Bouncy Castle</span></div>
   </div>
 </div>
 
@@ -328,32 +328,32 @@ footer { padding: 1rem 2.4rem 2rem; font-size: .78rem; color: var(--muted); }
 
 <div class="part" id="packages">
   <h2>The packages</h2>
-  <p class="lead">Files and lines counted on 2026-12-29. <code>doc/CODE.md</code> names each package's contract; here, what each one is for and what it may touch.</p>
+  <p class="lead">Files and lines counted on 2026-12-30. <code>doc/CODE.md</code> names each package's contract; here, what each one is for and what it may touch.</p>
   <div class="tablewrap" data-filter="Find a package…">
   <table>
     <thead><tr><th>Package</th><th>Files</th><th>Lines</th><th>Owns</th><th>Imports (ours)</th></tr></thead>
     <tbody>
-      <tr><td><code>core</code></td><td>27</td><td>3,198</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
-      <tr><td><code>ocd.model</code></td><td>32</td><td>2,965</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
+      <tr><td><code>core</code></td><td>28</td><td>3,329</td><td>value types (<code>JxTransform</code>, <code>JxRect</code>, <code>JxColor</code>…), the one JSON, XML, zip, clock and number formatter, <code>ConvertOptions</code>, <code>Args</code>, the <code>OcrClient</code> seam, <code>JxBuild</code></td><td>—</td></tr>
+      <tr><td><code>ocd.model</code></td><td>32</td><td>3,002</td><td>the document: sealed node types, fonts and glyphs, pages, layers, structures, outline, annotations; <code>OCDIndex</code>, the read-out</td><td>core</td></tr>
       <tr><td><code>ocd.analysis</code></td><td>25</td><td>6,074</td><td>structure recovery: lines, spaces, blocks, reading order, furniture, headings, lists, tables, figures and their captions, displayed formulas, language; the caller's style rules (<code>StyleRoles</code>)</td><td>core, model</td></tr>
       <tr><td><code>ocd.render</code></td><td>3</td><td>1,067</td><td><code>OCDRenderer</code>: the model to a raster (blend, groups, fields)</td><td>core, model</td></tr>
-      <tr><td><code>redact</code></td><td>2</td><td>716</td><td><code>RedactionAudit</code> (what is still under the boxes) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
+      <tr><td><code>redact</code></td><td>2</td><td>840</td><td><code>RedactionAudit</code> (what is still under boxes, thick strokes and annotations) and <code>Redactor</code> (removal)</td><td>core, model</td></tr>
       <tr><td><code>trace</code></td><td>6</td><td>926</td><td>a raster to vector <code>OCDGraphic</code> (Potrace, median cut); <code>Foundry</code> draws fonts with it</td><td>core, model</td></tr>
-      <tr><td><code>ocd.io</code></td><td>9</td><td>3,250</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
+      <tr><td><code>ocd.io</code></td><td>9</td><td>3,278</td><td>the OCD-EPUB codec: <code>OCDReader</code>, <code>SvgOcdReader</code>, <code>OcdEpubWriter</code>, <code>SvgOcdWriter</code>, <code>OcdMembers</code>, <code>OCDVocab</code>, <code>OcdZip</code>, <code>EpubPackage</code>, <code>SvgPaint</code></td><td>core, model, analysis, render, redact</td></tr>
       <tr><td><code>font</code></td><td>5</td><td>840</td><td>embeddable fonts recompiled from the model: <code>GlyfOtf</code> (glyf), <code>CffOtf</code> (CFF), <code>Foundry</code></td><td>core, model, trace</td></tr>
-      <tr><td><code>pdfimport</code></td><td>24</td><td>5,211</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, one font loaded once however many dictionaries name it, one font for each face's subsets, tags, colour, soft masks, a picture's own mask, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
-      <tr><td><code>write</code></td><td>17</td><td>5,987</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images, and its tag tree when tagged: <code>PdfTags</code>, PDF/UA-1), EPUB replica (each page its picture; with <code>textLayer</code> a facsimile hidden from assistive technology under its <code>TextLayer</code>: the words as semantic HTML, in reading order, line by line over the glyphs) and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures; <code>BookIdentity</code>, the book's typography measured on its pages, and <code>Look</code>, the reflow's one stylesheet (four looks) and its embedded fonts (<code>write/look/</code>: Literata, Inter, JetBrains Mono, OFL; subset, their kerning in a <code>kern</code> table: <code>KernTable</code>)</td><td>core, model, analysis, render, io, font, assist</td></tr>
+      <tr><td><code>pdfimport</code></td><td>24</td><td>5,277</td><td>the only PDFBox-coupled import: content streams, catalog, fonts and their repair, one font loaded once however many dictionaries name it, one font for each face's subsets, tags, colour, soft masks, a picture's own mask, JPEG 2000</td><td>core, model, analysis, render, font</td></tr>
+      <tr><td><code>write</code></td><td>18</td><td>6,130</td><td>the projections, one <code>Projection</code> each: PDF (with forms, annotations, images, and its tag tree when tagged: <code>PdfTags</code>, PDF/UA-1), EPUB replica (each page its picture; with <code>textLayer</code> a facsimile hidden from assistive technology under its <code>TextLayer</code>: the words as semantic HTML, in reading order, line by line over the glyphs) and reflow, HTML (with the inline marks the runs show), Markdown, SVG; <code>Pictures</code>, the reading targets' pictures; <code>BookIdentity</code>, the book's typography measured on its pages, and <code>Look</code>, the reflow's one stylesheet (four looks) and its embedded fonts (<code>write/look/</code>: Literata, Inter, JetBrains Mono, OFL; subset, their kerning in a <code>kern</code> table: <code>KernTable</code>)</td><td>core, model, analysis, render, io, font, assist</td></tr>
       <tr><td><code>imageimport</code></td><td>4</td><td>1,089</td><td>scans and photos: one page a frame, a recognition layer from the bound OCR engine (<code>Recognition</code>, a PDF's scans too); <code>Redraw</code> sets confident words as real text; <code>TranscriptOcr</code> lays a model's transcript on the picture's words</td><td>core, model, analysis, io, pdfimport, zigzag</td></tr>
       <tr><td><code>bind</code></td><td>2</td><td>119</td><td>the OCR engines a host binds from its environment</td><td>core</td></tr>
       <tr><td><code>assist</code></td><td>4</td><td>1,165</td><td>what a host's model pass is given and gives back, as data (no model here): <code>PageView</code> (the AI view), <code>Tree</code> (an answer over its ids), <code>TexMath</code> (LaTeX to MathML), <code>FormulaPass</code> (the displayed formulas the page proves)</td><td>core, model, analysis</td></tr>
-      <tr><td><code>(root)</code></td><td>2</td><td>603</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
-      <tr><td><code>cli</code></td><td>1</td><td>75</td><td><code>Redact</code>: audit and apply, with exit codes</td><td>root, core, model, redact</td></tr>
-      <tr><td><code>ui</code></td><td>1</td><td>501</td><td><code>WebApp</code>: the guarded local server every app extends</td><td>core</td></tr>
-      <tr><td><code>ui.prism</code> · <code>ui.jx</code> · <code>ui.pdf</code></td><td>4</td><td>1,393</td><td>the three apps' servers (their pages are under each <code>web/</code>)</td><td>root, ui, and what each shows</td></tr>
+      <tr><td><code>(root)</code></td><td>2</td><td>610</td><td><code>Conversion</code>: sniffing, the target registry, the CLI; <code>WriterCli</code>, its drop-a-file window</td><td>all of the above</td></tr>
+      <tr><td><code>cli</code></td><td>2</td><td>219</td><td><code>Redact</code>: audit and apply; <code>Origin</code>: the marks of origin read back; with exit codes</td><td>root, core, model, io, redact</td></tr>
+      <tr><td><code>ui</code></td><td>1</td><td>500</td><td><code>WebApp</code>: the guarded local server every app extends</td><td>core</td></tr>
+      <tr><td><code>ui.prism</code> · <code>ui.jx</code> · <code>ui.pdf</code></td><td>4</td><td>1,397</td><td>the three apps' servers (their pages are under each <code>web/</code>)</td><td>root, ui, and what each shows</td></tr>
     </tbody>
   </table>
   </div>
-  <div class="note">Not under <code>sugarcube.jexter</code> on purpose: <code>jj2000</code> (upstream code, kept as it is but for one loop of the inverse wavelet, said in <code>NOTICE</code>) and
+  <div class="note">Not under <code>sugarcube.jexter</code> on purpose: <code>jj2000</code> (upstream code, its few changes said in <code>NOTICE</code>) and
     <code>sugarcube.zigzag</code> (one file copied from its own repository, so parity is a <code>diff</code>). Both are changed upstream, never here.</div>
 </div>
 </section>
@@ -612,6 +612,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
     <tbody>
       <tr><td><code>sugarcube.jexter.Conversion</code></td><td><code>in out</code>: any source to any target (from the extension or <code>--to=</code>), any option as <code>--key=value</code>; <code>--version</code></td></tr>
       <tr><td><code>sugarcube.jexter.cli.Redact</code></td><td><code>audit in [--json]</code> (exit 1 when anything is recoverable) · <code>apply in out.pdf</code> (written only when its own audit is clean)</td></tr>
+      <tr><td><code>sugarcube.jexter.cli.Origin</code></td><td><code>file…</code>: how many pages of a PDF, an EPUB or an HTML page jexter wrote (exit 1: one carries no mark, 2: one cannot be read)</td></tr>
       <tr><td><code>sugarcube.jexter.ui.jx.Jexter</code></td><td>the normalizer window, or headless with arguments: <code>in.pdf out.pdf</code>, <code>--hotfolder</code> (three lanes), <code>--done</code>, <code>--suffix=</code></td></tr>
       <tr><td><code>sugarcube.jexter.ui.prism.Prism</code></td><td>the workbench; <code>--serve --port --web</code> to serve it alone</td></tr>
       <tr><td><code>sugarcube.jexter.ui.pdf.PDFInspector</code></td><td>the raw PDF viewer</td></tr>
@@ -720,9 +721,9 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
 <div class="part" id="flow-redact">
   <h2>Redaction, proved</h2>
   <ol class="rules">
-    <li><b>Audit</b> (<code>to=audit</code>): every opaque box over text is a finding, with the text it still covers as proof; redaction annotations never applied are flagged too.</li>
+    <li><b>Audit</b> (<code>to=audit</code>): every opaque box, thick stroke or hiding annotation over text is a finding, with the text it still covers as proof; redaction annotations never applied are flagged too.</li>
     <li><b>Zones</b> (<code>to=zones&amp;match=…</code>): a pattern becomes the zones to remove.</li>
-    <li><b>Apply</b> (<code>redact=…</code>): <code>Redactor</code> removes what lies under each zone from the model — text, paths, image pixels — and fills the box (<code>redactFill</code>); <code>redactMeta</code> purges the metadata.</li>
+    <li><b>Apply</b> (<code>redact=…</code>): <code>Redactor</code> removes what lies under each zone from the model — text, paths, image pixels, and the bookmarks and descriptions that quote it — and fills the box (<code>redactFill</code>); <code>redactMeta</code> purges the metadata.</li>
     <li>The result is written only when the redactor's own audit of it is clean; on a container, <code>to=patch</code> returns only the members that changed.</li>
   </ol>
 </div>
@@ -822,13 +823,16 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
       <tr><td><code>REFLOW</code></td><td>the reflow book says what the page shows: marks, lists, captions, the page-list, the bookmarks' order, a ruled table never a picture, a tagged TOC's entries, paragraphs parted by an indent alone one each, an index kept line by line and running text never; and its look: a line set alone takes no indent (centred, or a label at a chapter's front), the reading system keeps size, measure, margins and paper, chapters are chapter sections naming their look, the fonts are declared, load and keep their kerning, the package's accessibility claims, the identity measured on a novel and a sans book, each look its own faces</td></tr>
       <tr><td><code>FIXED</code></td><td>the default replica carries no text layer; with <code>textLayer</code> the fixed-layout EPUB is accessible: each facsimile the page's paint, unchanged, hidden from assistive technology, no link inside it; its text layer holds every block's words in reading order, no running furniture, each box on the page, the links in the text, a page break; each page titled, in its language; the nav's landmarks and page-list; the package claims only what the pages hold</td></tr>
       <tr><td><code>UA</code></td><td>the tagged PDF paints what the untagged one paints, pixel for pixel; every painting operator tagged or an artifact; the parent tree consistent; headings from H1, none skipped; an /Alt on every figure and formula; the tree read back is the tree written</td></tr>
+      <tr><td><code>FACTS</code></td><td>what an EPUB tells a reading app is what its parts hold: the words of each chapter, the size of the pages; the OCD-EPUB says none</td></tr>
+      <tr><td><code>ORIGIN</code></td><td>every mark of origin is where it should be, in every target; the command counts pages and goes on after a file it cannot read</td></tr>
       <tr><td><code>HOSTILE</code></td><td>broken and malicious containers refused or warned, never read in silence</td></tr>
       <tr><td><code>BOUNDS</code></td><td>once: small hostile inputs cost bounded memory; a foreign locale writes the same bytes; one font program named by 3000 dictionaries is parsed once</td></tr>
       <tr><td><code>ALIGN</code></td><td>once: the reflow bench shares a block's words among every element a model made of it</td></tr>
       <tr><td><code>FORMULA</code></td><td>once: a host's formula pass asks only the pages in a maths font, keeps a formula only where the page's glyphs prove it, as a FORMULA in a MODEL structure that keeps its words; refusals said</td></tr>
       <tr><td><code>ORDER</code></td><td>once: a line a formula's wide space cuts reads as one line, left to right; an uncut region row by row</td></tr>
       <tr><td><code>JPX</code></td><td>once: a JPEG 2000 picture is painted through its <code>/Mask</code></td></tr>
-      <tr><td><code>REDACT</code></td><td>once: a word redacted is gone from the model, the PDF's text and the picture, its echoes with it</td></tr>
+      <tr><td><code>REDACT</code></td><td>once: a word redacted is gone from every output and the picture, with its echoes and what quotes it; the audit sees what a fill, a thick pen or an annotation hides, and nothing plain to see</td></tr>
+      <tr><td><code>TRAITS</code></td><td>once: the facts whose loss shows nowhere else: a field's page, length and duty, the output intent, a dash's phase, who made the document</td></tr>
       <tr><td><code>FORMAT</code></td><td>once: <code>doc/FORMAT.md</code> states the engine's version and names every attribute the corpus' pages hold; every node keeps its name and role, a run its tabs</td></tr>
       <tr><td><code>READ</code></td><td>once: a picture's words, both readings (invisible, redrawn)</td></tr>
       <tr><td><code>CALLER</code></td><td>once: the metadata options reach every OPF and the PDF's /Info; written addresses become links; the reading targets' pictures follow <code>imageMaxDpi</code> / <code>imageQuality</code>, the model keeps every pixel; a picture is stored once however often it is drawn, paletted when it has 256 colours or fewer; a face's subsets are one font unless a character would name two glyphs; the styles target's rules rebuild the headings, a rule wins over bookmarks</td></tr>
