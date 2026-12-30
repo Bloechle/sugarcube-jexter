@@ -9,7 +9,8 @@ JX="java -cp sugarcube-jexter.jar"
 ```
 
 **Contents** · [Convert](#convert) · [Pages](#pages) · [Accessibility](#accessibility) · [Books](#books) · [Structure](#structure)
-· [Redaction](#redaction) · [Scans and photographs](#scans-and-photographs) · [Normalise many PDFs](#normalise-many-pdfs)
+· [Redaction](#redaction) · [What an EPUB tells a reading app](#what-an-epub-tells-a-reading-app) · [Where a file comes from](#where-a-file-comes-from)
+· [Scans and photographs](#scans-and-photographs) · [Normalise many PDFs](#normalise-many-pdfs)
 · [Applications](#applications) · [In your own program](#in-your-own-program) · [Over HTTP](#over-http) · [Options](#options)
 
 ## Convert
@@ -103,6 +104,25 @@ target.
 **Read the result before you publish it.** The audit covers what lies under a zone, under opaque shapes, pen strokes
 and pictures, and under the annotations that hide a page: filled shapes and text boxes, thick ink, dark highlights. It cannot know that a name
 also stands on another page.
+
+## What an EPUB tells a reading app
+
+The package of an EPUB says what a reading app would otherwise have to guess, in standard EPUB 3 metadata. The prefix
+`jexter: https://jexter.ch/vocab/` is declared on the package; an app that does not know it ignores it.
+
+| Property | About | Says |
+|---|---|---|
+| `jexter:words` | each chapter of a reflowable book (`refines` its manifest item) | how many words it shows: progress and reading time by length, not by file |
+| `jexter:size` | a fixed-layout book; each of its pages of another size | the width and height of most pages, as their viewport writes them: room for a page before it is loaded |
+
+```xml
+<meta refines="#chapter-2" property="jexter:words">1234</meta>    <!-- reflowable -->
+
+<meta property="jexter:size">595 842</meta>                       <!-- fixed layout -->
+<meta refines="#page-3" property="jexter:size">842 595</meta>
+```
+
+A word is a run between white space that holds a letter or a digit. An OCD-EPUB says none of this: its [format](FORMAT.md) is its own.
 
 ## Where a file comes from
 

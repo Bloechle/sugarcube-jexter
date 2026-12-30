@@ -182,7 +182,7 @@ public final class EpubWriter {
             String n = safe(f.id());
             EpubPackage.item(fonts, "font-" + n, "fonts/" + n + ".otf", "font/otf", null);
         }
-        return EpubPackage.fixedOpf(doc, uid, css.toString(), fonts.toString(), "", null);
+        return EpubPackage.fixedOpf(doc, uid, css.toString(), fonts.toString(), "", null, null, facts(doc));
     }
 
     /** The package, with what the text layer lets it claim ({@link EpubPackage#fixedAccessibility}). */
@@ -198,7 +198,25 @@ public final class EpubWriter {
         String a11y = EpubPackage.fixedAccessibility(layer.figures(), layer.described(), layer.whole(), layer.headings() > 0,
                 !layer.mathPages().isEmpty(), EpubPackage.pageBreakSource(doc, uid));
         return EpubPackage.fixedOpf(doc, uid, css.toString(), fonts.toString(), "", null,
-                new EpubPackage.Access(a11y, layer.mathPages()));
+                new EpubPackage.Access(a11y, layer.mathPages()), facts(doc));
     }
 
+    // ── what the package tells a reading app ───────────────────────────────────────
+
+    /** The size most pages have, that of each other page, as their viewports write it: a reading app gives a page its room before it
+     *  loads it. */
+    private static String facts(OCDDocument doc) {
+        var sizes = new java.util.LinkedHashMap<String, Integer>();
+        for (OCDPage p : doc.pages()) sizes.merge(size(p), 1, Integer::sum);
+        String most = null;
+        for (var e : sizes.entrySet()) if (most == null || e.getValue() > sizes.get(most)) most = e.getKey();
+        var sb = new StringBuilder(most == null ? "" : EpubPackage.fact(null, "size", most));
+        for (int i = 0; i < doc.pageCount(); i++) {
+            String size = size(doc.page(i));
+            if (!size.equals(most)) sb.append(EpubPackage.fact("page-" + (i + 1), "size", size));
+        }
+        return sb.toString();
+    }
+
+    private static String size(OCDPage p) { return fmt(p.displayWidth()) + " " + fmt(p.displayHeight()); }
 }

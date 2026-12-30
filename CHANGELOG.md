@@ -5,6 +5,11 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
 ## Unreleased
 
+### Added
+
+- **EPUBs tell a reading app** the words of each chapter (reflowable) and the size of the pages (fixed layout)
+  ([usage](doc/USAGE.md#what-an-epub-tells-a-reading-app)). Any other app ignores it.
+
 ### Changed
 
 - **A converted PDF says who made the document.** The program it was made with (`Creator`) and its creation date are the source's.

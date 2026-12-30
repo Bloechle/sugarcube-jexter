@@ -423,6 +423,11 @@ public final class EpubPackage {
      * @return the {@code content.opf}
      */
     public static String fixedOpf(OCDDocument doc, String uid, String head, String resources, String tail, String modified, Access access) {
+        return fixedOpf(doc, uid, head, resources, tail, modified, access, "");
+    }
+
+    /** The same, with what the book tells a reading app: {@code facts}, its {@code jexter:*} {@code <meta>} lines ({@link #fact}). */
+    public static String fixedOpf(OCDDocument doc, String uid, String head, String resources, String tail, String modified, Access access, String facts) {
         var manifest = new StringBuilder();
         var spine = new StringBuilder();
         item(manifest, "nav", "nav.xhtml", "application/xhtml+xml", "nav");
@@ -443,7 +448,7 @@ public final class EpubPackage {
         if (access != null) spine.append("    <itemref idref=\"nav\" linear=\"no\" properties=\"rendition:layout-reflowable\"/>\n");
         manifest.append(tail);
         String metaExtra = (cover ? "<meta name=\"cover\" content=\"cover-image\"/>\n" : "")
-                + dublinCore(doc.meta()) + (access != null ? access.meta() : accessibilityMeta(doc, true));
+                + dublinCore(doc.meta()) + (access != null ? access.meta() : accessibilityMeta(doc, true)) + facts;
         return packageOpf(uid, title(doc), lang(doc), metaExtra, manifest.toString(), spine.toString(), true, modified, access != null);
     }
 
@@ -497,7 +502,7 @@ public final class EpubPackage {
                 <spine toc="ncx">
                 %s</spine>
                 </package>
-                """.formatted(xmlLang ? " xml:lang=\"" + JxText.attr(lang) + "\"" : "", prePaginated ? "" : " " + IBOOKS, JxText.text(uid), JxText.text(title), JxText.text(lang), modified, rendition, metaExtra + JxOrigin.CONTRIBUTOR + JxOrigin.META + "\n", manifest, spine);
+                """.formatted(xmlLang ? " xml:lang=\"" + JxText.attr(lang) + "\"" : "", (prePaginated ? "" : " " + IBOOKS) + (metaExtra.contains(" property=\"jexter:") ? " " + JEXTER : ""), JxText.text(uid), JxText.text(title), JxText.text(lang), modified, rendition, metaExtra + JxOrigin.CONTRIBUTOR + JxOrigin.META + "\n", manifest, spine);
     }
 
     // ── metadata (Dublin Core + accessibility) ──────────────────────────────────
@@ -570,6 +575,19 @@ public final class EpubPackage {
     /** Apple's vocabulary: a reflowable book that embeds fonts says so ({@code ibooks:specified-fonts}), or Books
      *  sets it in its own. Declared on every reflowable package. */
     public static final String IBOOKS = "ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/";
+
+    /** The vocabulary a book uses to tell a reading app what it would have to guess, declared by the packages that use it:
+     *  {@code jexter:words}, the words of a chapter, and {@code jexter:size}, the width and height of the pages. */
+    public static final String JEXTER = "jexter: https://jexter.ch/vocab/";
+
+    /** One fact of the vocabulary ({@link #JEXTER}) as a {@code <meta>} line.
+     *  @param item  the manifest item it is about; {@code null} for the book
+     *  @param name  its name in the vocabulary
+     *  @param value its value
+     *  @return the line */
+    public static String fact(String item, String name, Object value) {
+        return "<meta" + (item == null ? "" : " refines=\"#" + item + "\"") + " property=\"jexter:" + name + "\">" + value + "</meta>\n";
+    }
 
     /**
      * EPUB Accessibility 1.1 discovery metadata of the REFLOWABLE book (the fixed-layout flavours keep

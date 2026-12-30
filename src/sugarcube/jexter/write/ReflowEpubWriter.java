@@ -3,6 +3,7 @@ package sugarcube.jexter.write;
 import sugarcube.jexter.ocd.io.EpubPackage;
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxOrigin;
+import sugarcube.jexter.core.JxText;
 import sugarcube.jexter.core.JxZip;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDIndex;
@@ -140,6 +141,17 @@ public final class ReflowEpubWriter {
         return p.isEmpty() ? "" : " properties=\"" + p.strip() + "\"";
     }
 
+    /** The text a chapter shows: inline elements join their words, every other parts them; a formula's source and a drawing's name
+     *  are not shown. */
+    private static String shown(String html) {
+        String s = UNSEEN.matcher(html).replaceAll(" ");
+        s = INLINE.matcher(s).replaceAll("").replaceAll("<[^>]*>", " ");
+        return ENTITY.matcher(s).replaceAll(m -> m.group(1) == null ? "&" : java.util.regex.Matcher.quoteReplacement(Character.toString(Integer.parseInt(m.group(1)))));
+    }
+    private static final java.util.regex.Pattern UNSEEN = java.util.regex.Pattern.compile("(?s)<(annotation|svg)\\b.*?</\\1>"),
+            INLINE = java.util.regex.Pattern.compile("</?(?:a|em|strong|sup|sub|span|code|semantics|m[a-z]+)\\b[^>]*>"),
+            ENTITY = java.util.regex.Pattern.compile("&(?:#(\\d+)|[a-z]+);");       // a named one stands for a sign, no letter
+
     /** The table of contents: every heading of the book at its level, reached by its anchor; a chapter with
      *  no heading is one entry at the top level, under its title. */
     private static List<EpubPackage.TocEntry> toc(List<HtmlWriter.Chapter> chapters) {
@@ -181,7 +193,9 @@ public final class ReflowEpubWriter {
         for (var e : assetMime.entrySet())
             manifest.append("    <item id=\"asset-").append(a++).append("\" href=\"").append(e.getKey())
                     .append("\" media-type=\"").append(e.getValue()).append("\"/>\n");
+        var facts = new StringBuilder();                          // the words of each chapter: a reading app weighs it by its length
         for (HtmlWriter.Chapter c : chapters) {
+            facts.append(EpubPackage.fact(safe(c.id()), "words", JxText.words(shown(c.html()))));
             manifest.append("    <item id=\"").append(safe(c.id())).append("\" href=\"").append(c.id())
                     .append(".xhtml\" media-type=\"application/xhtml+xml\"")
                     .append(properties(c.html())).append("/>\n");
@@ -190,7 +204,7 @@ public final class ReflowEpubWriter {
         spine.append("    <itemref idref=\"nav\" linear=\"no\"/>\n");   // the landmarks lead to its contents: a spine item, out of the reading order, last
         String coverMeta = hasCover ? "<meta name=\"cover\" content=\"cover-image\"/>\n" : "";
         String metaExtra = coverMeta + EpubPackage.dublinCore(doc.meta()) + accessibility(doc, uid, hasPages(chapters), book)
-                + (fonts ? "<meta property=\"ibooks:specified-fonts\">true</meta>\n" : "");
+                + (fonts ? "<meta property=\"ibooks:specified-fonts\">true</meta>\n" : "") + facts;
         String opf = EpubPackage.packageOpf(uid, EpubPackage.title(doc), EpubPackage.lang(doc),
                 metaExtra, manifest.toString(), spine.toString(), false);   // reflowable
         zip.deflated(OPF + "content.opf", opf);

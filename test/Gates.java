@@ -84,6 +84,9 @@
 //             never hidden, opened by the page break; each page titled with its number and in its language; the nav's
 //             landmarks and page-list; the package claims what the pages hold — conformance (WCAG Level A, never AA,
 //             never certified) and textual sufficiency only when every figure is described.
+//   FACTS     what the EPUBs tell a reading app (the « jexter: » vocabulary, declared where it is used, never in the OCD-EPUB): the
+//             words of each chapter of the reflowable one; the size most pages of the fixed one have and that of each other page, as
+//             its viewport says it.
 //   ORIGIN    every page of a written PDF, every XHTML member and style sheet of an EPUB, and the metadata of both, carry
 //             every mark of origin (core.JxOrigin), and a file jexter did not write reads as unmarked. The command says how many
 //             pages are its own, goes on after a file it cannot read, and knows a mark whatever its spaces and quotes.
@@ -262,6 +265,7 @@ public final class Gates {
             gate("TABLES",   () -> tables(pdf.getName(), model, src));
             gate("REFLOW",   () -> reflow(pdf.getName(), model, src));
             gate("FIXED",    () -> fixed(pdf.getName(), model, src));
+            gate("FACTS",    () -> facts(pdf.getName(), model, src));
             gate("HOSTILE",  () -> hostile(ocd, tmp));
             gate("UA",       () -> ua(src, model));
             gate("ORIGIN",   () -> origin(src, tmp));
@@ -826,6 +830,63 @@ public final class Gates {
         for (int p = 1; p <= model.pageCount(); p++)
             if (!nav.contains(String.format("<a href=\"pages/page-%03d.xhtml#page-%d\">%d</a>", p, p, p))) { bad.add("the page-list misses page " + p); break; }
         return bad;
+    }
+
+    // ── FACTS: what a reading app is told ──
+    private static List<String> facts(String name, OCDDocument model, byte[] src) throws Exception {
+        List<String> bad = new ArrayList<>();
+        String vocabulary = "jexter: https://jexter.ch/vocab/";
+        if (member(to(src, "ocd"), ".opf").contains("jexter:")) bad.add("the OCD-EPUB's package speaks the reading app's vocabulary");
+        for (String t : List.of("epub", "epub textLayer", "epub-reflow")) {
+            Map<String, byte[]> m = entries(Conversion.convert(src, t.split(" ")[0], t.contains(" ") ? Map.of("textLayer", "true") : Map.<String, String>of()).bytes());
+            org.w3c.dom.Element opf = xml(m.get("OEBPS/content.opf")).getDocumentElement();
+            if (!(" " + opf.getAttribute("prefix")).contains(" " + vocabulary)) { bad.add(t + ": the vocabulary is not declared"); continue; }
+            Map<String, String> said = new HashMap<>();                                   // property#item → value
+            var metas = opf.getElementsByTagNameNS("*", "meta");
+            for (int i = 0; i < metas.getLength(); i++) {
+                var e = (org.w3c.dom.Element) metas.item(i);
+                if (e.getAttribute("property").startsWith("jexter:") && said.put(e.getAttribute("property") + e.getAttribute("refines"), e.getTextContent()) != null)
+                    bad.add(t + ": said twice: " + e.getAttribute("property") + e.getAttribute("refines"));
+            }
+            Map<String, Integer> sizes = new HashMap<>();
+            var items = opf.getElementsByTagNameNS("*", "item");
+            int words = 0, parts = 0;
+            for (int i = 0; i < items.getLength(); i++) {
+                var e = (org.w3c.dom.Element) items.item(i);
+                String id = e.getAttribute("id"), count = said.remove("jexter:words#" + id);
+                if (!id.matches("(page|chapter)-\\d+")) { if (count != null) bad.add(t + ": words of " + id); continue; }
+                parts++;
+                if ((count != null) != t.equals("epub-reflow")) { bad.add(t + ": words said of " + id + ": " + count); continue; }
+                byte[] part = m.get("OEBPS/" + e.getAttribute("href"));
+                if (count != null) {
+                    words += Integer.parseInt(count);
+                    long read = Arrays.stream(seen(xml(part).getElementsByTagName("body").item(0)).split("[\\s\\u00A0\\u202F]+")).filter(w -> w.codePoints().anyMatch(Character::isLetterOrDigit)).count();
+                    if (read != Integer.parseInt(count)) bad.add(t + ": " + id + " says " + count + " words and shows " + read);
+                } else {
+                    var port = java.util.regex.Pattern.compile("content=\"width=([\\d.]+), height=([\\d.]+)\"").matcher(new String(part, StandardCharsets.UTF_8));
+                    String size = port.find() ? port.group(1) + " " + port.group(2) : "none", own = said.remove("jexter:size#" + id);
+                    sizes.merge(size, 1, Integer::sum);
+                    if (own != null && own.equals(said.get("jexter:size"))) bad.add(t + ": " + id + " says again the size of most");
+                    if (!size.equals(own != null ? own : said.get("jexter:size"))) bad.add(t + ": " + id + " is " + size + ", said " + own + " / " + said.get("jexter:size"));
+                }
+            }
+            String most = said.remove("jexter:size");
+            if (!t.equals("epub-reflow") && !Objects.equals(sizes.get(most), Collections.max(sizes.values()))) bad.add(t + ": " + most + " is not the size of most pages");
+            if (parts == 0 || !said.isEmpty()) bad.add(t + ": " + parts + " parts, and facts about nothing: " + said);
+            if (name.equals("doc_secret.pdf") && t.equals("epub-reflow") && words != 30) bad.add(t + ": 30 words are counted " + words);
+        }
+        return bad;
+    }
+
+    /** The words an XHTML element shows: inline elements join their text, every other parts it; a formula's source is not shown. */
+    private static String seen(org.w3c.dom.Node n) {
+        if (n.getNodeType() == org.w3c.dom.Node.TEXT_NODE) return n.getNodeValue();
+        String tag = n.getLocalName() == null ? "" : n.getLocalName();
+        if (Set.of("annotation", "svg").contains(tag)) return " ";
+        StringBuilder sb = new StringBuilder();
+        for (var c = n.getFirstChild(); c != null; c = c.getNextSibling()) sb.append(seen(c));
+        boolean inline = Set.of("a", "em", "strong", "sup", "sub", "span", "code", "math", "semantics").contains(tag) || tag.matches("m[a-z]+");
+        return inline ? sb.toString() : " " + sb + " ";
     }
 
     /** The words the text layer writes for {@code s} on page {@code p}, white space gone, in the order it writes them: a

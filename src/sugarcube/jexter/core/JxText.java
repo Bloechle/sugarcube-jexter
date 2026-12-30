@@ -10,6 +10,19 @@ public final class JxText {
     /** Collapse all whitespace runs to single spaces and trim — the one text-normalisation helper. */
     public static String collapse(String s) { return s == null ? "" : s.replaceAll("\\s+", " ").strip(); }
 
+    /** How many words {@code s} holds: runs between white space, those of a letter or a digit at least. */
+    public static int words(String s) {
+        int n = 0;
+        boolean open = false;                                     // in a run that has shown a letter or a digit
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) open = false;
+            else if (!open && Character.isLetterOrDigit(cp)) { open = true; n++; }
+        }
+        return n;
+    }
+
     /** A language as BCP 47 writes it, from what a file says: {@code en_US} is {@code en-US}. Blank when it is no tag: « English »
      *  names a language to a person, and to no reading system. */
     public static String language(String s) {
