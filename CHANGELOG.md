@@ -28,6 +28,8 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 - The fonts of a reflowable EPUB keep the statement of their licence (SIL Open Font License), and font tools read them.
 - `NOTICE` names everything the jar holds, with its version, its address, its licence and what was changed.
 - `--addFont` works again on a command line.
+- The fixed-layout EPUB without a text layer claims only what its pages hold: no headings, no text alternatives, and that its text
+  suffices only when every page has some and none shows a picture.
 - A form field whose widget does not name its page is kept, with its value.
 - A tagged PDF made by a browser keeps its headings and paragraphs when its blocks sit in nested groups (a `div` in a `div`). They were read
   as one paragraph.

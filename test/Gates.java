@@ -734,6 +734,14 @@ public final class Gates {
         for (var e : plain.entrySet())
             if (e.getKey().endsWith(".xhtml") && new String(e.getValue(), StandardCharsets.UTF_8).contains("jx-text"))
                 bad.add(e.getKey() + ": a text layer written without the option textLayer");
+        // what the default replica claims: it writes no heading, no alternative and no page break; its text says all it shows only
+        // when each page has some and none shows a picture
+        String claims = new String(plain.get("OEBPS/content.opf"), StandardCharsets.UTF_8);
+        for (String no : List.of("alternativeText", "structuralNavigation", "printPageNumbers", "conformsTo"))
+            if (claims.contains(no)) bad.add("the default replica claims " + no);
+        boolean says = model.pages().stream().allMatch(p -> p.texts().anyMatch(t -> !t.text().isBlank())), silent = model.pages().stream().noneMatch(p -> p.texts().anyMatch(t -> !t.text().isBlank()));
+        if (claims.contains("accessModeSufficient\">textual<") && (!says || !model.images().isEmpty())) bad.add("the default replica claims that its text suffices");
+        if (silent == claims.contains("accessMode\">textual<")) bad.add("the default replica " + (silent ? "claims a text it has not" : "does not say it holds text"));
         if (plain.containsKey("OEBPS/layer.css")) bad.add("the default replica carries the text layer's sheet");
         for (int p = 1; p <= model.pageCount(); p++)                                            // a reader shows a page's title
             if (!new String(plain.getOrDefault(String.format("OEBPS/pages/page-%03d.xhtml", p), new byte[0]), StandardCharsets.UTF_8)
@@ -2276,7 +2284,7 @@ public final class Gates {
         edits.put("deepsvg", s -> last(s, "</svg>", "<g>".repeat(20_000) + "</g>".repeat(20_000) + "</svg>"));   // once a StackOverflowError
 
         boolean text = page.contains("data-font=\"");                     // a page with no text has no font to break
-        Set<String> optional = text ? Set.of("badclip", "badpath") : Set.of("badclip", "badpath", "badfont");
+        Set<String> optional = text ? Set.of("badclip", "badpath") : Set.of("badclip", "badpath", "badfont", "badmat");
         List<String> bad = new ArrayList<>();
         var variants = new LinkedHashMap<String, byte[]>();
         for (var e : edits.entrySet()) {

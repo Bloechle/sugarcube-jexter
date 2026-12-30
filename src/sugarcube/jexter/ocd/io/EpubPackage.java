@@ -544,31 +544,26 @@ public final class EpubPackage {
         return sb.toString();
     }
 
-    /** EPUB Accessibility 1.1 / schema.org discovery metadata. {@code pageList} reflects whether the
-     *  navigation exposes a page-list (the replica's pages, or the reflow book's marks of the source pages) —
-     *  only then are print page numbers claimed. */
+    /** EPUB Accessibility 1.1 / schema.org discovery metadata of a REPLICA without a text layer: each page its picture, with the
+     *  text the picture holds. What it claims is what the pages hold: no heading, no text alternative and no page break is written
+     *  in them; the text suffices only when every page has some and none shows a picture. {@code pageList}: whether the
+     *  navigation exposes a page-list. */
     public static String accessibilityMeta(OCDDocument doc, boolean pageList) {
-        boolean hasImages = !doc.images().isEmpty();
-        boolean hasStruct = doc.structure() != null && !doc.structure().isEmpty();
-        boolean hasAlt    = hasAlt(doc.structure());
+        long said = doc.pages().stream().filter(p -> p.texts().anyMatch(t -> !t.text().isBlank())).count();
+        boolean pictures = !doc.images().isEmpty() || hasFigure(doc.structure());
         var sb = new StringBuilder();
-        sb.append("<meta property=\"schema:accessMode\">textual</meta>\n");
-        if (hasImages) sb.append("<meta property=\"schema:accessMode\">visual</meta>\n");
-        if (!hasImages || hasAlt) sb.append("<meta property=\"schema:accessModeSufficient\">textual</meta>\n");
-        if (hasImages)            sb.append("<meta property=\"schema:accessModeSufficient\">textual,visual</meta>\n");
-        if (hasStruct) {
-            sb.append("<meta property=\"schema:accessibilityFeature\">structuralNavigation</meta>\n");
-            sb.append("<meta property=\"schema:accessibilityFeature\">tableOfContents</meta>\n");
-        }
-        if (pageList) sb.append("<meta property=\"schema:accessibilityFeature\">printPageNumbers</meta>\n");
-        if (hasAlt) sb.append("<meta property=\"schema:accessibilityFeature\">alternativeText</meta>\n");
-        sb.append("<meta property=\"schema:accessibilityHazard\">none</meta>\n");
-        String base = hasStruct ? "Structurally navigable (headings, reading order)"
-                                : (pageList ? "Page-level navigation" : "Linear reading order");
-        sb.append("<meta property=\"schema:accessibilitySummary\">")
-          .append(base).append(pageList ? " with page-list." : ".")
-          .append(hasAlt ? " Images include text alternatives." : "")
-          .append("</meta>\n");
+        java.util.function.BiConsumer<String, String> meta = (k, v) -> sb.append("<meta property=\"").append(k).append("\">").append(v).append("</meta>\n");
+        if (said > 0) meta.accept("schema:accessMode", "textual");
+        if (pictures || said < doc.pageCount()) meta.accept("schema:accessMode", "visual");
+        if (said == doc.pageCount() && !pictures) meta.accept("schema:accessModeSufficient", "textual");
+        else meta.accept("schema:accessModeSufficient", said > 0 ? "textual,visual" : "visual");
+        meta.accept("schema:accessibilityFeature", "tableOfContents");
+        if (pageList) meta.accept("schema:accessibilityFeature", "pageNavigation");
+        meta.accept("schema:accessibilityHazard", "none");
+        meta.accept("schema:accessibilitySummary", "A fixed-layout replica of its source: each page is the picture of the source's page"
+                + (said == doc.pageCount() ? ", its text real text" : said > 0 ? "; some pages hold no text" : " and holds no text")
+                + ". A table of contents" + (pageList ? " and a page list lead" : " leads") + " to its pages."
+                + (pictures ? " Its pictures have no text alternative." : ""));
         return sb.toString();
     }
 
@@ -661,11 +656,8 @@ public final class EpubPackage {
         return uid.startsWith("urn:isbn:") ? uid : title(doc) + ", PDF " + doc.id();
     }
 
-    private static boolean hasAlt(OCDStructNode s) {
-        if (s == null) return false;
-        if (!s.alt().isBlank()) return true;
-        for (OCDStructNode c : s.children()) if (hasAlt(c)) return true;
-        return false;
+    private static boolean hasFigure(OCDStructNode s) {
+        return s != null && (s.type() == OCDStructNode.Type.FIGURE || s.children().stream().anyMatch(EpubPackage::hasFigure));
     }
 
     // ── small helpers ────────────────────────────────────────────────────────────

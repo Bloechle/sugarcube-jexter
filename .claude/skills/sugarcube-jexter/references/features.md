@@ -54,6 +54,7 @@ and Unicode mapping, not glyph drawing.
 | `doc_metadata` | Info dictionary: title, author, subject, keywords; its creator, producer and creation date (TRAITS) |
 | `doc_secret` | a name to redact, and bookmarks that quote it (REDACT) |
 | `doc_covered` | text hidden by a thick pen and by four kinds of annotation, and six lines plain to see beside them (REDACT) |
+| `text_outlined` | letters drawn as shapes: a page that shows words and holds none (FIXED) |
 | `doc_traits` | facts whose loss shows nowhere else: a field whose widget names no page (TRAITS) |
 | `doc_addresses` | an e-mail and web addresses written in the text, one already linked by the source (CALLER: `detectLinks`, the metadata options) |
 | `doc_ruled_table` | a table ruled as pdfTeX does (each rule a filled box): its words stay text, and it reads as a TABLE (TABLES) |

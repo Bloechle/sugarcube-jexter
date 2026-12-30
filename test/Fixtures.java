@@ -110,6 +110,7 @@ final class Fixtures {
         FEATURES.put("doc_secret", (Whole) Fixtures::secret);
         FEATURES.put("doc_covered", (Whole) Fixtures::covered);
         FEATURES.put("doc_traits", (Whole) Fixtures::traits);
+        FEATURES.put("text_outlined", (Whole) Fixtures::outlined);
         FEATURES.put("doc_addresses", (Whole) Fixtures::addresses);
         FEATURES.put("doc_link_targets", (Whole) Fixtures::linkTargets);
         FEATURES.put("doc_table_grid", (Whole) Fixtures::tableGrid);
@@ -2387,6 +2388,25 @@ final class Fixtures {
             text(cs, f, 8, 15 * MM, H - 50 * MM, "Two widths");                  // a one-line item: the text's line
             for (int i = 0; i < left.length; i++) text(cs, f, 8, 15 * MM, H - 60 * MM - i * 10, left[i]);
             for (int i = 0; i < right.length; i++) text(cs, f, 8, 15 * MM + 74 * MM, H - 60 * MM - i * 10, right[i]);
+        }
+    }
+
+    /** A page whose letters are drawn as shapes, as a drawing program exports them: it shows words and holds none. */
+    private static void outlined(Doc d) throws IOException {
+        try (var cs = d.page(A4); var ttf = new org.apache.fontbox.ttf.TTFParser().parse(new org.apache.pdfbox.io.RandomAccessReadBuffer(liberation()))) {
+            float x = 72;
+            for (char c : "Shapes".toCharArray()) {
+                double[] p = new double[6];
+                for (var it = ttf.getPath(String.valueOf(c)).getPathIterator(java.awt.geom.AffineTransform.getTranslateInstance(0, 0)); !it.isDone(); it.next())
+                    switch (it.currentSegment(p)) {
+                        case java.awt.geom.PathIterator.SEG_MOVETO -> cs.moveTo(x + (float) p[0] / 80, 700 + (float) p[1] / 80);
+                        case java.awt.geom.PathIterator.SEG_CLOSE  -> cs.closePath();
+                        case java.awt.geom.PathIterator.SEG_LINETO -> cs.lineTo(x + (float) p[0] / 80, 700 + (float) p[1] / 80);
+                        default -> cs.lineTo(x + (float) p[2] / 80, 700 + (float) p[3] / 80);       // a curve's chord will do
+                    }
+                cs.fill();
+                x += ttf.getAdvanceWidth(ttf.nameToGID(String.valueOf(c))) / 80f;
+            }
         }
     }
 
