@@ -1,5 +1,7 @@
 package sugarcube.jexter.ocd.model;
 
+import sugarcube.jexter.core.JxText;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -127,7 +129,7 @@ public final class OCDStructNode {
     public String     text()              { return text; }
     public OCDStructNode  text(String v)      { this.text = v == null ? "" : v; return this; }
     public String     lang()              { return lang; }
-    public OCDStructNode  lang(String v)      { this.lang = v == null ? "" : v; return this; }
+    public OCDStructNode  lang(String v)      { this.lang = JxText.language(v); return this; }
     public String     alt()               { return alt; }
     public OCDStructNode  alt(String v)       { this.alt = v == null ? "" : v; return this; }
     public String     math()              { return math; }

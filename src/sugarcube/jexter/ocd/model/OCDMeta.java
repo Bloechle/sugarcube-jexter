@@ -1,5 +1,7 @@
 package sugarcube.jexter.ocd.model;
 
+import sugarcube.jexter.core.JxText;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +38,7 @@ public final class OCDMeta {
     public String  producer()         { return producer; }
     public OCDMeta producer(String v) { this.producer = nz(v); return this; }
     public String  language()         { return language; }
-    public OCDMeta language(String v) { this.language = nz(v); return this; }
+    public OCDMeta language(String v) { this.language = JxText.language(v); return this; }
     public String  created()         { return created; }
     public OCDMeta created(String v) { this.created = nz(v); return this; }
     public String  modified()         { return modified; }

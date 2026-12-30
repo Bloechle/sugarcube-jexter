@@ -10,6 +10,7 @@ import sugarcube.jexter.pdfimport.PdfImporter;
 import sugarcube.jexter.core.JxColor;
 import sugarcube.jexter.core.JxLog;
 import sugarcube.jexter.core.JxStringer;
+import sugarcube.jexter.core.JxText;
 import sugarcube.jexter.ocd.analysis.AnalysisStages;
 import sugarcube.jexter.ocd.analysis.StyleRoles;
 import sugarcube.jexter.ocd.io.OCDReader;
@@ -114,7 +115,10 @@ public final class Conversion {
         String v;
         if (!(v = o.get(ConvertOptions.TITLE)).isBlank())       m.title(v.trim());
         if (!(v = o.get(ConvertOptions.DESCRIPTION)).isBlank()) m.subject(v.trim());
-        if (!(v = o.get(ConvertOptions.LANGUAGE)).isBlank())    m.language(v.trim());
+        if (!(v = o.get(ConvertOptions.LANGUAGE)).isBlank()) {
+            if (JxText.language(v).isEmpty()) JxLog.warn(Conversion.class, "language « " + v + " » is no BCP 47 tag (en, fr-CH): left as it was");
+            else m.language(v);
+        }
         if (!(v = o.get(ConvertOptions.PUBLISHER)).isBlank())   m.custom("publisher", v.trim());
         if (!(v = o.get(ConvertOptions.IDENTIFIER)).isBlank())  m.custom("identifier", v.trim());
         if (!(v = o.get(ConvertOptions.RIGHTS)).isBlank())      m.custom("rights", v.trim());

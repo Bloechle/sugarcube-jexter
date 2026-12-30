@@ -10,6 +10,14 @@ public final class JxText {
     /** Collapse all whitespace runs to single spaces and trim — the one text-normalisation helper. */
     public static String collapse(String s) { return s == null ? "" : s.replaceAll("\\s+", " ").strip(); }
 
+    /** A language as BCP 47 writes it, from what a file says: {@code en_US} is {@code en-US}. Blank when it is no tag: « English »
+     *  names a language to a person, and to no reading system. */
+    public static String language(String s) {
+        String t = s == null ? "" : s.strip().replaceFirst("[.@].*", "").replace('_', '-');
+        if (!t.matches("[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*")) return "";
+        try { new java.util.Locale.Builder().setLanguageTag(t); return t; } catch (java.util.IllformedLocaleException e) { return ""; }
+    }
+
     /** Does this text read RIGHT to LEFT? Arabic, Hebrew, Syriac, Thaana. Strong characters only —
      *  digits, punctuation and spaces are neutral and take the direction of what surrounds them, so a run
      *  of "1998" is called neither way. A mixed run answers by majority. */

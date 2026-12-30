@@ -2945,6 +2945,8 @@ public final class Gates {
                     || !"What it is about".equals(info.getSubject()))
                 bad.add("pdf: /Info " + info.getTitle() + " / " + info.getAuthor() + " / " + info.getSubject());
         }
+        for (String[] l : new String[][] { { "en_US", "en-US" }, { " zh_Hans_CN ", "zh-Hans-CN" }, { "de-DE", "de-DE" }, { "English", "" }, { "fr_CH.UTF-8", "fr-CH" }, { "x", "" } })
+            if (!new OCDMeta().language(l[0]).language().equals(l[1]) || !new OCDStructNode().lang(l[0]).lang().equals(l[1])) bad.add("the language « " + l[0] + " » is not read « " + l[1] + " »");
         if (!member(to(src, "epub"), ".opf").contains(">Fixture doc_addresses</dc:title>"))
             bad.add("with no option, the source's title is lost");
 
