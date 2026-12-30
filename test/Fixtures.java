@@ -107,6 +107,7 @@ final class Fixtures {
         FEATURES.put("page_mediabox_cropbox", (Whole) Fixtures::cropBox);
         FEATURES.put("doc_outline_links", (Whole) Fixtures::outlineLinks);
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
+        FEATURES.put("doc_secret", (Whole) Fixtures::secret);
         FEATURES.put("doc_addresses", (Whole) Fixtures::addresses);
         FEATURES.put("doc_link_targets", (Whole) Fixtures::linkTargets);
         FEATURES.put("doc_table_grid", (Whole) Fixtures::tableGrid);
@@ -2385,6 +2386,28 @@ final class Fixtures {
             for (int i = 0; i < left.length; i++) text(cs, f, 8, 15 * MM, H - 60 * MM - i * 10, left[i]);
             for (int i = 0; i < right.length; i++) text(cs, f, 8, 15 * MM + 74 * MM, H - 60 * MM - i * 10, right[i]);
         }
+    }
+
+    /** A name to redact, and the bookmarks that quote it: the line itself, and a title of another page. */
+    private static void secret(Doc d) throws IOException {
+        PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        try (var cs = d.page(A4)) {
+            text(cs, font, 14, 72, 700, "Public line before.");
+            text(cs, font, 11, 72, 680, "The files of the month are kept at the office, open to all every morning.");
+            text(cs, font, 14, 72, 600, "SECRET John Doe 1234");
+            text(cs, font, 14, 72, 500, "Public line after.");
+        }
+        try (var cs = d.page(A4)) {
+            text(cs, font, 14, 72, 700, "Public file of the month");
+        }
+        PDPage p1 = d.pdf.getPage(0), p2 = d.pdf.getPage(1);
+        PDDocumentOutline outline = new PDDocumentOutline();
+        PDOutlineItem quoted = item("SECRET John Doe 1234", p1, 614);
+        quoted.addLast(item("Public line after.", p1, 514));
+        outline.addLast(item("Public line before.", p1, 714));
+        outline.addLast(quoted);
+        outline.addLast(item("File of John Doe", p2, 714));
+        d.pdf.getDocumentCatalog().setDocumentOutline(outline);
     }
 
     private static void metadata(Doc d) throws IOException {

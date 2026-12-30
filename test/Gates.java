@@ -44,6 +44,8 @@
 //   LAYERS    a layer switched off is painted and read out by no projection (pdf, epub, md, html), a layer
 //             left on by every one — once the clean PDF of a privacy check SHOWED a hidden draft layer, in
 //             blue, and every text target read it out.
+//   REDACT    once: what a zone removes is gone from every output, with what quotes it (a bookmark, its children kept; an
+//             alt, a MathML), a halo and a shadow with their word; the audit tells white on white from white on a disc.
 //   FIGURES   every picture the body shows is a FIGURE of the structure the writers read (a tagged PDF's
 //             own tree aside; a panel holding copy is that copy's, no figure), and the reflow book draws each one: a <figure> always holds its <img> —
 //             once, 81 of 83 documents with pictures lost every one in the reflowable EPUB.
@@ -1318,7 +1320,42 @@ public final class Gates {
                 if (odd > 0) bad.add(word + ": " + odd + " pixels of the zone show something");
             }
         }
+        // what quotes the removed words goes with them: bookmarks (their children kept), a figure's alt, a formula's MathML
+        for (String zones : List.of("1:60,590,300,30", "1:122,590,60,30")) {                 // the line; « John Doe » alone
+            OCDDocument doc = PdfImporter.convert(CORPUS.resolve("doc_secret.pdf").toFile());
+            var formula = new OCDStructNode(OCDStructNode.Type.FORMULA).math("<math><mi>John</mi></math>").alt("John");
+            var line = doc.page(0).texts().filter(t -> t.text().contains("John")).findFirst().orElseThrow();
+            doc.structure().add(formula.addRef(0, line.id()));
+            doc.structure().add(new OCDStructNode(OCDStructNode.Type.FIGURE).alt("The badge of John Doe"));
+            for (String t : List.of("pdf", "epub", "epub-reflow", "ocd", "md", "html")) {
+                String out = said(Conversion.convert(doc, t, Map.of("redact", zones, "selectable", "true")).bytes());
+                if (out.contains("John") || out.contains("Doe")) bad.add("a redaction leaves the name in " + t);
+                if (!t.equals("md") && !t.equals("html") && !out.contains("Public line after.")) bad.add(t + ": the redaction lost the bookmark under the one it drops");
+            }
+        }
+        byte[] ocd = to(Files.readAllBytes(CORPUS.resolve("doc_secret.pdf")), "ocd");
+        Map<String, byte[]> whole = entries(ocd), patch = entries(Conversion.convert(ocd, "patch", Map.of("redact", "1:60,590,300,30")).bytes());
+        whole.putAll(patch);
+        for (var e : whole.entrySet()) if (new String(e.getValue(), StandardCharsets.UTF_8).contains("John")) bad.add("a patched container keeps the name in " + e.getKey());
+        OCDDocument pictured = PdfImporter.convert(CORPUS.resolve("tagged_figure.pdf").toFile());
+        if (said(Conversion.convert(pictured, "ocd", Map.of("redact", "1:60,520,50,50")).bytes()).contains("A gradient")) bad.add("the alt of a figure redacted in part is kept");
         return bad;
+    }
+
+    /** Everything a file says in clear: a PDF's text and bookmarks, else its text or its members' ({@code UTF-8}). */
+    private static String said(byte[] file) throws Exception {
+        if (file[0] == 'P') {
+            StringBuilder all = new StringBuilder();
+            for (var e : entries(file).entrySet()) all.append(e.getKey()).append('\n').append(new String(e.getValue(), StandardCharsets.UTF_8));
+            return all.toString();
+        }
+        if (file[0] != '%') return new String(file, StandardCharsets.UTF_8);
+        try (PDDocument pdf = Loader.loadPDF(file)) {
+            List<String> marks = new ArrayList<>();
+            var outline = pdf.getDocumentCatalog().getDocumentOutline();
+            if (outline != null) for (PDOutlineItem o : outline.children()) bookmarks(pdf, o, marks);
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf) + marks;
+        }
     }
 
     // ── FORMAT: the document says what the engine writes ──

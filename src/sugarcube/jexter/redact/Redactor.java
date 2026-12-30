@@ -13,6 +13,7 @@ import sugarcube.jexter.ocd.model.OCDBreak;
 import sugarcube.jexter.ocd.model.OCDImage;
 import sugarcube.jexter.ocd.model.OCDMeta;
 import sugarcube.jexter.ocd.model.OCDNode;
+import sugarcube.jexter.ocd.model.OCDOutline;
 import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDParagraph;
 import sugarcube.jexter.ocd.model.OCDPath;
@@ -56,8 +57,11 @@ import static sugarcube.jexter.redact.RedactionAudit.Report;
  *       fresh resource ref: a shared image is never altered for its other placements). An image that cannot be
  *       decoded is an error, never a silent leave-alone.</li>
  *   <li><b>Annotations, links, form fields</b> whose rect touches it — the {@code /Redact} marks included, now applied.</li>
- *   <li><b>Structure text</b> — a logical node's denormalized {@link OCDStructNode#text} is cleared when it references
- *       a touched node; refs to deleted nodes are dropped.</li>
+ *   <li><b>Structure text</b> — a logical node's own words ({@link OCDStructNode#text}, {@code alt}, {@code math}) are cleared when
+ *       it, or what it holds, references a touched node, or when they quote what was removed; refs to deleted nodes are
+ *       dropped.</li>
+ *   <li><b>Bookmarks</b> — one that quotes what was removed, or that leads into the zone, is dropped; its children take
+ *       its place.</li>
  * </ul>
  * Then the mark — one opaque box — is painted <em>under</em> everything ({@code z} below the page's lowest
  * node): the conventional look, and a background to the audit rather than a cover.
@@ -68,8 +72,7 @@ import static sugarcube.jexter.redact.RedactionAudit.Report;
  * and the box itself keeps its colour and is sent to the bottom of the paint order. Pixel-identical, since
  * nothing the box covered survives: a badly redacted PDF is repaired without changing its look.
  *
- * <p>Out of scope: metadata and outline titles (they may quote redacted text — that is a purge of document
- * members, not a rectangle) and font programs (glyph outlines are not content).
+ * <p>Out of scope: metadata (it may quote redacted text: {@link #purgeMeta}) and font programs (glyph outlines are not content).
  */
 public final class Redactor {
 
@@ -258,7 +261,7 @@ public final class Redactor {
 
     /** Purge the metadata a redacted document must not carry: title, subject, authors, keywords and every custom
      *  field (they routinely quote the very names a page redacts). Producer, dates and language stay — they name
-     *  nothing. The outline is left as is: its titles are page content the redaction of that page removes. */
+     *  nothing. The bookmarks are {@link #apply}'s: what they quote goes with it. */
     public static void purgeMeta(OCDDocument doc) {
         OCDMeta m = doc.meta();
         m.title("").subject("");
@@ -279,13 +282,17 @@ public final class Redactor {
     public static Report apply(OCDDocument doc, Zones zones, Integer fill) throws IOException {
         if (zones.byPage().containsKey(1)) doc.dropCover();           // the cover read back shows page 1 unredacted
         Set<String> shown = doc.shownImages();
+        Gone gone = new Gone();
         for (Map.Entry<Integer, List<Zone>> e : zones.byPage().entrySet()) {
             OCDPage page = doc.page(e.getKey() - 1);
             if (page == null) throw new IllegalArgumentException("no page " + e.getKey());
             Touched t = new Touched();
-            for (Zone z : e.getValue()) redact(doc, page, z, fill != null ? fill : z.fillOr(BLACK), t);
+            for (Zone z : e.getValue()) redact(doc, page, z, fill != null ? fill : z.fillOr(BLACK), t, gone.on(e.getKey() - 1));
             purge(doc, e.getKey() - 1, t);
         }
+        gone.settle(doc);
+        for (OCDStructure s : doc.structures()) if (s.root() != null) forget(s.root(), gone);
+        forget(doc.outline(), gone, zones);
         doc.dropUnseen(shown);                                        // the originals of what was painted anew
         IdStamper.fill(doc);                                          // the new boxes get their ids from the one authority
         Report proof = RedactionAudit.audit(doc);
@@ -301,10 +308,11 @@ public final class Redactor {
         void alter(OCDNode n)  { altered.add(n.id()); }
     }
 
-    private static void redact(OCDDocument doc, OCDPage page, Zone z, int fill, Touched t) throws IOException {
+    private static void redact(OCDDocument doc, OCDPage page, Zone z, int fill, Touched t, StringBuilder gone) throws IOException {
         JxRect zone = z.rect();
         OCDNode cover = z.box() == null ? null : page.nodes().filter(n -> z.box().equals(n.id())).findFirst().orElse(null);
         float ceiling = cover == null ? Float.MAX_VALUE : cover.z();
+        page.texts().filter(x -> x.z() < ceiling).forEach(x -> gone.append(RedactionAudit.covered(x, zone)).append(' '));
         cut(doc, page.content(), zone, ceiling, fill, t);
         page.annotations().removeIf(a -> touches(a.rect(), zone));
         page.links().removeIf(l -> touches(l.rect(), zone));
@@ -432,15 +440,78 @@ public final class Redactor {
 
     // ── the logical layer ───────────────────────────────────────────────────────
 
-    /** Denormalized structure text is a copy of page text: clear it wherever an altered node is referenced, and
-     *  forget the references to removed nodes. */
+    /** A node's own words — its denormalized text, its alt, its MathML — say what the page says: clear them wherever an
+     *  altered or removed node is referenced, by the node or by what it describes, and forget the references to removed nodes. */
     private static void purge(OCDDocument doc, int pageIndex, Touched t) {
         for (OCDStructure s : doc.structures()) if (s.root() != null) purge(s.root(), pageIndex, t);
     }
 
-    private static void purge(OCDStructNode n, int page, Touched t) {
-        if (n.refs().stream().anyMatch(r -> r.page() == page && t.altered.contains(r.nodeId()))) n.text("");
+    private static boolean purge(OCDStructNode n, int page, Touched t) {
+        boolean own = n.refs().stream().anyMatch(r -> r.page() == page && (t.altered.contains(r.nodeId()) || t.removed.contains(r.nodeId())));
         n.refs().removeIf(r -> r.page() == page && t.removed.contains(r.nodeId()));
-        for (OCDStructNode c : n.children()) purge(c, page, t);
+        boolean held = false;
+        for (OCDStructNode c : n.children()) held |= purge(c, page, t);
+        boolean divides = switch (n.type()) { case DOCUMENT, SECTION, HEADING -> true; default -> false; };   // its words are its own, not its section's
+        if (own || held && !divides) n.text("").alt("").math("");
+        return own || held;
+    }
+
+    // ── what quotes the removed words ───────────────────────────────────────────
+
+    /** The words the zones took away, by page, and what the pages still say. */
+    private static final class Gone {
+        private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}\\p{N}]+");
+        private static final int LONG = 4;                       // letters: a shorter piece is found in any word
+        private final Map<Integer, StringBuilder> byPage = new LinkedHashMap<>();
+        private final Set<String> words = new HashSet<>();       // removed, and said nowhere any more
+
+        StringBuilder on(int page) { return byPage.computeIfAbsent(page, k -> new StringBuilder()); }
+
+        void settle(OCDDocument doc) {
+            byPage.values().forEach(b -> words.addAll(words(b)));
+            for (OCDPage p : doc.pages()) p.texts().forEach(t -> words.removeAll(words(t.text())));
+        }
+
+        /** Whether {@code s} says a word that stands on no page any more, or the whole of what was removed on a page; or is
+         *  itself a piece of what was removed on {@code page} ({@code -1}: on any). */
+        boolean quotedBy(String s, int page) {
+            if (s.isBlank()) return false;
+            List<String> said = words(s);
+            if (said.stream().anyMatch(words::contains)) return true;
+            String all = String.join("", said);
+            for (var e : byPage.entrySet()) {
+                String gone = String.join("", words(e.getValue()));
+                if (gone.length() >= LONG && all.contains(gone)) return true;
+                if (all.length() >= LONG && (page < 0 || page == e.getKey()) && gone.contains(all)) return true;
+            }
+            return false;
+        }
+
+        private static List<String> words(CharSequence s) {
+            return WORD.matcher(s.toString().toLowerCase(java.util.Locale.ROOT)).results().map(java.util.regex.MatchResult::group).toList();
+        }
+    }
+
+    /** The words a node says of its own are cleared when they quote what was removed. */
+    private static void forget(OCDStructNode n, Gone gone) {
+        int page = n.refs().isEmpty() ? -1 : n.refs().getFirst().page();
+        if (gone.quotedBy(n.text(), page)) n.text("");
+        if (gone.quotedBy(n.alt(), page))  n.alt("");
+        if (gone.quotedBy(n.math().replaceAll("<[^>]*>", " "), page)) n.math("");
+        for (OCDStructNode c : n.children()) forget(c, gone);
+    }
+
+    /** The bookmarks that quote what was removed, or lead into a zone, are dropped; their children take their place. */
+    private static void forget(List<OCDOutline> marks, Gone gone, Zones zones) {
+        for (int i = 0; i < marks.size(); i++) {
+            OCDOutline o = marks.get(i);
+            forget(o.children(), gone, zones);
+            boolean inside = o.hasY() && zones.byPage().getOrDefault(o.pageIndex() + 1, List.of()).stream()
+                    .anyMatch(z -> o.y() >= z.rect().y() && o.y() <= z.rect().maxY());
+            if (!inside && !gone.quotedBy(o.title() == null ? "" : o.title(), o.pageIndex())) continue;
+            marks.remove(i);
+            marks.addAll(i, o.children());
+            i += o.children().size() - 1;
+        }
     }
 }

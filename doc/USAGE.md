@@ -96,8 +96,8 @@ A zone is `page:x,y,width,height`: the page counted from 1, the rest in points f
 $JX sugarcube.jexter.Conversion in.pdf zones.json --to=zones --match='\d{4}-\d{4}'
 ```
 
-What lies under a zone is removed: letters, shapes, pixels, links, annotations and fields. The result is audited, and the file is
-written only if it is clean. `--redactMeta` clears the title, authors and keywords too. The option `--redact` works with every
+What lies under a zone is removed: letters, shapes, pixels, links, annotations and fields. So are the bookmarks and the descriptions
+that quote it. The result is audited, and the file is written only if it is clean. `--redactMeta` clears the title, authors and keywords too. The option `--redact` works with every
 target.
 
 **Read the result before you publish it.** The audit covers what lies under a zone and under opaque shapes. It cannot know that a name

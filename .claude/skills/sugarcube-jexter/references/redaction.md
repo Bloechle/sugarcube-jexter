@@ -120,8 +120,10 @@ Audit pass (2026-09-03): cross-run matching (units = paragraph runs joined, `'\n
 Spacer's trailing blank glyph carries the inter-run space), `purgeMeta` + `redactMeta`, image sweep
 237/237 decodable (import stores PNG or JPEG passthrough; JBIG2/CCITT scans redact), Ctrl+Z / Esc in
 the drawer. Known, documented limits: nodes inside a TRANSFORMED group use their own bounds (page-space
-assumption); outline titles are not purged (they are page content); a regex never matches across
+assumption); a regex never matches across
 paragraphs; `--to=audit` still reads the whole document (page-scope it like patch if it ever matters).
 
-Not done (next): outline purge (a title or XMP field may quote redacted text — the
-audit does not cover them either); the Playwright bench pass on the Redact tab.
+Bookmarks, alt and MathML that quote removed words go with them (`Redactor.Gone`: a word said nowhere any more, or the whole
+of what was removed); gate REDACT, fixture `doc_secret`. A patch carries `outline.json`, the nav and the NCX for that reason.
+
+Not done (next): the Playwright bench pass on the Redact tab.

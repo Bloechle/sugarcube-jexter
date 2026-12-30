@@ -104,8 +104,8 @@ public final class OcdEpubWriter {
     /**
      * The {@code patch} projection: a zip holding only the members a redaction changed — the pages the
      * {@link ConvertOptions#REDACT} spec names (re-rendered), the images those pages reference (a redacted
-     * image is a fresh member), and the authoritative members it may have edited ({@code structures.json},
-     * {@code annots.json}, and {@code meta.json} when {@link ConvertOptions#REDACT_META} purged it). A client
+     * image is a fresh member), and the members it may have edited ({@code structures.json}, {@code annots.json},
+     * {@code outline.json} with the nav and the NCX that quote it, and {@code meta.json} when {@link ConvertOptions#REDACT_META} purged it). A client
      * puts each member into its open container and reloads those pages; nothing else moves. Font aliases are
      * computed from the skeleton exactly as the full write does, so a patched page addresses
      * {@code pages/fonts.svg} unchanged. A patch that redacts page 1 also carries the cover rasterized from
@@ -133,6 +133,10 @@ public final class OcdEpubWriter {
             }
             if (!doc.structures().isEmpty()) zip.deflated(JX + "structures.json", utf8(OcdMembers.structuresJson(doc)));
             if (OcdMembers.hasAnnots(doc))   zip.deflated(JX + "annots.json", utf8(OcdMembers.annotsJson(doc)));
+            zip.deflated(JX + "outline.json", utf8(OcdMembers.outlineJson(doc)));
+            var toc = EpubPackage.fixedToc(doc, true);          // every page: the headings of a page not read have no words here
+            zip.deflated(OPF + "nav.xhtml", EpubPackage.fixedNav(doc, toc));
+            zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, EpubPackage.uniqueId(doc), toc));
             // The purge runs on the model in Conversion, so without this member it runs and is thrown away:
             // the client's container keeps the title, the authors and the keywords that quote the very text
             // the zones removed, and exports them. A patch must return everything the edit changed.
