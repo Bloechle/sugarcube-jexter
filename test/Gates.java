@@ -48,7 +48,8 @@
 //             alt, a MathML), a halo and a shadow with their word; the audit sees what a fill, a thick pen or an
 //             annotation hides, and nothing that is plain to see: it tells white on white from white on a disc.
 //   TRAITS    once: the facts whose loss shows nowhere else (doc_traits), each asserted in what is written: a field whose
-//             widget names no page; the program a document was made with, its producer and its date, kept in the PDF.
+//             widget names no page, that it is required and its length; an output intent, a highlight's colour, a dash's phase, a
+//             gradient's end, a numbered list;  the program a document was made with, its producer and its date, kept in the PDF.
 //   FIGURES   every picture the body shows is a FIGURE of the structure the writers read (a tagged PDF's
 //             own tree aside; a panel holding copy is that copy's, no figure), and the reflow book draws each one: a <figure> always holds its <img> —
 //             once, 81 of 83 documents with pictures lost every one in the reflowable EPUB.
@@ -1395,10 +1396,38 @@ public final class Gates {
     private static List<String> traits() throws Exception {
         List<String> bad = new ArrayList<>();
         byte[] src = Files.readAllBytes(CORPUS.resolve("doc_traits.pdf"));
-        try (PDDocument pdf = Loader.loadPDF(to(src, "pdf"))) {
-            var form = pdf.getDocumentCatalog().getAcroForm();
-            var field = form == null ? null : form.getField("orphan");
-            if (field == null || !field.getValueAsString().equals("Ada")) bad.add("a field whose widget names no page is lost: " + field);
+        byte[] ocd = to(src, "ocd");
+        for (byte[] in : List.of(src, ocd)) {                                                 // by the source, and by the container
+            String by = in == ocd ? " (through the container)" : "";
+            try (PDDocument pdf = Loader.loadPDF(to(in, "pdf"))) {
+                var form = pdf.getDocumentCatalog().getAcroForm();
+                var field = form == null ? null : form.getField("orphan");
+                if (field == null || !field.getValueAsString().equals("Ada")) bad.add("a field whose widget names no page is lost: " + field + by);
+                else {
+                    if (!field.isRequired()) bad.add("a required field is not required any more" + by);
+                    int max = ((org.apache.pdfbox.pdmodel.interactive.form.PDTextField) field).getMaxLen();
+                    if (max != 12) bad.add("a field of 12 characters at most takes " + max + by);
+                }
+                var intents = pdf.getDocumentCatalog().getOutputIntents();
+                if (intents.size() != 1 || !"TRAIT_CONDITION".equals(intents.getFirst().getOutputConditionIdentifier())
+                        || intents.getFirst().getDestOutputIntent() == null || intents.getFirst().getDestOutputIntent().createInputStream().readAllBytes().length < 1000) bad.add("the output intent is lost" + by);
+                float[] colour = pdf.getPage(0).getAnnotations().stream().filter(a -> "Highlight".equals(a.getSubtype()) && a.getColor() != null)
+                        .map(a -> a.getColor().getComponents()).findFirst().orElse(new float[3]);
+                if (Math.abs(colour[0] - 0.2) + Math.abs(colour[1] - 0.8) + Math.abs(colour[2] - 0.4) > 0.02) bad.add("the highlight's colour is " + Arrays.toString(colour) + by);
+                if (!new String(pdf.getPage(0).getContents().readAllBytes(), StandardCharsets.ISO_8859_1).contains("] 5 d"))
+                    bad.add("the dash does not start inside its pattern in the PDF" + by);
+            }
+            // the gradient, before its ramp, on it, past its end: painted twice, never the third
+            try (PDDocument pdf = Loader.loadPDF(to(in, "pdf"))) {
+                BufferedImage page = new PDFRenderer(pdf).renderImage(0);
+                for (int x : new int[] { 90, 200, 350 }) {
+                    boolean painted = (page.getRGB(x, 842 - 350) & 0xFFFFFF) != 0xFFFFFF;
+                    if (painted == (x == 350)) bad.add("the gradient at x = " + x + (painted ? " goes on past its end" : " is not painted") + by);
+                }
+            }
+            if (!member(to(in, "epub"), "page-001.xhtml").contains("stroke-dashoffset:5")) bad.add("the dash does not start inside its pattern in the EPUB" + by);
+            String md = new String(to(in, "md"), StandardCharsets.UTF_8);
+            if (!md.contains("\n1. sign the register") || !md.contains("\n3. bring the boat back")) bad.add("a numbered list is not numbered in Markdown" + by);
         }
 
         byte[] made = Files.readAllBytes(CORPUS.resolve("doc_metadata.pdf"));                // who made the document, who wrote this file
@@ -2752,9 +2781,16 @@ public final class Gates {
 
         // 300 MB of zeros in a 300 KB member: once an OutOfMemoryError, now refused by the container's door.
         Path bomb = tmp.resolve("bounds-bomb.ocd.epub");
-        Files.write(bomb, withZeros(ocd, "OEBPS/extra/bomb.bin", 300L << 20));
+        Files.write(bomb, withZeros(ocd, 300L << 20, "OEBPS/extra/bomb.bin"));
         String verdict = readHostile(bomb.toFile());
         if (!verdict.startsWith("refused")) bad.add("zip bomb: " + verdict);
+
+        // Members each under their own ceiling, together past the container's: refused too, as they inflate.
+        byte[] many = withZeros(ocd, 250L << 20, "OEBPS/extra/1.bin", "OEBPS/extra/2.bin", "OEBPS/extra/3.bin", "OEBPS/extra/4.bin", "OEBPS/extra/5.bin");
+        try (var zip = new sugarcube.jexter.ocd.io.OcdZip(Files.write(tmp.resolve("bounds-many.ocd.epub"), many).toFile())) {
+            for (var e : zip.entries()) try (var in = zip.open(e)) { in.transferTo(java.io.OutputStream.nullOutputStream()); }
+            bad.add("a container inflated past 1 GB, member by member");
+        } catch (java.io.IOException refused) { if (!refused.getMessage().contains("container inflates past")) bad.add("a container past 1 GB: " + refused.getMessage()); }
 
         // A picture just past the budget (10001², 300 MB decoded from 300 KB): refused before a pixel is decoded.
         byte[] wide = png(10_001, 10_001);
@@ -2876,13 +2912,15 @@ public final class Gates {
     }
 
     /** The same container with a member of {@code n} zeros added, deflated as it is written. */
-    private static byte[] withZeros(byte[] zip, String name, long n) throws Exception {
+    private static byte[] withZeros(byte[] zip, long n, String... names) throws Exception {
         var out = new ByteArrayOutputStream();
         try (var zi = new ZipInputStream(new java.io.ByteArrayInputStream(zip)); var zo = new ZipOutputStream(out)) {
             for (ZipEntry e; (e = zi.getNextEntry()) != null; ) { zo.putNextEntry(new ZipEntry(e.getName())); zo.write(zi.readAllBytes()); }
-            zo.putNextEntry(new ZipEntry(name));
             byte[] zeros = new byte[1 << 20];
-            for (long left = n; left > 0; left -= zeros.length) zo.write(zeros, 0, (int) Math.min(zeros.length, left));
+            for (String name : names) {
+                zo.putNextEntry(new ZipEntry(name));
+                for (long left = n; left > 0; left -= zeros.length) zo.write(zeros, 0, (int) Math.min(zeros.length, left));
+            }
         }
         return out.toByteArray();
     }

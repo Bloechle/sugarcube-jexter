@@ -2410,17 +2410,38 @@ final class Fixtures {
         }
     }
 
-    /** Facts that change nothing in most documents, so that losing one shows nowhere else: gate TRAITS states each. A form field
-     *  whose widget names no page (/P is optional). */
+    /** Facts that change nothing in most documents, so that losing one shows nowhere else: gate TRAITS states each. A required field of
+     *  twelve characters at most, whose widget names no page (/P is optional); an output intent; the colour of a highlight; a dash that
+     *  starts inside its pattern; a gradient that goes on past its start and not past its end; a numbered list. */
     private static void traits(Doc d) throws IOException {
         PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         try (var cs = d.page(A4)) {
             text(cs, font, 14, 72, 700, "What a reader does not miss");
+            text(cs, font, 11, 72, 560, "To take a boat out, the rules are the same for everyone:");
+            for (int i = 0; i < 3; i++) {
+                text(cs, font, 11, 84, 544 - 15 * i, (i + 1) + ".");
+                text(cs, font, 11, 98, 544 - 15 * i, new String[] { "sign the register at the office;", "check the weather board;", "bring the boat back before dark." }[i]);
+            }
+            cs.setLineWidth(3);
+            cs.setLineDashPattern(new float[] { 12, 6 }, 5);
+            cs.moveTo(72, 450);
+            cs.lineTo(400, 450);
+            cs.stroke();
+            cs.saveGraphicsState();
+            cs.addRect(72, 300, 300, 100);
+            cs.clip();
+            cs.shadingFill(shading(2, new float[] { 150, 0, 250, 0 }, new float[] { 1, 0.4f, 0.2f }, new float[] { 0.2f, 0.4f, 1 }, true, false));
+            cs.restoreGraphicsState();
         }
+        var intent = new PDOutputIntent(d.pdf, new ByteArrayInputStream(java.awt.color.ICC_Profile.getInstance(java.awt.color.ColorSpace.CS_sRGB).getData()));
+        intent.setOutputConditionIdentifier("TRAIT_CONDITION");
+        d.pdf.getDocumentCatalog().addOutputIntent(intent);
         PDPage page = d.pdf.getPage(0);
         COSDictionary field = widget(page, "Tx", "orphan", 72, 600, 272, 620);
         field.removeItem(COSName.P);
         field.setString(COSName.V, "Ada");
+        field.setInt(COSName.FF, 2);                                                       // required
+        field.setInt(COSName.MAX_LEN, 12);
         field.setString(COSName.DA, "/Helv 0 Tf 0 g");
         COSDictionary form = new COSDictionary(), resources = new COSDictionary(), fonts = new COSDictionary();
         fonts.setItem("Helv", font);
@@ -2428,7 +2449,11 @@ final class Fixtures {
         form.setItem(COSName.DR, resources);
         form.setItem(COSName.FIELDS, new COSArray(List.of(field)));
         d.pdf.getDocumentCatalog().getCOSObject().setItem(COSName.ACRO_FORM, form);
-        page.setAnnotations(new ArrayList<>(List.of(PDAnnotation.createAnnotation(field))));
+        var mark = new PDAnnotationHighlight();
+        mark.setRectangle(new PDRectangle(72, 696, 200, 18));
+        mark.setQuadPoints(new float[] { 72, 714, 272, 714, 72, 696, 272, 696 });
+        mark.setColor(new PDColor(new float[] { 0.2f, 0.8f, 0.4f }, PDDeviceRGB.INSTANCE));
+        page.setAnnotations(new ArrayList<>(List.of(PDAnnotation.createAnnotation(field), mark)));
     }
 
     /** Lines a reader cannot see, each hidden another way and none removed: a pen as thick as the line, then the
