@@ -69,7 +69,7 @@ public final class EpubPackage {
                 """);
     }
 
-    // ── cover (rasterized page 1, flattened on white, ~1000 px long edge) ───────
+    // ── cover (rasterized page 1, flattened on white, COVER_LONG_EDGE px) ───────
     public static boolean cover(JxZip zip, OCDDocument doc) throws IOException {
         if (doc.cover() != null) {                       // resource read back — reuse verbatim, byte-stable
             zip.stored(OPF + COVER_HREF, doc.cover());   // SAME method as the fresh write, or the two disagree

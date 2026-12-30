@@ -70,8 +70,7 @@ preview while the pixels read (19,28,45).
 
 ## Release-flow facts (repo side)
 
-Single-commit public history: fixes fold in via `git commit --amend` +
-`push --force-with-lease` + delete/re-push the `v1.0.0` tag. `_` prefix = never
+History is never rewritten: a fix is a commit, a release a tag (the skill, § 6). `_` prefix = never
 committed (no exceptions; `nimbus-jexter.cjs` is tracked and unprefixed). The compiled
 overview PDF is a GitHub release asset, never committed. pom version must match
 the tag (no `-SNAPSHOT` under a release tag).

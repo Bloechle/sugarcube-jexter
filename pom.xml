@@ -8,8 +8,8 @@
     <!-- ===================================================================
          Sugarcube jexter — PDFBox 3.0.8 is consumed as a JAR vendored
          in lib/ (system scope: it lives in the repo, not in a Maven repository).
-         pdfbox-app is a shaded build: PDFBox, FontBox, commons-logging and
-         jbig2-imageio 3.0.5, which decodes JBIG2 images (scanned PDFs).
+         pdfbox-app is a shaded build: PDFBox, FontBox, commons-logging,
+         Bouncy Castle (encrypted PDFs) and jbig2-imageio 3.0.5 (scanned PDFs).
          The project is 100% JavaFX-FREE — the UIs are web apps on the JDK's own
          com.sun.net.httpserver.
 
@@ -48,26 +48,6 @@
             <scope>system</scope>
             <systemPath>${project.basedir}/lib/pdfbox-app-3.0.8.jar</systemPath>
         </dependency>
-
-        <!-- BouncyCastle : requis seulement à l'exécution pour ouvrir des PDF
-             chiffrés (pas une dépendance de compilation). À décommenter si tu
-             traites des PDF protégés — et déposer les jars dans lib/ pour que
-             _$build-jar.cjs les embarque :
-        <dependency>
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>bcprov-jdk18on</artifactId>
-            <version>1.78.1</version>
-            <scope>system</scope>
-            <systemPath>${project.basedir}/lib/bcprov-jdk18on-1.78.1.jar</systemPath>
-        </dependency>
-        <dependency>
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>bcpkix-jdk18on</artifactId>
-            <version>1.78.1</version>
-            <scope>system</scope>
-            <systemPath>${project.basedir}/lib/bcpkix-jdk18on-1.78.1.jar</systemPath>
-        </dependency>
-        -->
     </dependencies>
 
     <build>
