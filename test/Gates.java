@@ -74,7 +74,7 @@
 //             of contents lists its entries, each with its words. And its look: the reading system keeps size,
 //             measure, margins and paper (the sheet sets none of them, no !important, no inline style), every
 //             chapter is a chapter section under a root naming its look, language, paragraphs and alignment, the
-//             fonts it embeds are declared, faced and load, the package says what it offers a reader and that it
+//             fonts it embeds are declared, faced, say their licence and load, the package says what it offers a reader and that it
 //             embeds fonts; a novel's identity (doc_look_book) and a sans book's (doc_chapters) are measured as set,
 //             its figures sized against their column, each look embeds its own faces, an unknown look is refused.
 //   FIXED     the fixed-layout EPUB is accessible: each page's facsimile is the page's paint, unchanged, hidden from
@@ -1993,6 +1993,13 @@ public final class Gates {
             try (var ttf = new org.apache.fontbox.ttf.TTFParser().parse(new org.apache.pdfbox.io.RandomAccessReadBuffer(e.getValue()))) {
                 var cmap = ttf.getUnicodeCmapLookup();
                 if (cmap.getGlyphId('e') <= 0) bad.add(href + " does not draw an « e »");
+                for (int id : new int[] { 0, 13, 14 }) {                // the copyright, the licence, its address
+                    String said = ttf.getNaming().getName(id, 3, 1, 0x409);
+                    if (said == null || said.isBlank()) bad.add(href + " lost its name " + id + ": the licence travels with the font");
+                }
+                var os2 = ttf.getTableMap().get("OS/2");
+                int size = List.of(78, 86, 96, 96, 96, 100).get(ttf.getOS2Windows().getVersion());
+                if (os2.getLength() != size) bad.add(href + ": an OS/2 table of version " + ttf.getOS2Windows().getVersion() + " and " + os2.getLength() + " bytes, not " + size);
                 var kern = ttf.getKerning() == null ? null : ttf.getKerning().getHorizontalKerningSubtable();
                 boolean held = false, kerned = false;                // a pair its source kerns, among the letters it holds
                 for (String pair : List.of("To", "Te", "Ta", "Yo", "Vo", "Wo", "AV", "AT", "LT", "P.", "F.", "r.")) {

@@ -151,7 +151,7 @@ final class KernTable {
     }
 
     /**
-     * A font program with one table more, the directory and the checksums written again.
+     * A font program with one table more, or one replaced, the directory and the checksums written again.
      *
      * @param sfnt  the font
      * @param tag   the table's tag

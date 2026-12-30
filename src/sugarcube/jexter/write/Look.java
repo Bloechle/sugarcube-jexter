@@ -106,11 +106,14 @@ public enum Look {
                 try (TrueTypeFont ttf = new TTFParser().parse(new RandomAccessReadBuffer(in))) {
                     TTFSubsetter s = new TTFSubsetter(ttf, KEEP);
                     s.addAll(chars);
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    s.writeToStream(out);
+                    ByteArrayOutputStream cut = new ByteArrayOutputStream();
+                    s.writeToStream(cut);
+                    byte[] font = cut.toByteArray();                 // two tables PDFBox cuts short, taken whole: the names (the licence
+                    for (String t : List.of("name", "OS/2"))         // is two of them) and OS/2 (its version's last fields)
+                        font = KernTable.with(font, t, ttf.getTableBytes(ttf.getTableMap().get(t)));
                     var gpos = ttf.getTableMap().get("GPOS");
                     var pairs = KernTable.pairs(gpos == null ? null : ttf.getTableBytes(gpos), s.getGIDMap());
-                    return pairs.isEmpty() ? out.toByteArray() : KernTable.with(out.toByteArray(), "kern", KernTable.table(pairs));
+                    return pairs.isEmpty() ? font : KernTable.with(font, "kern", KernTable.table(pairs));
                 }
             } catch (IOException e) { throw new UncheckedIOException(e); }
         }
