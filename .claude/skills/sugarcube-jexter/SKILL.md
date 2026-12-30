@@ -73,7 +73,7 @@ node nimbus-jexter.cjs --run=test                                    # compile +
 The one vendored jar is `lib/pdfbox-app-3.0.8.jar`, from `downloads.apache.org/pdfbox/` (check its `.sha512`). It is shaded and
 holds jbig2-imageio: a second jar of it beside is overwritten by the copy inside when the fat jar is packed (an old decoder shipped
 that way under a new name). After an update, compare the outputs of the corpus before and after, not the gates alone. The engine is under
-**PolyForm Noncommercial, or a commercial licence** (AGPL-3.0 before 2.0.0); PDFBox is Apache-2.0 — never infer the project's licence from its dependencies.
+**PolyForm Noncommercial, or a commercial licence**; PDFBox is Apache-2.0 — never infer the project's licence from its dependencies.
 
 **Reproduce CI before every push** (`.github/workflows/build.yml` is the authority):
 

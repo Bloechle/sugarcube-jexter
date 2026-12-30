@@ -5,6 +5,8 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
 ## 2.0.0 (2026-12-30)
 
+Under the [PolyForm Noncommercial License 1.0.0](LICENSE.md), or a [commercial licence](COMMERCIAL.md) for every other use.
+
 ### Added
 
 - **Marks of origin.** The PDFs, EPUBs and HTML pages jexter writes say that they come from it: unseen on the page, and without any data
@@ -21,9 +23,6 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
 ### Changed
 
-- **The licence.** jexter is now under the [PolyForm Noncommercial License 1.0.0](LICENSE.md), or a [commercial licence](COMMERCIAL.md).
-  Any commercial use needs the second one, internal use included; a company evaluates it free for 30 days. Earlier versions were
-  published under the AGPL-3.0 and stay under it.
 - **Java 25 is needed**, to run the jar and to build it. The packaged applications bring their own.
 - PDFBox 3.0.8, with its JBIG2 decoder 3.0.5.
 - **OCD-EPUB is at version 8**, and only version 8 is read. Convert older containers again from their source.

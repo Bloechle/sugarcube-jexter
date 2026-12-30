@@ -23,7 +23,3 @@ The sections *Notices*, *Patent Defense* and *No Liability* of [LICENSE.md](LICE
 
 Write to **contact [at] sugarcube.ch**, subject *jexter commercial licence*, with your use (internal tool, product, hosted service) and
 its scale.
-
-## Earlier versions
-
-Earlier versions were published under the AGPL-3.0, and those copies stay under it. Version 2.0.0 and later are not.

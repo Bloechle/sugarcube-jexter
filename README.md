@@ -140,7 +140,7 @@ jexter is **dual-licensed**.
 
 The files jexter writes [say that they come from it](doc/USAGE.md#where-a-file-comes-from), unseen on the page and without any data about you.
 
-The source is public, but this is not an open-source licence. Earlier versions were published under the AGPL-3.0 and stay under it.
+The source is public, but this is not an open-source licence.
 
 Copyright © 2026 Sugarcube Information Technology Sàrl. jexter stands on [Apache PDFBox](https://pdfbox.apache.org/), jbig2-imageio, JJ2000,
 fflate, Lucide, Literata, Inter, JetBrains Mono and Poppins; their notices are in [NOTICE](NOTICE) and must be kept.
