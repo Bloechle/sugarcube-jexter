@@ -108,7 +108,7 @@
 //
 //   CALLER    once: what a caller states over the source — a title alone above its chapters (the heuristic's levels), the style rules (styleRoles: the styles target's verdict
 //             rebuilds the headings, a rule wins over bookmarks, skip and unnamed styles), the picture settings
-//             (imageMaxDpi, imageQuality, 200 dpi / 85 by default: the reading books only), the metadata options reach the OPF of every EPUB, the
+//             (imageMaxDpi, imageQuality, 200 dpi / 85 by default: the reading books only), the metadata options reach the OPF of every EPUB (well-formed whatever they hold), the
 //             PDF's /Info and the model, and an empty one keeps the source's; detectLinks makes each e-mail and web address written in the
 //             text a link (its sentence's punctuation left out), drawn in the fixed EPUB, never doubling a source link.
 //   ALIGN     once: the reflow bench's alignment (the skill's ReflowBench, compiled here) shares a block's words
@@ -1922,6 +1922,12 @@ public final class Gates {
         return java.util.regex.Pattern.compile("<p( class=\"[^\"]*\")?>" + java.util.regex.Pattern.quote(words)).matcher(html).find();
     }
 
+    /** A member as XML, its doctype (which the engine's own reader refuses) left out. */
+    private static org.w3c.dom.Document xml(byte[] member) throws Exception {
+        return sugarcube.jexter.core.JxXml.secureBuilder().parse(new java.io.ByteArrayInputStream(
+                new String(member, StandardCharsets.UTF_8).replaceFirst("<!DOCTYPE html>", "").getBytes(StandardCharsets.UTF_8)));
+    }
+
     /** Every member of a zip, by name. */
     private static Map<String, byte[]> entries(byte[] zip) throws Exception {
         Map<String, byte[]> out = new TreeMap<>();
@@ -2927,6 +2933,12 @@ public final class Gates {
                     ">urn:isbn:9780000000002</dc:identifier>", ">fr</dc:language>", "<dc:rights>All rights reserved</dc:rights>"))
                 if (!opf.contains(want)) bad.add(target + ": the OPF lacks " + want);
         }
+        Map<String, String> marked = new HashMap<>();                                         // what XML reserves, in every field
+        for (String k : meta.keySet()) if (!k.equals("language")) marked.put(k, k + " ?a=1&b=<c>\"d\" 'e'");
+        for (String target : List.of("epub", "epub-reflow", "ocd"))
+            for (var e : entries(Conversion.convert(src, target, marked).bytes()).entrySet())
+                if (e.getKey().matches(".*\\.(opf|ncx|xhtml|xml)"))
+                    try { xml(e.getValue()); } catch (Exception x) { bad.add(target + ": " + e.getKey() + " is no XML with an & in the metadata: " + x.getMessage()); }
         try (PDDocument pdf = Loader.loadPDF(Conversion.convert(src, "pdf", meta).bytes())) {
             var info = pdf.getDocumentInformation();
             if (!"A Caller Title".equals(info.getTitle()) || !"Ann Author; Bob Writer".equals(info.getAuthor())

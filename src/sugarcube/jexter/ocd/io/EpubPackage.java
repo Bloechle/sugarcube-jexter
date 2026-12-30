@@ -320,7 +320,7 @@ public final class EpubPackage {
                 <navMap>
                 %s</navMap>
                 </ncx>
-                """.formatted(uid, JxText.text(title), navPointsInner);
+                """.formatted(JxText.attr(uid), JxText.text(title), navPointsInner);
     }
 
     /** Sequential NCX builder. The NCX spec requires navPoints that reference the SAME
@@ -497,7 +497,7 @@ public final class EpubPackage {
                 <spine toc="ncx">
                 %s</spine>
                 </package>
-                """.formatted(xmlLang ? " xml:lang=\"" + JxText.attr(lang) + "\"" : "", prePaginated ? "" : " " + IBOOKS, uid, JxText.text(title), JxText.text(lang), modified, rendition, metaExtra + JxOrigin.CONTRIBUTOR + JxOrigin.META + "\n", manifest, spine);
+                """.formatted(xmlLang ? " xml:lang=\"" + JxText.attr(lang) + "\"" : "", prePaginated ? "" : " " + IBOOKS, JxText.text(uid), JxText.text(title), JxText.text(lang), modified, rendition, metaExtra + JxOrigin.CONTRIBUTOR + JxOrigin.META + "\n", manifest, spine);
     }
 
     // ── metadata (Dublin Core + accessibility) ──────────────────────────────────
