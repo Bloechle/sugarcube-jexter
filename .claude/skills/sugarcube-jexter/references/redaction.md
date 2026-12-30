@@ -127,3 +127,10 @@ Bookmarks, alt and MathML that quote removed words go with them (`Redactor.Gone`
 of what was removed); gate REDACT, fixture `doc_secret`. A patch carries `outline.json`, the nav and the NCX for that reason.
 
 Not done (next): the Playwright bench pass on the Redact tab.
+
+**What quotes the removed words.** `Redactor.apply` clears each metadata field that quotes them (`redactMeta` clears all), as it does bookmarks and
+alts: « document clean » is said of a file that no longer names them. A patch carries `meta.json` and `OEBPS/content.opf.metadata`, the package's
+`<metadata>` alone: a patch reads only the pages it changes and could not list the book's pictures again, so the client swaps that element in.
+
+**A stamp is judged by its artwork.** `PdfImporter.plates` runs the appearance stream into a page of its own and keeps the opaque boxes and pictures by the
+audit's rule, as the annotation's quads. A picture with a mask (a signature) hides nothing there: the rule leans to silence, since a repair removes what it finds.

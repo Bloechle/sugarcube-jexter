@@ -723,7 +723,7 @@ void        Projection.write(OCDDocument, OutputStream, ConvertOptions) // every
   <ol class="rules">
     <li><b>Audit</b> (<code>to=audit</code>): every opaque box, thick stroke or hiding annotation over text is a finding, with the text it still covers as proof; redaction annotations never applied are flagged too.</li>
     <li><b>Zones</b> (<code>to=zones&amp;match=…</code>): a pattern becomes the zones to remove.</li>
-    <li><b>Apply</b> (<code>redact=…</code>): <code>Redactor</code> removes what lies under each zone from the model — text, paths, image pixels, and the bookmarks and descriptions that quote it — and fills the box (<code>redactFill</code>); <code>redactMeta</code> purges the metadata.</li>
+    <li><b>Apply</b> (<code>redact=…</code>): <code>Redactor</code> removes what lies under each zone from the model — text, paths, image pixels, and the bookmarks, descriptions and metadata that quote it — and fills the box (<code>redactFill</code>); <code>redactMeta</code> purges the metadata.</li>
     <li>The result is written only when the redactor's own audit of it is clean; on a container, <code>to=patch</code> returns only the members that changed.</li>
   </ol>
 </div>

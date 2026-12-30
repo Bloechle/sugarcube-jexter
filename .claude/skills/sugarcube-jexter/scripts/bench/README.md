@@ -64,6 +64,7 @@ sleep 9 && node inspector.mjs
 | `falsepos` | ordinary documents: **0 flagged**. A checker that cries wolf gets ignored |
 | `revealreload` | Reveal still tells the truth after the engine has rebuilt the frame |
 | `cost` | what a per-run check costs — the number that decides an optimisation, on the 190-run page |
+| `names` | a name found and redacted is gone from every member of the open book, the package's metadata too, and the package still lists the rest (book: the gates' `doc_secret.pdf`, converted as `secret.ocd.epub`) |
 | `meta` | the metadata purge actually reaches the container (a patch must return every member it changed) |
 | `repair` | a scan: the box is baked into new image bytes and the second audit is empty |
 | `refusal` | a zone that only PARTLY covers a box: refused, with a message that says what to do |

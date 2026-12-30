@@ -2457,13 +2457,14 @@ final class Fixtures {
     }
 
     /** Lines a reader cannot see, each hidden another way and none removed: a pen as thick as the line, then the
-     *  annotations that hide (a filled square, thick ink, a black highlight, a filled text box). And lines that are plain to
+     *  annotations that hide (a filled square, thick ink, a black highlight, a filled text box, a stamp drawn on a plate, a thick line). And lines that are plain to
      *  see: struck through, in a thick frame, under a yellow highlight, in an empty square, under a signature's thin ink, under
-     *  a filled square one sees through. */
+     *  a filled square one sees through, under a stamp that is a frame and its word. */
     private static void covered(Doc d) throws IOException {
         PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         String[] lines = { "Hidden by pen", "Hidden by square", "Hidden by ink", "Hidden by highlight", "Hidden by textbox",
-                "Seen struck", "Seen framed", "Seen highlighted", "Seen squared", "Seen signed", "Seen through" };
+                "Seen struck", "Seen framed", "Seen highlighted", "Seen squared", "Seen signed", "Seen through",
+                "Hidden by stamp", "Hidden by line", "Seen stamped" };
         List<PDAnnotation> notes = new ArrayList<>();
         try (var cs = d.page(A4)) {
             for (int i = 0; i < lines.length; i++) {
@@ -2490,6 +2491,19 @@ final class Fixtures {
                     case 7 -> { kind = "Highlight"; a.setItem(COSName.C, floats(1, 1, 0)); }
                     case 8 -> kind = "Square";
                     case 9 -> { kind = "Ink"; pen.setInt(COSName.W, 1); a.setItem(COSName.INKLIST, strokes); }
+                    case 11, 13 -> {
+                        kind = "Stamp";
+                        a.removeItem(COSName.C);
+                        var look = new org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream(d.pdf);
+                        look.setBBox(new PDRectangle(100, 9));                             // half its size on the page: the matrix is the viewer's to work out
+                        try (var out = look.getCOSObject().createOutputStream()) {
+                            out.write((i == 11 ? "0.8 0.1 0.1 rg 0 0 100 9 re f" : "1 0 0 RG 1 w 1 1 98 7 re S").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                        }
+                        COSDictionary ap = new COSDictionary();
+                        ap.setItem(COSName.N, look);
+                        a.setItem(COSName.AP, ap);
+                    }
+                    case 12 -> { kind = "Line"; pen.setInt(COSName.W, 18); a.setItem(COSName.L, floats(70, y + 4, 270, y + 4)); }
                     default -> { kind = "Square"; a.setItem(COSName.IC, floats(1, 0, 0)); a.setItem(COSName.CA, new COSFloat(0.3f)); }
                 }
                 if (kind == null) continue;
@@ -2500,7 +2514,7 @@ final class Fixtures {
         d.pdf.getPage(0).setAnnotations(notes);
     }
 
-    /** A name to redact, and the bookmarks that quote it: the line itself, and a title of another page. */
+    /** A name to redact, and what quotes it: two bookmarks (the line itself, a title of another page), the document's title, author and a keyword. */
     private static void secret(Doc d) throws IOException {
         PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
         try (var cs = d.page(A4)) {
@@ -2520,6 +2534,11 @@ final class Fixtures {
         outline.addLast(quoted);
         outline.addLast(item("File of John Doe", p2, 714));
         d.pdf.getDocumentCatalog().setDocumentOutline(outline);
+        var info = d.pdf.getDocumentInformation();
+        info.setTitle("The file of John Doe");
+        info.setSubject("A public file");
+        info.setAuthor("J. Doe");
+        info.setKeywords("public, John");
     }
 
     private static void metadata(Doc d) throws IOException {

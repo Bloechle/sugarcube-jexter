@@ -9,6 +9,7 @@ import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.pdmodel.graphics.form.PDTransparencyGroup;
 import org.apache.pdfbox.pdmodel.graphics.state.PDGraphicsState;
 import org.apache.pdfbox.pdmodel.graphics.state.PDSoftMask;
+import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotation;
 
 import sugarcube.jexter.core.JxLog;
 import sugarcube.jexter.core.JxNum;
@@ -23,8 +24,10 @@ import sugarcube.jexter.ocd.model.OCDLayerContent;
 import sugarcube.jexter.ocd.model.OCDImage;
 import sugarcube.jexter.ocd.model.OCDNode;
 import sugarcube.jexter.ocd.model.OCDPage;
+import sugarcube.jexter.ocd.model.OCDPath;
 import sugarcube.jexter.ocd.model.OCDText;
 import sugarcube.jexter.ocd.render.OCDRenderer;
+import sugarcube.jexter.redact.RedactionAudit;
 
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
@@ -161,6 +164,38 @@ public final class PdfImporter extends PdfStreamEngine {
             Analysis.run(doc, opts);
         }
         return doc;
+    }
+
+    /** Where the artwork of an annotation (a stamp) hides the page: its opaque boxes and pictures, by the rule of the
+     *  {@linkplain sugarcube.jexter.redact.RedactionAudit audit}. It is read into a page of its own, and what lets the page
+     *  show through (a picture with a mask, a group blended or faded) hides nothing. */
+    static List<JxRect> plates(PDAnnotation an, PDPage pd) {
+        List<JxRect> out = new ArrayList<>();
+        if (an.getNormalAppearanceStream() == null) return out;
+        PDPage blank = new PDPage(pd.getMediaBox());
+        OCDDocument scratch = new OCDDocument();
+        OCDPage drawn = PdfCatalog.page(blank);
+        PictureStore pictures = new PictureStore(scratch);
+        try {
+            PdfImporter engine = new PdfImporter(blank, scratch, drawn, new FontExtractor(scratch), ConvertOptions.defaults());
+            engine.pictures(pictures);
+            engine.processPage(blank);                                    // no content: it readies the engine
+            engine.showAnnotation(an);
+            engine.flushText();
+            plates(drawn.content(), out);
+        } catch (IOException | RuntimeException e) {
+            JxLog.warn(PdfImporter.class, "an annotation's artwork cannot be read: what it hides is not known", e);
+        } finally { pictures.close(); }
+        return out;
+    }
+
+    private static void plates(List<OCDNode> nodes, List<JxRect> out) {
+        for (OCDNode n : nodes) switch (n) {
+            case OCDGroup g when g.alpha() >= 0.9f && !g.hasBlend() -> plates(g.children(), out);
+            case OCDPath p when RedactionAudit.isOpaqueBox(p)                      -> out.add(p.bounds());
+            case OCDImage i when !i.hasMask() && RedactionAudit.isOpaqueCover(i) -> out.add(i.bounds());
+            default -> { }
+        }
     }
 
     /** Append a node to the innermost open group, or to the page when none is open. */

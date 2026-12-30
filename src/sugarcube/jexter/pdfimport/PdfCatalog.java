@@ -273,7 +273,7 @@ final class PdfCatalog {
                     }
                     if (link.hasTarget()) page.addLink(link);
                 } else if (!(an instanceof PDAnnotationWidget)) {
-                    var a = markup(an);                      // widgets → handled via the AcroForm tree
+                    var a = markup(an, pd);                      // widgets → handled via the AcroForm tree
                     if (a != null) page.addAnnotation(a);
                 }
             }
@@ -281,8 +281,7 @@ final class PdfCatalog {
     }
 
     /** Build a markup/comment annotation from a non-link, non-widget PDF annotation, or null to skip. */
-    private static OCDAnnotation markup(
-            PDAnnotation an) {
+    private static OCDAnnotation markup(PDAnnotation an, PDPage page) {
         String sub = an.getSubtype();
         if (sub == null || "Popup".equals(sub)) return null;     // popups are the window of another markup
         var type = switch (sub) {
@@ -318,13 +317,13 @@ final class PdfCatalog {
                 a.addQuad(new JxRect(minX, minY, maxX - minX, maxY - minY));
             }
         }
-        painted(an, a);
+        painted(an, a, page);
         return a;
     }
 
-    /** The regions a shape, an ink or a text box paints over, stated as its quads: what tells a filled square, which hides
+    /** The regions a shape, a line, an ink, a text box or a stamp paints over, stated as its quads: what tells a filled square, which hides
      *  the words under it, from a frame round them. An annotation one sees through states none. */
-    private static void painted(PDAnnotation an, OCDAnnotation a) {
+    private static void painted(PDAnnotation an, OCDAnnotation a, PDPage page) {
         COSDictionary d = an.getCOSObject();
         if (a.rect() == null || an.isHidden() || an.isNoView() || d.getFloat(COSName.CA, 1) < 0.9f) return;
         switch (a.type()) {
@@ -334,10 +333,11 @@ final class PdfCatalog {
                 if (a.color() == null) a.color(colour(in));
             }
             case FREETEXT -> { if (a.color() != null) a.addQuad(a.rect()); }                 // its /C is its background
-            case INK      -> {
+            case INK, LINE -> {
                 COSDictionary bs = d.getCOSDictionary(COSName.BS);
                 float width = bs == null ? 1 : bs.getFloat(COSName.W, 1);
-                if (width >= 6 && d.getDictionaryObject(COSName.INKLIST) instanceof COSArray list)       // as thick as a line of small print
+                COSArray list = a.type() == OCDAnnotation.Markup.INK ? d.getCOSArray(COSName.INKLIST) : new COSArray(java.util.Arrays.asList(d.getCOSArray(COSName.L)));
+                if (width >= 6 && list != null)                                                           // as thick as a line of small print
                     for (int i = 0; i < list.size(); i++) if (list.getObject(i) instanceof COSArray stroke) {
                         float[] p = stroke.toFloatArray();
                         JxPath line = new JxPath();
@@ -346,6 +346,7 @@ final class PdfCatalog {
                         if (p.length > 400 || ink.isBox()) a.addQuad(JxRect.of(ink.bounds()));   // a long scribble hides, and is not measured
                     }
             }
+            case STAMP, OTHER -> PdfImporter.plates(an, page).forEach(a::addQuad);                 // its artwork alone says it
             default -> { }
         }
     }

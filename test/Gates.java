@@ -1424,15 +1424,15 @@ public final class Gates {
             OCDDocument doc = Conversion.load(at.toFile(), ConvertOptions.defaults());
             Files.delete(at);
             var hidden = sugarcube.jexter.redact.RedactionAudit.audit(doc).findings().stream().map(f -> squeeze(f.text())).sorted().toList();
-            if (!hidden.equals(List.of("Hiddenbyhighlight", "Hiddenbyink", "Hiddenbypen", "Hiddenbysquare", "Hiddenbytextbox"))) bad.add("the audit finds " + hidden);
+            if (!hidden.equals(List.of("Hiddenbyhighlight", "Hiddenbyink", "Hiddenbyline", "Hiddenbypen", "Hiddenbysquare", "Hiddenbystamp", "Hiddenbytextbox"))) bad.add("the audit finds " + hidden);
             else {
                 String out = said(Conversion.convert(doc, "pdf", Map.of("redact", "audit", "selectable", "true")).bytes());
                 if (out.contains("Hidden")) bad.add("a cover was repaired and its text kept");
-                if (!List.of("struck", "framed", "highlighted", "squared", "signed", "through").stream().allMatch(w -> out.contains("Seen " + w))) bad.add("a repair took a line plain to see: " + out);
+                if (!List.of("struck", "framed", "highlighted", "squared", "signed", "through", "stamped").stream().allMatch(w -> out.contains("Seen " + w))) bad.add("a repair took a line plain to see: " + out);
             }
         }
-        // what quotes the removed words goes with them: bookmarks (their children kept), a figure's alt, a formula's MathML
-        for (String zones : List.of("1:60,590,300,30", "1:122,590,60,30")) {                 // the line; « John Doe » alone
+        // what quotes the removed words goes with them: the document's metadata, bookmarks (their children kept), a figure's alt, a formula's MathML
+        for (String zones : List.of("1:60,590,300,30", "1:122,590,68,30")) {                 // the line; « John Doe » alone
             OCDDocument doc = PdfImporter.convert(CORPUS.resolve("doc_secret.pdf").toFile());
             var formula = new OCDStructNode(OCDStructNode.Type.FORMULA).math("<math><mi>John</mi></math>").alt("John");
             var line = doc.page(0).texts().filter(t -> t.text().contains("John")).findFirst().orElseThrow();
@@ -1441,13 +1441,23 @@ public final class Gates {
             for (String t : List.of("pdf", "epub", "epub-reflow", "ocd", "md", "html")) {
                 String out = said(Conversion.convert(doc, t, Map.of("redact", zones, "selectable", "true")).bytes());
                 if (out.contains("John") || out.contains("Doe")) bad.add("a redaction leaves the name in " + t);
+                if (t.equals("pdf") && !out.contains("A public file")) bad.add("a redaction clears metadata that quotes nothing");
                 if (!t.equals("md") && !t.equals("html") && !out.contains("Public line after.")) bad.add(t + ": the redaction lost the bookmark under the one it drops");
             }
         }
         byte[] ocd = to(Files.readAllBytes(CORPUS.resolve("doc_secret.pdf")), "ocd");
         Map<String, byte[]> whole = entries(ocd), patch = entries(Conversion.convert(ocd, "patch", Map.of("redact", "1:60,590,300,30")).bytes());
-        whole.putAll(patch);
+        String words = new String(patch.getOrDefault("OEBPS/content.opf.metadata", new byte[0]), StandardCharsets.UTF_8);            // as Prism does (redact.js)
+        whole.computeIfPresent("OEBPS/content.opf", (k, v) -> new String(v, StandardCharsets.UTF_8).replaceFirst("(?s)<metadata.*?</metadata>", java.util.regex.Matcher.quoteReplacement(words)).getBytes(StandardCharsets.UTF_8));
+        patch.remove("OEBPS/content.opf.metadata");
+        if (!words.isEmpty()) whole.putAll(patch); else bad.add("a patch says nothing of the package's metadata");
         for (var e : whole.entrySet()) if (new String(e.getValue(), StandardCharsets.UTF_8).contains("John")) bad.add("a patched container keeps the name in " + e.getKey());
+        OCDDocument scripted = PdfImporter.convert(CORPUS.resolve("doc_secret.pdf").toFile());    // Markdown lets HTML through: a page's words are no markup
+        scripted.structure().add(new OCDStructNode(OCDStructNode.Type.PARAGRAPH).text("Type <script>alert(1)</script> when a < b"));
+        scripted.structure().add(new OCDStructNode(OCDStructNode.Type.FIGURE).alt("<img src=x onerror=alert(1)>"));
+        String md = sugarcube.jexter.write.MarkdownWriter.toMarkdown(scripted);
+        if (md.contains("<script") || md.contains("<img") || md.contains("</")) bad.add("the Markdown lets a page's words through as HTML: " + md);
+        if (!md.contains("Type &lt;script>alert(1)&lt;/script> when a < b")) bad.add("the Markdown lost what a page says of HTML: " + md);
         OCDDocument pictured = PdfImporter.convert(CORPUS.resolve("tagged_figure.pdf").toFile());
         if (said(Conversion.convert(pictured, "ocd", Map.of("redact", "1:60,520,50,50")).bytes()).contains("A gradient")) bad.add("the alt of a figure redacted in part is kept");
         return bad;
@@ -1522,7 +1532,8 @@ public final class Gates {
             List<String> marks = new ArrayList<>();
             var outline = pdf.getDocumentCatalog().getDocumentOutline();
             if (outline != null) for (PDOutlineItem o : outline.children()) bookmarks(pdf, o, marks);
-            return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf) + marks;
+            var info = pdf.getDocumentInformation();
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf) + marks + info.getTitle() + info.getSubject() + info.getAuthor() + info.getKeywords();
         }
     }
 

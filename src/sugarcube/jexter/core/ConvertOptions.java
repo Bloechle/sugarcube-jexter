@@ -365,8 +365,8 @@ public final class ConvertOptions {
     public static final Opt<Boolean> REDACT_META = new Opt<>(
             "redactMeta",
             "Purge metadata (redaction)",
-            "Also strip the document metadata when redacting — title, author, keywords and the XMP "
-                    + "packet carry the very text the zones remove. Only read when redaction runs.",
+            "Strip all the document metadata when redacting: title, subject, authors, keywords. Without it, "
+                    + "only what quotes the removed words goes. Only read when redaction runs.",
             Type.BOOL, Boolean.FALSE, Group.EXPORT);
 
     /** The single source of truth UIs iterate over, declared in {@link Group} order. */

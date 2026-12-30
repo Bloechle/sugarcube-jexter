@@ -31,7 +31,7 @@ import java.util.Map;
  * instead of the text being removed. On screen the two are identical; in the file the glyphs are still
  * selectable, searchable, copyable. In the model it is an opaque, box-shaped {@link OCDPath} (filled, or drawn with a
  * pen as thick as the line) painted <em>after</em> ({@code z} above) a node it covers, or an annotation that hides what it
- * lies on: a filled shape or text box, thick ink, a black highlight. Paint order is the whole test: a background drawn
+ * lies on: a filled shape or text box, thick ink or line, a black highlight, a stamp drawn on a plate. Paint order is the whole test: a background drawn
  * before the text (a table cell, a highlight) is legitimate; the same box drawn after it hides something.
  *
  * <p>Three kinds of finding, each carrying its proof:
@@ -45,8 +45,8 @@ import java.util.Map;
  *       points at is untouched.</li>
  * </ul>
  *
- * <p>Out of scope, on purpose: metadata, bookmarks and form-field values that may quote redacted text —
- * they are document members a redaction <em>tool</em> purges; this audit answers the page-level question.
+ * <p>Out of scope, on purpose: metadata, bookmarks and form-field values that may quote redacted text. The audit does not know
+ * the words that were removed; {@link Redactor#apply} does, and takes away the metadata and the bookmarks that quote them.
  * The report is the one shape shared with {@link Redactor}: its findings are the zones of a repair.
  */
 public final class RedactionAudit {
@@ -238,7 +238,7 @@ public final class RedactionAudit {
     /** An image with no transparency, big enough to hide something: the same cover a filled rectangle is.
      *  A producer that blacks out a passage with a pasted rectangle of pixels has made exactly the mistake
      *  {@link #isOpaqueBox} was written for, and an audit that only knows about paths says the page is clean. */
-    static boolean isOpaqueCover(OCDImage im) {
+    public static boolean isOpaqueCover(OCDImage im) {
         if (im.alpha() < OPAQUE) return false;
         JxRect b = im.bounds();
         return b.width() >= MIN_SIDE && b.height() >= MIN_SIDE;
@@ -253,7 +253,7 @@ public final class RedactionAudit {
     }
 
     /** A filled path that hides what is under it: opaque, box-shaped, bigger than a rule. */
-    static boolean isOpaqueBox(OCDPath p) {
+    public static boolean isOpaqueBox(OCDPath p) {
         if (!p.isFilled() || p.hasGradient() || p.geometry() == null) return false;
         if (new JxColor(p.fill()).alpha() * p.alpha() < OPAQUE) return false;
         JxRect b = p.bounds();
@@ -271,12 +271,12 @@ public final class RedactionAudit {
         return ink.isBox() ? ink : null;
     }
 
-    /** What an annotation hides of the page. The importer leaves on a shape, an ink or a text box the regions it paints over
-     *  ({@link OCDAnnotation#quads}); a highlighter and ink are see-through but for a dark colour. */
+    /** What an annotation hides of the page. The importer leaves on a shape, a line, an ink or a text box the regions it paints over
+     *  ({@link OCDAnnotation#quads}), on a stamp those its artwork does; a highlighter, a line and ink are see-through but for a dark colour. */
     private static List<JxRect> hidden(OCDAnnotation a) {
         return switch (a.type()) {
-            case SHAPE, FREETEXT -> a.quads();
-            case INK             -> dark(a) ? a.quads() : List.of();
+            case SHAPE, FREETEXT, STAMP, OTHER -> a.quads();
+            case INK, LINE       -> dark(a) ? a.quads() : List.of();
             case HIGHLIGHT       -> !dark(a) ? List.of() : !a.quads().isEmpty() ? a.quads() : a.rect() == null ? List.of() : List.of(a.rect());
             default              -> List.of();
         };

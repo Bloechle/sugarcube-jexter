@@ -760,6 +760,11 @@ async function apply() {
     const members = Object.entries(unzipSync(art.bytes));
     const before = new Set(members.filter(([path]) => path.endsWith('.xhtml') && book.get(path)).flatMap(([path]) => pictures(path)));
     for (const [path, data] of members) {
+      if (path.endsWith('/content.opf.metadata')) {                          // the package's words of the document: they quoted what was removed
+        const opf = path.slice(0, -'.metadata'.length);
+        await book.put(opf, enc(dec(book.get(opf)).replace(/<metadata[\s\S]*?<\/metadata>/, () => dec(data))));
+        continue;
+      }
       await book.put(path, data);
       if (path.includes('/images/')) await book.declare(path, mediaType(path));
     }

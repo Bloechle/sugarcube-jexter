@@ -105,8 +105,8 @@ public final class OcdEpubWriter {
      * The {@code patch} projection: a zip holding only the members a redaction changed — the pages the
      * {@link ConvertOptions#REDACT} spec names (re-rendered), the images those pages reference (a redacted
      * image is a fresh member), and the members it may have edited ({@code structures.json}, {@code annots.json},
-     * {@code outline.json} with the nav and the NCX that quote it, and {@code meta.json} when {@link ConvertOptions#REDACT_META} purged it). A client
-     * puts each member into its open container and reloads those pages; nothing else moves. Font aliases are
+     * {@code outline.json} with the nav and the NCX that quote it, {@code meta.json}, and {@link #PACKAGE_META}, the package's own words of
+     * it). A client puts each member into its open container, that last one in place of its package's, and reloads those pages; nothing else moves. Font aliases are
      * computed from the skeleton exactly as the full write does, so a patched page addresses
      * {@code pages/fonts.svg} unchanged. A patch that redacts page 1 also carries the cover rasterized from
      * the redacted page and the {@code meta.json} that keys it (§A2): the cover is page 1, and an EPUB reader
@@ -137,14 +137,18 @@ public final class OcdEpubWriter {
             var toc = EpubPackage.fixedToc(doc, true);          // every page: the headings of a page not read have no words here
             zip.deflated(OPF + "nav.xhtml", EpubPackage.fixedNav(doc, toc));
             zip.deflated(OPF + "toc.ncx", EpubPackage.fixedNcx(doc, EpubPackage.uniqueId(doc), toc));
-            // The purge runs on the model in Conversion, so without this member it runs and is thrown away:
-            // the client's container keeps the title, the authors and the keywords that quote the very text
-            // the zones removed, and exports them. A patch must return everything the edit changed.
+            // The metadata that quotes the removed words was cleared in the model: a patch returns everything the edit
+            // changed, or the client's container keeps those words and exports them.
             if (pages.contains(1)) EpubPackage.cover(zip, doc);     // Redactor dropped it: a fresh one
-            if (pages.contains(1) || opt.get(ConvertOptions.REDACT_META))
-                zip.deflated(JX + "meta.json", utf8(OcdMembers.metaJson(doc, coverKey)));
+            zip.deflated(JX + "meta.json", utf8(OcdMembers.metaJson(doc, coverKey)));
+            String opf = EpubPackage.fixedOpf(doc, EpubPackage.uniqueId(doc), "", "", "", EpubPackage.deterministicModified(doc));
+            zip.deflated(PACKAGE_META, utf8(opf.substring(opf.indexOf("<metadata"), opf.indexOf("</metadata>") + "</metadata>".length())));
         }
     }
+
+    /** The member of a patch that is no member of a container: the package's {@code <metadata>} element. The package lists every
+     *  picture of the book, and a patch has read the pages it changes alone. */
+    static final String PACKAGE_META = OPF + "content.opf.metadata";
 
     // ── authoritative face: ocd/* ─────────────────────────────────────────────
 

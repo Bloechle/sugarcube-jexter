@@ -62,6 +62,8 @@ import static sugarcube.jexter.redact.RedactionAudit.Report;
  *       dropped.</li>
  *   <li><b>Bookmarks</b> — one that quotes what was removed, or that leads into the zone, is dropped; its children take
  *       its place.</li>
+ *   <li><b>Metadata</b> — a title, a subject, an author, a keyword or a field of the publisher's that quotes what was removed is
+ *       cleared.</li>
  * </ul>
  * Then the mark — one opaque box — is painted <em>under</em> everything ({@code z} below the page's lowest
  * node): the conventional look, and a background to the audit rather than a cover.
@@ -72,7 +74,7 @@ import static sugarcube.jexter.redact.RedactionAudit.Report;
  * and the box itself keeps its colour and is sent to the bottom of the paint order. Pixel-identical, since
  * nothing the box covered survives: a badly redacted PDF is repaired without changing its look.
  *
- * <p>Out of scope: metadata (it may quote redacted text: {@link #purgeMeta}) and font programs (glyph outlines are not content).
+ * <p>Out of scope: font programs (glyph outlines are not content).
  */
 public final class Redactor {
 
@@ -259,9 +261,9 @@ public final class Redactor {
 
     // ── document members that may quote redacted text ──────────────────────────
 
-    /** Purge the metadata a redacted document must not carry: title, subject, authors, keywords and every custom
-     *  field (they routinely quote the very names a page redacts). Producer, dates and language stay — they name
-     *  nothing. The bookmarks are {@link #apply}'s: what they quote goes with it. */
+    /** Purge all the metadata that says what a document is about: title, subject, authors, keywords and every custom field.
+     *  {@link #apply} takes only what quotes the words it removed; this is for a document that must not say even the rest.
+     *  Producer, dates and language stay: they name nothing. */
     public static void purgeMeta(OCDDocument doc) {
         OCDMeta m = doc.meta();
         m.title("").subject("");
@@ -293,6 +295,7 @@ public final class Redactor {
         gone.settle(doc);
         for (OCDStructure s : doc.structures()) if (s.root() != null) forget(s.root(), gone);
         forget(doc.outline(), gone, zones);
+        forget(doc.meta(), gone);
         doc.dropUnseen(shown);                                        // the originals of what was painted anew
         IdStamper.fill(doc);                                          // the new boxes get their ids from the one authority
         Report proof = RedactionAudit.audit(doc);
@@ -499,6 +502,15 @@ public final class Redactor {
         if (gone.quotedBy(n.alt(), page))  n.alt("");
         if (gone.quotedBy(n.math().replaceAll("<[^>]*>", " "), page)) n.math("");
         for (OCDStructNode c : n.children()) forget(c, gone);
+    }
+
+    /** The metadata that quotes what was removed is cleared, field by field. */
+    private static void forget(OCDMeta m, Gone gone) {
+        if (gone.quotedBy(m.title(), -1))   m.title("");
+        if (gone.quotedBy(m.subject(), -1)) m.subject("");
+        m.authors().removeIf(a -> gone.quotedBy(a, -1));
+        m.keywords().removeIf(k -> gone.quotedBy(k, -1));
+        m.custom().values().removeIf(v -> gone.quotedBy(v, -1));
     }
 
     /** The bookmarks that quote what was removed, or lead into a zone, are dropped; their children take their place. */

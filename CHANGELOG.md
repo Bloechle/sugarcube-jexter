@@ -24,9 +24,11 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 ### Fixed
 
 - **Redaction** also removes what quotes the redacted words: bookmarks (the ones under them are kept), the description of a figure, the
-  MathML of a formula.
+  MathML of a formula, and each field of the metadata (title, subject, an author, a keyword). `redactMeta` still clears all of it. In a container open in
+  Prism, the package forgets them too.
 - **The redaction audit** also finds text under a thick pen stroke, and under an annotation that hides it: a filled shape or text box,
-  thick ink, a dark highlight.
+  thick ink, a thick line, a dark highlight, a stamp whose artwork paints a plate or an opaque picture.
+- **Markdown** writes a page's `<script>` as text (`&lt;script>`): a page made from it runs nothing. A fence is longer than any its code holds.
 - An identifier that holds `&` or `<` (an address, for example) no longer makes an EPUB that no reader opens.
 - A language written `en_US` becomes `en-US`, as EPUB and PDF ask. One that is no language tag (« English ») is left out.
 - An OCD-EPUB made to put a script in what is written from it (through an id, or the MathML of a formula) no longer does.

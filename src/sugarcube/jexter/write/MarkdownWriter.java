@@ -21,6 +21,9 @@ import java.util.List;
  * TABLE→GitHub-flavored pipe table, CODE→fenced block, CAPTION→its text (as docling writes it), NOTE→quote,
  * FIGURE→docling's {@code <!-- image -->} (its alt text, when the author gave one, as an italic line).
  *
+ * <p>The words are the document's, never markup: a {@code <script>} printed on a page is written {@code &lt;script>}, so that
+ * a page made from this Markdown runs nothing.
+ *
  * <p>No bounding boxes or ids are emitted: this is the readable view a model consumes
  * directly. Grounding (cite a region, highlight on the page) is the OCD-EPUB's: every node
  * keeps its id and its geometry there.
@@ -70,9 +73,13 @@ public final class MarkdownWriter {
                 case QUOTE -> { String t = text(s); if (!t.isEmpty()) block("> " + t.replace("\n", "\n> ")); }
                 case NOTE  -> { String t = text(s); if (!t.isEmpty()) block("> " + t.replace("\n", "\n> ")); }
                 case CAPTION -> { String t = text(s); if (!t.isEmpty()) block(t); }   // plain, as docling writes it
-                case CODE -> { String t = ix.code(s); if (!t.isEmpty()) block("```\n" + t + "\n```"); }
+                case CODE -> {                              // shown as it is, in a fence longer than any it holds
+                    String t = ix.code(s), fence = "```";
+                    while (t.contains(fence)) fence += "`";
+                    if (!t.isEmpty()) block(fence + "\n" + t + "\n" + fence);
+                }
                 case FORMULA -> {                           // its LaTeX, displayed; with none, its words
-                    String tex = TexMath.tex(s.math()), t = text(s);
+                    String tex = TAG.matcher(TexMath.tex(s.math())).replaceAll("\\\\lt "), t = text(s);
                     if (!tex.isEmpty() && !t.isEmpty()) block("$$\n" + tex + "\n$$"); else if (!t.isEmpty()) block(t);
                 }
                 case LIST -> { list(s); }
@@ -81,7 +88,7 @@ public final class MarkdownWriter {
                     // one file, no picture to link to: docling's placeholder, and the author's description as words
                     block("<!-- image -->");
                     String alt = s.alt();
-                    if (alt != null && !alt.isBlank()) block("*Image: " + alt.strip().replace("\n", " ") + "*");
+                    if (alt != null && !alt.isBlank()) block("*Image: " + plain(alt.strip()).replace("\n", " ") + "*");
                     for (OCDStructNode c : s.children()) walk(c);    // caption (if any) follows the placeholder
                 }
                 case TABLE -> { table(s); }
@@ -148,7 +155,11 @@ public final class MarkdownWriter {
         void block(String s) { sb.append(s).append("\n\n"); }
 
         // text from a struct node's own refs (resolved per page), title fallback
-        String text(OCDStructNode s) { return ix.text(s); }
+        String text(OCDStructNode s) { return plain(ix.text(s)); }
+
+        /** What opens a tag, a comment or an instruction in HTML, which Markdown lets through. */
+        private static final java.util.regex.Pattern TAG = java.util.regex.Pattern.compile("<(?=[A-Za-z/!?])");
+        private static String plain(String s) { return TAG.matcher(s).replaceAll("&lt;"); }
     }
 
 

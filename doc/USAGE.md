@@ -97,12 +97,14 @@ A zone is `page:x,y,width,height`: the page counted from 1, the rest in points f
 $JX sugarcube.jexter.Conversion in.pdf zones.json --to=zones --match='\d{4}-\d{4}'
 ```
 
-What lies under a zone is removed: letters, shapes, pixels, links, annotations and fields. So are the bookmarks and the descriptions
-that quote it. The result is audited, and the file is written only if it is clean. `--redactMeta` clears the title, authors and keywords too. The option `--redact` works with every
+What lies under a zone is removed: letters, shapes, pixels, links, annotations and fields. So are the bookmarks, the descriptions
+and the metadata (title, subject, authors, keywords) that quote it. The result is audited, and the file is written only if it is clean. `--redactMeta` clears all
+the metadata, whatever it says. The option `--redact` works with every
 target.
 
 **Read the result before you publish it.** The audit covers what lies under a zone, under opaque shapes, pen strokes
-and pictures, and under the annotations that hide a page: filled shapes and text boxes, thick ink, dark highlights. It cannot know that a name
+and pictures, and under the annotations that hide a page: filled shapes and text boxes, thick ink and lines, dark highlights, stamps drawn
+on a plate. It cannot know that a name
 also stands on another page.
 
 ## What an EPUB tells a reading app
@@ -285,5 +287,5 @@ does not know (exit 2).
 |---|---|---|
 | `redact` | | `audit`, or zones: `1:160,696,66,14; 3:72,700,200,12` |
 | `redactFill` | | the colour of the box left behind, `#rrggbb` |
-| `redactMeta` | false | clear the metadata as well |
+| `redactMeta` | false | clear all the metadata, not only what quotes the removed words |
 | `match` | | the regular expression of the `zones` target |
