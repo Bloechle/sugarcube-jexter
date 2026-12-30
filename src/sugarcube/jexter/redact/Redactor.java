@@ -314,7 +314,7 @@ public final class Redactor {
         float ceiling = cover == null ? Float.MAX_VALUE : cover.z();
         page.texts().filter(x -> x.z() < ceiling).forEach(x -> gone.append(RedactionAudit.covered(x, zone)).append(' '));
         cut(doc, page.content(), zone, ceiling, fill, t);
-        page.annotations().removeIf(a -> touches(a.rect(), zone));
+        page.annotations().removeIf(a -> touches(a.rect(), zone) || a.quads().stream().anyMatch(q -> touches(q, zone)));
         page.links().removeIf(l -> touches(l.rect(), zone));
         page.fields().removeIf(f -> touches(f.rect(), zone));
         mark(page, zone, cover, fill);

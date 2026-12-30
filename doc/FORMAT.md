@@ -139,7 +139,8 @@ What a page carries and does not paint. Only pages that have any are listed. Lin
                   "border": "#808080ff", "back": "#ffffffff", "borderWidth": 1 } ] } } }
 ```
 
-Annotation types: `highlight`, `note`, `redact` and the other PDF markups. Field types: `text`, `checkbox`, `radio`, `choice`, `button`,
+`quads`: the regions of the text a markup marks; on a shape, an ink or a text box, what it hides of the page (none: one sees through
+it). Annotation types: `highlight`, `note`, `redact` and the other PDF markups. Field types: `text`, `checkbox`, `radio`, `choice`, `button`,
 `signature`, `other`. A key is written only when it differs from its default.
 
 **A field is data, never ink.** No appearance is imported and none is painted into the page, so this member is the only place where

@@ -2,6 +2,7 @@ package sugarcube.jexter.redact;
 
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxColor;
+import sugarcube.jexter.core.JxPath;
 import sugarcube.jexter.core.JxJson;
 import sugarcube.jexter.core.JxPoint;
 import sugarcube.jexter.core.JxRect;
@@ -14,7 +15,6 @@ import sugarcube.jexter.ocd.model.OCDPath;
 import sugarcube.jexter.ocd.model.OCDText;
 
 import java.awt.geom.Area;
-import java.awt.geom.PathIterator;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
@@ -29,8 +29,9 @@ import java.util.Map;
  *
  * <p>The failure this catches is the classic one: a black (or white) rectangle drawn <b>over</b> the text
  * instead of the text being removed. On screen the two are identical; in the file the glyphs are still
- * selectable, searchable, copyable. In the model it is an opaque, box-shaped {@link OCDPath} painted
- * <em>after</em> ({@code z} above) a node it covers. Paint order is the whole test: a background drawn
+ * selectable, searchable, copyable. In the model it is an opaque, box-shaped {@link OCDPath} (filled, or drawn with a
+ * pen as thick as the line) painted <em>after</em> ({@code z} above) a node it covers, or an annotation that hides what it
+ * lies on: a filled shape or text box, thick ink, a black highlight. Paint order is the whole test: a background drawn
  * before the text (a table cell, a highlight) is legitimate; the same box drawn after it hides something.
  *
  * <p>Three kinds of finding, each carrying its proof:
@@ -67,8 +68,7 @@ public final class RedactionAudit {
         PENDING_REDACT, MATCH }
 
     /**
-     * One leak. {@code page} is 1-based; {@code box} the id of the covering path (empty for a pending
-     * annotation); {@code rect} its bounds in page space; {@code color} its fill as {@code #rrggbb}; {@code node}
+     * One leak. {@code page} is 1-based; {@code box} the id of the covering path (empty for an annotation, which has none); {@code rect} its bounds in page space; {@code color} its fill as {@code #rrggbb}; {@code node}
      * the id of the covered node; {@code text} the hidden text, or the covered fraction of an image.
      */
     public record Finding(int page, Kind kind, String box, JxRect rect, String color, String node, String text) {
@@ -131,9 +131,10 @@ public final class RedactionAudit {
 
     // ── thresholds ─────────────────────────────────────────────────────────────
     private static final double OPAQUE   = 0.9;   // fill alpha × node alpha at or above this hides what is under
-    private static final double BOXY     = 0.6;   // path area / bounds area: a rectangle 1, a circle 0.785, a glyph or logo far below
     private static final int    INK      = 12;    // per channel: same ink to the eye, different numbers in the file
+    private static final int    DARK     = 64;    // per channel: ink that a highlighter of this colour hides
     private static final double MIN_SIDE = 2.0;   // page units: rules and underlines are not boxes
+    private static final double MIN_PEN  = 6.0;   // page units: a thinner line over a picture is drawing
 
     // ── the query ───────────────────────────────────────────────────────────────
 
@@ -148,8 +149,26 @@ public final class RedactionAudit {
     /** A thing that hides what is painted before it: an opaque filled path, or an opaque image. A cover is
      *  not a shape — it is a RECTANGLE OF INK AT A DEPTH — so the rule states exactly that, and a producer
      *  who reaches for an image instead of a rectangle makes no difference to the verdict. An image's own
-     *  fill colour is unknown without decoding it, which this audit will not do; it reports none. */
-    private record Cover(String id, JxRect rect, float z, String color, int fill, boolean hasFill, Area ink) {
+     *  fill colour is unknown without decoding it, which this audit will not do; it reports none. {@code pen} is the
+     *  width of a stroke, 0 for anything else: it hides the letters it runs over, when it is as thick as they are. */
+    private record Cover(String id, JxRect rect, float z, String color, int fill, boolean hasFill, Area ink, double pen) {
+
+        static Cover filled(String id, float z, int argb, Area ink, double pen) {
+            return new Cover(id, JxRect.of(ink.getBounds2D()), z, new JxColor(argb).css(), argb, true, ink, pen);
+        }
+
+        /** The glyphs of {@code t} it hides or underlies, as text; empty when none is. */
+        String covers(OCDText t) {
+            if (pen == 0) return covered(t, rect);
+            JxPoint base = t.transform().apply(0, 0), top = t.transform().apply(0, t.fontSize());
+            if (pen < Math.hypot(top.x() - base.x(), top.y() - base.y()) / 2) return "";         // a line through a word strikes it
+            StringBuilder sb = new StringBuilder();
+            for (OCDText.Glyph g : t.glyphs()) {
+                JxPoint p = body(t, g);
+                if (ink.contains(p.x(), p.y()) && g.unicode() != null) sb.append(g.unicode());
+            }
+            return sb.toString().strip();
+        }
 
         /** Whether the text {@code t} above {@code below} is read against THIS shape: it is painted between the two, in
          *  another ink, under every glyph of {@code t} that {@code below} lies under. A white figure on a blue disc on
@@ -166,11 +185,19 @@ public final class RedactionAudit {
 
     private static void auditPage(OCDPage page, int no, List<Finding> out) {
         List<Cover> covers = new ArrayList<>();
-        page.paths().filter(RedactionAudit::isOpaqueBox)
-            .forEach(p -> covers.add(new Cover(p.id(), p.bounds(), p.z(), new JxColor(p.fill()).css(), p.fill(), true,
-                    p.geometry().area().createTransformedArea(p.transform().awt()))));
+        page.paths().forEach(p -> {
+            JxPath stroke;
+            if (isOpaqueBox(p)) covers.add(new Cover(p.id(), p.bounds(), p.z(), new JxColor(p.fill()).css(), p.fill(), true,
+                    p.geometry().area().createTransformedArea(p.transform().awt()), 0));
+            else if ((stroke = thickStroke(p)) != null)
+                covers.add(Cover.filled(p.id(), p.z(), p.stroke(), stroke.area(), p.pen().width() * p.transform().scaleX()));
+        });
         page.images().filter(RedactionAudit::isOpaqueCover)
-            .forEach(i -> covers.add(new Cover(i.id(), i.bounds(), i.z(), "", 0, false, null)));
+            .forEach(i -> covers.add(new Cover(i.id(), i.bounds(), i.z(), "", 0, false, null, 0)));
+        for (OCDAnnotation a : page.annotations())                              // painted above the page, whatever its order
+            for (JxRect r : hidden(a))
+                covers.add(Cover.filled("", Float.MAX_VALUE, (a.color() == null ? JxColor.ofHex("#000000") : a.color()).argb(),
+                        new Area(new java.awt.geom.Rectangle2D.Double(r.x(), r.y(), r.width(), r.height())), 0));
 
         if (!covers.isEmpty()) {
             List<OCDText>  texts  = page.texts().toList();
@@ -178,7 +205,7 @@ public final class RedactionAudit {
             for (Cover box : covers) {
                 JxRect r = box.rect();
                 for (OCDText t : texts) {
-                    String covered = covered(t, r);
+                    String covered = box.covers(t);
                     if (covered.isEmpty()) continue;
                     if (t.z() < box.z()) {
                         out.add(new Finding(no, Kind.TEXT_UNDER_BOX, box.id(), r, box.color(), t.id(), covered));
@@ -194,7 +221,7 @@ public final class RedactionAudit {
                     // document of rounded boxes is built of dozens of them: six false findings on an
                     // ordinary form, measured. A filled RECTANGLE over an image is a redaction gesture;
                     // one picture over another is not.
-                    if (!box.hasFill() || im.id().equals(box.id()) || im.z() >= box.z()) continue;
+                    if (!box.hasFill() || box.pen() > 0 && box.pen() < MIN_PEN || im.id().equals(box.id()) || im.z() >= box.z()) continue;
                     JxRect ib = im.bounds(), x = ib.intersection(r);
                     if (x.isEmpty()) continue;
                     String frac = String.format(Locale.US, "%.2f", (x.width() * x.height()) / (ib.width() * ib.height()));
@@ -231,8 +258,33 @@ public final class RedactionAudit {
         if (new JxColor(p.fill()).alpha() * p.alpha() < OPAQUE) return false;
         JxRect b = p.bounds();
         if (b.width() < MIN_SIDE || b.height() < MIN_SIDE) return false;
-        JxRect local = JxRect.of(p.geometry().bounds());          // the area ratio is affine-invariant: measure in path space
-        return !local.isEmpty() && area(p.geometry().area()) / (local.width() * local.height()) >= BOXY;
+        return p.geometry().isBox();                              // the ratio is affine-invariant: measured in path space
+    }
+
+    /** The outline, on the page, of a pen that hides what it runs over: opaque, wider than a rule, box-shaped (a line, a
+     *  dense scribble, no frame nor curve); {@code null} for any other path. */
+    private static JxPath thickStroke(OCDPath p) {
+        double scale = p.transform().scaleX();
+        if (!p.isStroked() || p.geometry() == null || p.pen().width() * scale < MIN_SIDE) return null;
+        if (new JxColor(p.stroke()).alpha() * p.alpha() < OPAQUE) return null;
+        JxPath ink = new JxPath(p.pen().awt(scale, 0.1).createStrokedShape(p.geometry().transformed(p.transform().awt())));
+        return ink.isBox() ? ink : null;
+    }
+
+    /** What an annotation hides of the page. The importer leaves on a shape, an ink or a text box the regions it paints over
+     *  ({@link OCDAnnotation#quads}); a highlighter and ink are see-through but for a dark colour. */
+    private static List<JxRect> hidden(OCDAnnotation a) {
+        return switch (a.type()) {
+            case SHAPE, FREETEXT -> a.quads();
+            case INK             -> dark(a) ? a.quads() : List.of();
+            case HIGHLIGHT       -> !dark(a) ? List.of() : !a.quads().isEmpty() ? a.quads() : a.rect() == null ? List.of() : List.of(a.rect());
+            default              -> List.of();
+        };
+    }
+
+    private static boolean dark(OCDAnnotation a) {
+        JxColor c = a.color();
+        return c != null && c.r() <= DARK && c.g() <= DARK && c.b() <= DARK;
     }
 
     /** The glyphs of {@code t} under {@code r}, as text; empty when none is. */
@@ -260,22 +312,6 @@ public final class RedactionAudit {
     static boolean touched(OCDText t, OCDText.Glyph g, JxRect r) {
         double fs = t.fontSize();
         return t.transform().apply(new JxRect(g.x(), -0.25 * fs, 0.6 * fs, 1.1 * fs)).intersects(r);
-    }
-
-    /** Polygon area of an {@link Area} outline — the shoelace formula on the flattened path. */
-    private static double area(Area a) {
-        PathIterator it = a.getPathIterator(null, 0.25);
-        double[] c = new double[6];
-        double fx = 0, fy = 0, px = 0, py = 0, sum = 0;
-        for (; !it.isDone(); it.next()) {
-            switch (it.currentSegment(c)) {
-                case PathIterator.SEG_MOVETO -> { fx = px = c[0]; fy = py = c[1]; }
-                case PathIterator.SEG_LINETO -> { sum += px * c[1] - c[0] * py; px = c[0]; py = c[1]; }
-                case PathIterator.SEG_CLOSE  -> { sum += px * fy - fx * py; px = fx; py = fy; }
-                default -> { }
-            }
-        }
-        return Math.abs(sum) / 2;
     }
 
     // ── the projection: Conversion target "audit" ───────────────────────────────

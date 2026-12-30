@@ -9,6 +9,8 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
 - **Redaction** also removes what quotes the redacted words: bookmarks (the ones under them are kept), the description of a figure, the
   MathML of a formula.
+- **The redaction audit** also finds text under a thick pen stroke, and under an annotation that hides it: a filled shape or text box,
+  thick ink, a dark highlight.
 - A tagged PDF made by a browser keeps its headings and paragraphs when its blocks sit in nested groups (a `div` in a `div`). They were read
   as one paragraph.
 

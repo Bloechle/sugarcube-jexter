@@ -90,6 +90,28 @@ public final class JxPath extends Path2D.Double {
     /** Java2D {@link Area} for clip intersection and boolean geometry. */
     public Area area() { return new Area(this); }
 
+    /** Whether what it fills is a box, or near: most of its bounds (a rectangle 1, a circle 0.785, a glyph or a logo far below). */
+    public boolean isBox() {
+        Rectangle2D b = bounds();
+        return b.getWidth() > 0 && b.getHeight() > 0 && area(area()) / (b.getWidth() * b.getHeight()) >= 0.6;
+    }
+
+    /** Polygon area of an {@link Area} outline — the shoelace formula on the flattened path. */
+    private static double area(Area a) {
+        PathIterator it = a.getPathIterator(null, 0.25);
+        double[] c = new double[6];
+        double fx = 0, fy = 0, px = 0, py = 0, sum = 0;
+        for (; !it.isDone(); it.next()) {
+            switch (it.currentSegment(c)) {
+                case PathIterator.SEG_MOVETO -> { fx = px = c[0]; fy = py = c[1]; }
+                case PathIterator.SEG_LINETO -> { sum += px * c[1] - c[0] * py; px = c[0]; py = c[1]; }
+                case PathIterator.SEG_CLOSE  -> { sum += px * fy - fx * py; px = fx; py = fy; }
+                default -> { }
+            }
+        }
+        return Math.abs(sum) / 2;
+    }
+
     /** A transformed copy (leaves this path untouched). */
     public JxPath transformed(AffineTransform at) {
         return new JxPath(at == null ? this : at.createTransformedShape(this));

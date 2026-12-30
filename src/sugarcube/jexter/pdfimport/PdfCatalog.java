@@ -1,5 +1,6 @@
 package sugarcube.jexter.pdfimport;
 
+import org.apache.pdfbox.cos.COSArray;
 import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
 import org.apache.pdfbox.cos.COSName;
@@ -9,6 +10,9 @@ import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.graphics.color.PDColor;
 import org.apache.pdfbox.pdmodel.graphics.color.PDColorSpace;
+import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceCMYK;
+import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceGray;
+import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 import org.apache.pdfbox.pdmodel.interactive.action.PDAction;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionGoTo;
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI;
@@ -32,7 +36,9 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDTextField;
 import org.apache.pdfbox.pdmodel.interactive.form.PDVariableText;
 import sugarcube.jexter.core.JxColor;
 import sugarcube.jexter.core.JxLog;
+import sugarcube.jexter.core.JxPath;
 import sugarcube.jexter.core.JxRect;
+import sugarcube.jexter.core.JxStroke;
 import sugarcube.jexter.ocd.model.OCDAnnotation;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDFormField;
@@ -312,7 +318,41 @@ final class PdfCatalog {
                 a.addQuad(new JxRect(minX, minY, maxX - minX, maxY - minY));
             }
         }
+        painted(an, a);
         return a;
+    }
+
+    /** The regions a shape, an ink or a text box paints over, stated as its quads: what tells a filled square, which hides
+     *  the words under it, from a frame round them. An annotation one sees through states none. */
+    private static void painted(PDAnnotation an, OCDAnnotation a) {
+        COSDictionary d = an.getCOSObject();
+        if (a.rect() == null || an.isHidden() || an.isNoView() || d.getFloat(COSName.CA, 1) < 0.9f) return;
+        switch (a.type()) {
+            case SHAPE    -> {
+                if (!(d.getDictionaryObject(COSName.IC) instanceof COSArray in) || in.size() == 0) return;
+                a.addQuad(a.rect());
+                if (a.color() == null) a.color(colour(in));
+            }
+            case FREETEXT -> { if (a.color() != null) a.addQuad(a.rect()); }                 // its /C is its background
+            case INK      -> {
+                COSDictionary bs = d.getCOSDictionary(COSName.BS);
+                float width = bs == null ? 1 : bs.getFloat(COSName.W, 1);
+                if (width >= 6 && d.getDictionaryObject(COSName.INKLIST) instanceof COSArray list)       // as thick as a line of small print
+                    for (int i = 0; i < list.size(); i++) if (list.getObject(i) instanceof COSArray stroke) {
+                        float[] p = stroke.toFloatArray();
+                        JxPath line = new JxPath();
+                        for (int k = 0; k + 1 < p.length; k += 2) if (k == 0) line.move(p[0], p[1]); else line.line(p[k], p[k + 1]);
+                        JxPath ink = new JxPath(new JxStroke(width, null, null, 10, null, 0).awt(1, 0.1).createStrokedShape(line));
+                        if (p.length > 400 || ink.isBox()) a.addQuad(JxRect.of(ink.bounds()));   // a long scribble hides, and is not measured
+                    }
+            }
+            default -> { }
+        }
+    }
+
+    private static JxColor colour(COSArray c) {
+        PDColorSpace cs = c.size() == 1 ? PDDeviceGray.INSTANCE : c.size() == 4 ? PDDeviceCMYK.INSTANCE : PDDeviceRGB.INSTANCE;
+        return new JxColor(argbOf(new PDColor(c, cs)));
     }
 
     /** Document-level: flatten the AcroForm into per-page {@link OCDFormField}s. */

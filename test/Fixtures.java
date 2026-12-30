@@ -108,6 +108,7 @@ final class Fixtures {
         FEATURES.put("doc_outline_links", (Whole) Fixtures::outlineLinks);
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
         FEATURES.put("doc_secret", (Whole) Fixtures::secret);
+        FEATURES.put("doc_covered", (Whole) Fixtures::covered);
         FEATURES.put("doc_addresses", (Whole) Fixtures::addresses);
         FEATURES.put("doc_link_targets", (Whole) Fixtures::linkTargets);
         FEATURES.put("doc_table_grid", (Whole) Fixtures::tableGrid);
@@ -2386,6 +2387,50 @@ final class Fixtures {
             for (int i = 0; i < left.length; i++) text(cs, f, 8, 15 * MM, H - 60 * MM - i * 10, left[i]);
             for (int i = 0; i < right.length; i++) text(cs, f, 8, 15 * MM + 74 * MM, H - 60 * MM - i * 10, right[i]);
         }
+    }
+
+    /** Lines a reader cannot see, each hidden another way and none removed: a pen as thick as the line, then the
+     *  annotations that hide (a filled square, thick ink, a black highlight, a filled text box). And lines that are plain to
+     *  see: struck through, in a thick frame, under a yellow highlight, in an empty square, under a signature's thin ink, under
+     *  a filled square one sees through. */
+    private static void covered(Doc d) throws IOException {
+        PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        String[] lines = { "Hidden by pen", "Hidden by square", "Hidden by ink", "Hidden by highlight", "Hidden by textbox",
+                "Seen struck", "Seen framed", "Seen highlighted", "Seen squared", "Seen signed", "Seen through" };
+        List<PDAnnotation> notes = new ArrayList<>();
+        try (var cs = d.page(A4)) {
+            for (int i = 0; i < lines.length; i++) {
+                float y = 700 - 50 * i;
+                PDRectangle r = new PDRectangle(70, y - 5, 200, 18);
+                COSDictionary a = new COSDictionary();
+                a.setItem(COSName.TYPE, COSName.ANNOT);
+                a.setItem(COSName.RECT, r);
+                a.setItem(COSName.C, floats(0, 0, 0));
+                COSDictionary pen = new COSDictionary();
+                a.setItem(COSName.BS, pen);
+                COSArray strokes = new COSArray(List.of(floats(70, y + 4, 270, y + 4)));
+                String kind = null;
+                text(cs, font, i == 5 ? 30 : 14, 72, y, lines[i]);
+                cs.setStrokingColor(Color.BLACK);
+                switch (i) {
+                    case 0 -> { cs.setLineWidth(18); cs.moveTo(70, y + 4); cs.lineTo(270, y + 4); cs.stroke(); }
+                    case 1 -> { kind = "Square"; a.setItem(COSName.IC, floats(0, 0, 0)); }
+                    case 2 -> { kind = "Ink"; pen.setInt(COSName.W, 18); a.setItem(COSName.INKLIST, strokes); }
+                    case 3 -> kind = "Highlight";
+                    case 4 -> { kind = "FreeText"; a.setItem(COSName.C, floats(1, 1, 1)); a.setString(COSName.CONTENTS, "removed"); }
+                    case 5 -> { cs.setLineWidth(2.5f); cs.moveTo(70, y + 10); cs.lineTo(270, y + 10); cs.stroke(); }
+                    case 6 -> { cs.setLineWidth(12); cs.addRect(62, y - 14, 100, 36); cs.stroke(); }
+                    case 7 -> { kind = "Highlight"; a.setItem(COSName.C, floats(1, 1, 0)); }
+                    case 8 -> kind = "Square";
+                    case 9 -> { kind = "Ink"; pen.setInt(COSName.W, 1); a.setItem(COSName.INKLIST, strokes); }
+                    default -> { kind = "Square"; a.setItem(COSName.IC, floats(1, 0, 0)); a.setItem(COSName.CA, new COSFloat(0.3f)); }
+                }
+                if (kind == null) continue;
+                a.setItem(COSName.SUBTYPE, COSName.getPDFName(kind));
+                notes.add(PDAnnotation.createAnnotation(a));
+            }
+        }
+        d.pdf.getPage(0).setAnnotations(notes);
     }
 
     /** A name to redact, and the bookmarks that quote it: the line itself, and a title of another page. */

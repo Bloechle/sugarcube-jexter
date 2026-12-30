@@ -16,7 +16,7 @@ import java.util.List;
  * <p>Self-contained value object, stored in {@link OCDPage#annotations()} alongside
  * {@link OCDLink}. Geometry is page content space (origin bottom-left): {@link #rect} is the
  * annotation rectangle; {@link #quads} are the marked text regions for the text-markup kinds
- * (one rect per marked run). Appearance painting is deliberately not modelled here — the
+ * (one rect per marked run), and for a shape, an ink or a text box what it hides of the page (none: one sees through). Appearance painting is deliberately not modelled here — the
  * semantics (kind, author, contents, colour, geometry) are what make this a portable standard.
  */
 public final class OCDAnnotation {
@@ -30,7 +30,7 @@ public final class OCDAnnotation {
     private String  author   = "";         // /T — the annotator
     private String  modified = "";         // /M — ISO-ish date string, as authored
     private JxColor color;                 // annotation colour (null = unset)
-    private final List<JxRect> quads = new ArrayList<>();   // text-markup regions (Highlight/Underline/…)
+    private final List<JxRect> quads = new ArrayList<>();   // text-markup regions, or what a shape hides
 
     public OCDAnnotation() {}
     public OCDAnnotation(Markup type) { this.type = type; }

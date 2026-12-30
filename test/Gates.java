@@ -45,7 +45,8 @@
 //             left on by every one — once the clean PDF of a privacy check SHOWED a hidden draft layer, in
 //             blue, and every text target read it out.
 //   REDACT    once: what a zone removes is gone from every output, with what quotes it (a bookmark, its children kept; an
-//             alt, a MathML), a halo and a shadow with their word; the audit tells white on white from white on a disc.
+//             alt, a MathML), a halo and a shadow with their word; the audit sees what a fill, a thick pen or an
+//             annotation hides, and nothing that is plain to see: it tells white on white from white on a disc.
 //   FIGURES   every picture the body shows is a FIGURE of the structure the writers read (a tagged PDF's
 //             own tree aside; a panel holding copy is that copy's, no figure), and the reflow book draws each one: a <figure> always holds its <img> —
 //             once, 81 of 83 documents with pictures lost every one in the reflowable EPUB.
@@ -1318,6 +1319,19 @@ public final class Gates {
                 for (int y = (int) (h - 2 * zone.maxY()) + 2; y < h - 2 * zone.y() - 2; y++)
                     for (int x = (int) (2 * zone.x()) + 2; x < 2 * zone.right() - 2; x++) if ((m.getRGB(x, y) & 0xFFFFFF) != 0) odd++;
                 if (odd > 0) bad.add(word + ": " + odd + " pixels of the zone show something");
+            }
+        }
+        byte[] covered = Files.readAllBytes(CORPUS.resolve("doc_covered.pdf"));
+        for (byte[] in : List.of(covered, to(covered, "ocd"))) {                             // the source, and the model read back
+            Path at = Files.write(Files.createTempFile("covered", ""), in);
+            OCDDocument doc = Conversion.load(at.toFile(), ConvertOptions.defaults());
+            Files.delete(at);
+            var hidden = sugarcube.jexter.redact.RedactionAudit.audit(doc).findings().stream().map(f -> squeeze(f.text())).sorted().toList();
+            if (!hidden.equals(List.of("Hiddenbyhighlight", "Hiddenbyink", "Hiddenbypen", "Hiddenbysquare", "Hiddenbytextbox"))) bad.add("the audit finds " + hidden);
+            else {
+                String out = said(Conversion.convert(doc, "pdf", Map.of("redact", "audit", "selectable", "true")).bytes());
+                if (out.contains("Hidden")) bad.add("a cover was repaired and its text kept");
+                if (!List.of("struck", "framed", "highlighted", "squared", "signed", "through").stream().allMatch(w -> out.contains("Seen " + w))) bad.add("a repair took a line plain to see: " + out);
             }
         }
         // what quotes the removed words goes with them: bookmarks (their children kept), a figure's alt, a formula's MathML
