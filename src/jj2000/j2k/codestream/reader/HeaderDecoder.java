@@ -2537,7 +2537,7 @@ public class HeaderDecoder implements ProgressionType, Markers, StdEntropyCoderO
   }
 
   /**
-   * Creates and returns the PalettizedColorSpaceMapper which uses the input samples as indicies into a sugarcube.app.sample palette to construct the output.
+   * Creates and returns the PalettizedColorSpaceMapper which uses the input samples as indicies into a sample palette to construct the output.
    *
    * @param src The bit stream reader agent where to get code-block data from.
    * @param csMap provides color space information from the image file

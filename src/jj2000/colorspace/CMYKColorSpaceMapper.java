@@ -206,7 +206,7 @@ public class CMYKColorSpaceMapper extends ColorSpaceMapper
   }
 
   /**
-   * Output a DataBlkFloat array where each sugarcube.app.sample in each component is the product of the YCC matrix * the vector of samples across the input components.
+   * Output a DataBlkFloat array where each sample in each component is the product of the YCC matrix * the vector of samples across the input components.
    *
    * @param inblk input DataBlkFloat array
    * @return output DataBlkFloat array
@@ -255,7 +255,7 @@ public class CMYKColorSpaceMapper extends ColorSpaceMapper
   }
 
   /**
-   * Output a DataBlkInt array where each sugarcube.app.sample in each component is the product of the YCC matrix * the vector of samples across the input components.
+   * Output a DataBlkInt array where each sample in each component is the product of the YCC matrix * the vector of samples across the input components.
    *
    * @param inblk input DataBlkInt array
    * @return output DataBlkInt array

@@ -132,11 +132,11 @@ public interface WaveletFilter
    * <p>The result depends on the length of the allowed overlap when compared to the overlap required by the wavelet filter. It also depends on how overlap
    * processing is implemented in the wavelet filter.</p>
    *
-   * @param tailOvrlp This is the number of samples in the input signal before the first sugarcube.app.sample to filter that can be used for overlap.
+   * @param tailOvrlp This is the number of samples in the input signal before the first sample to filter that can be used for overlap.
    *
-   * @param headOvrlp This is the number of samples in the input signal after the last sugarcube.app.sample to filter that can be used for overlap.
+   * @param headOvrlp This is the number of samples in the input signal after the last sample to filter that can be used for overlap.
    *
-   * @param inLen This is the lenght of the input signal to filter.The required number of samples in the input signal after the last sugarcube.app.sample depends on the
+   * @param inLen This is the lenght of the input signal to filter.The required number of samples in the input signal after the last sample depends on the
    * length of the input signal.
    *
    * @return true if the overlaps are large enough and correct processing is performed, false otherwise.

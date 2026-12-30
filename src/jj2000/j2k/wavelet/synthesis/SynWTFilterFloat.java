@@ -41,7 +41,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param lowSig This is the array that contains the low-pass input signal.
    *
-   * @param lowOff This is the index in lowSig of the first sugarcube.app.sample to filter.
+   * @param lowOff This is the index in lowSig of the first sample to filter.
    *
    * @param lowLen This is the number of samples in the low-pass input signal to filter.
    *
@@ -49,7 +49,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param highSig This is the array that contains the high-pass input signal.
    *
-   * @param highOff This is the index in highSig of the first sugarcube.app.sample to filter.
+   * @param highOff This is the index in highSig of the first sample to filter.
    *
    * @param highLen This is the number of samples in the high-pass input signal to filter.
    *
@@ -57,7 +57,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param outSig This is the array where the output signal is placed. It should be long enough to contain the output signal.
    *
-   * @param outOff This is the index in outSig of the element where to put the first output sugarcube.app.sample.
+   * @param outOff This is the index in outSig of the element where to put the first output sample.
    *
    * @param outStep This is the step, or interleave factor, of the output samples in the outSig array.
    *
@@ -78,7 +78,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param lowSig This is the array that contains the low-pass input signal. It must be an float[].
    *
-   * @param lowOff This is the index in lowSig of the first sugarcube.app.sample to filter.
+   * @param lowOff This is the index in lowSig of the first sample to filter.
    *
    * @param lowLen This is the number of samples in the low-pass input signal to filter.
    *
@@ -86,7 +86,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param highSig This is the array that contains the high-pass input signal. It must be an float[].
    *
-   * @param highOff This is the index in highSig of the first sugarcube.app.sample to filter.
+   * @param highOff This is the index in highSig of the first sample to filter.
    *
    * @param highLen This is the number of samples in the high-pass input signal to filter.
    *
@@ -94,7 +94,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param outSig This is the array where the output signal is placed. It should be and float[] and long enough to contain the output signal.
    *
-   * @param outOff This is the index in outSig of the element where to put the first output sugarcube.app.sample.
+   * @param outOff This is the index in outSig of the element where to put the first output sample.
    *
    * @param outStep This is the step, or interleave factor, of the output samples in the outSig array.
    *
@@ -121,7 +121,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param lowSig This is the array that contains the low-pass input signal.
    *
-   * @param lowOff This is the index in lowSig of the first sugarcube.app.sample to filter.
+   * @param lowOff This is the index in lowSig of the first sample to filter.
    *
    * @param lowLen This is the number of samples in the low-pass input signal to filter.
    *
@@ -129,7 +129,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param highSig This is the array that contains the high-pass input signal.
    *
-   * @param highOff This is the index in highSig of the first sugarcube.app.sample to filter.
+   * @param highOff This is the index in highSig of the first sample to filter.
    *
    * @param highLen This is the number of samples in the high-pass input signal to filter.
    *
@@ -137,7 +137,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param outSig This is the array where the output signal is placed. It should be long enough to contain the output signal.
    *
-   * @param outOff This is the index in outSig of the element where to put the first output sugarcube.app.sample.
+   * @param outOff This is the index in outSig of the element where to put the first output sample.
    *
    * @param outStep This is the step, or interleave factor, of the output samples in the outSig array.
    *
@@ -158,7 +158,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param lowSig This is the array that contains the low-pass input signal. It must be an float[].
    *
-   * @param lowOff This is the index in lowSig of the first sugarcube.app.sample to filter.
+   * @param lowOff This is the index in lowSig of the first sample to filter.
    *
    * @param lowLen This is the number of samples in the low-pass input signal to filter.
    *
@@ -166,7 +166,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param highSig This is the array that contains the high-pass input signal. It must be an float[].
    *
-   * @param highOff This is the index in highSig of the first sugarcube.app.sample to filter.
+   * @param highOff This is the index in highSig of the first sample to filter.
    *
    * @param highLen This is the number of samples in the high-pass input signal to filter.
    *
@@ -174,7 +174,7 @@ public abstract class SynWTFilterFloat extends SynWTFilter
    *
    * @param outSig This is the array where the output signal is placed. It should be and float[] and long enough to contain the output signal.
    *
-   * @param outOff This is the index in outSig of the element where to put the first output sugarcube.app.sample.
+   * @param outOff This is the index in outSig of the element where to put the first output sample.
    *
    * @param outStep This is the step, or interleave factor, of the output samples in the outSig array.
    *

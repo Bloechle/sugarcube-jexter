@@ -2044,7 +2044,7 @@ public class StdEntropyDecoder extends EntropyDecoder
               // Goto next column
               continue;
             // We just decoded the length of a significant RLC
-            // and a sugarcube.app.sample became significant
+            // and a sample became significant
             // Use sign coding
             if ((rlclen & 0x01) == 0)
             {
@@ -2110,7 +2110,7 @@ public class StdEntropyDecoder extends EntropyDecoder
                 // bottom half of column => jump to bottom
                 // half
                 break top_half;
-              // Otherwise sugarcube.app.sample that became significant is in
+              // Otherwise sample that became significant is in
               // top half of column => continue on top half
             }
             else
@@ -2163,7 +2163,7 @@ public class StdEntropyDecoder extends EntropyDecoder
                 // half of column => we're done with this
                 // column
                 continue;
-              // Otherwise sugarcube.app.sample that became significant is in
+              // Otherwise sample that became significant is in
               // top half of column => we're done with top
               // column
               j += sscanw;
@@ -2487,7 +2487,7 @@ public class StdEntropyDecoder extends EntropyDecoder
     // Get the data array
     data = (int[]) cblk.getData();
 
-    // Visit each sugarcube.app.sample, apply the reset mask to it and add an
+    // Visit each sample, apply the reset mask to it and add an
     // approximation if significant.
     for (l = cblk.h - 1, k = cblk.offset; l >= 0; l--)
     {

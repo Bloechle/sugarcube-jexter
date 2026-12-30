@@ -247,11 +247,11 @@ public class ColorSpace
   }
 
   /**
-   * Return a palettized sugarcube.app.sample
+   * Return a palettized sample
    *
    * @param channel requested
    * @param index of entry
-   * @return palettized sugarcube.app.sample
+   * @return palettized sample
    */
   public int getPalettizedSample(int channel, int index)
   {

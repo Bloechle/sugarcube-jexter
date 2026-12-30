@@ -40,7 +40,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
    *
    * @param lowSig This is the array that contains the low-pass input signal.
    *
-   * @param lowOff This is the index in lowSig of the first sugarcube.app.sample to filter.
+   * @param lowOff This is the index in lowSig of the first sample to filter.
    *
    * @param lowLen This is the number of samples in the low-pass input signal to filter.
    *
@@ -48,7 +48,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
    *
    * @param highSig This is the array that contains the high-pass input signal.
    *
-   * @param highOff This is the index in highSig of the first sugarcube.app.sample to filter.
+   * @param highOff This is the index in highSig of the first sample to filter.
    *
    * @param highLen This is the number of samples in the high-pass input signal to filter.
    *
@@ -56,7 +56,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
    *
    * @param outSig This is the array where the output signal is placed. It should be long enough to contain the output signal.
    *
-   * @param outOff This is the index in outSig of the element where to put the first output sugarcube.app.sample.
+   * @param outOff This is the index in outSig of the element where to put the first output sample.
    *
    * @param outStep This is the step, or interleave factor, of the output samples in the outSig array.
    *
@@ -92,7 +92,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
     hk += highStep;
     ik += iStep;
 
-    //Apply lifting step to each "inner" sugarcube.app.sample.
+    //Apply lifting step to each "inner" sample.
     for (i = 2; i < outLen - 1; i += 2)
     {
       outSig[ik] = lowSig[lk]
@@ -113,7 +113,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
     hk = highOff;
     ik = outOff + outStep;
 
-    //Apply first lifting step to each "inner" sugarcube.app.sample.
+    //Apply first lifting step to each "inner" sample.
     for (i = 1; i < outLen - 1; i += 2)
     {
       // Since signs are inversed (add instead of substract)
@@ -140,7 +140,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
    *
    * @param lowSig This is the array that contains the low-pass input signal.
    *
-   * @param lowOff This is the index in lowSig of the first sugarcube.app.sample to filter.
+   * @param lowOff This is the index in lowSig of the first sample to filter.
    *
    * @param lowLen This is the number of samples in the low-pass input signal to filter.
    *
@@ -148,7 +148,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
    *
    * @param highSig This is the array that contains the high-pass input signal.
    *
-   * @param highOff This is the index in highSig of the first sugarcube.app.sample to filter.
+   * @param highOff This is the index in highSig of the first sample to filter.
    *
    * @param highLen This is the number of samples in the high-pass input signal to filter.
    *
@@ -156,7 +156,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
    *
    * @param outSig This is the array where the output signal is placed. It should be long enough to contain the output signal.
    *
-   * @param outOff This is the index in outSig of the element where to put the first output sugarcube.app.sample.
+   * @param outOff This is the index in outSig of the element where to put the first output sample.
    *
    * @param outStep This is the step, or interleave factor, of the output samples in the outSig array.
    *
@@ -182,7 +182,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
     hk = highOff;
     ik = outOff + outStep;
 
-    //Apply lifting step to each "inner" sugarcube.app.sample.
+    //Apply lifting step to each "inner" sample.
     for (i = 1; i < outLen - 1; i += 2)
     {
       outSig[ik] = lowSig[lk]
@@ -211,7 +211,7 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
     hk += highStep;
     ik += iStep;
 
-    //Apply first lifting step to each "inner" sugarcube.app.sample.
+    //Apply first lifting step to each "inner" sample.
     for (i = 2; i < outLen - 1; i += 2)
     {
       // Since signs are inversed (add instead of substract)
@@ -345,11 +345,11 @@ public class SynWTFilterIntLift5x3 extends SynWTFilterInt
    * <p>The result depends on the length of the allowed overlap when compared to the overlap required by the wavelet filter. It also depends on how overlap
    * processing is implemented in the wavelet filter.</p>
    *
-   * @param tailOvrlp This is the number of samples in the input signal before the first sugarcube.app.sample to filter that can be used for overlap.
+   * @param tailOvrlp This is the number of samples in the input signal before the first sample to filter that can be used for overlap.
    *
-   * @param headOvrlp This is the number of samples in the input signal after the last sugarcube.app.sample to filter that can be used for overlap.
+   * @param headOvrlp This is the number of samples in the input signal after the last sample to filter that can be used for overlap.
    *
-   * @param inLen This is the lenght of the input signal to filter.The required number of samples in the input signal after the last sugarcube.app.sample depends on the
+   * @param inLen This is the lenght of the input signal to filter.The required number of samples in the input signal after the last sample depends on the
    * length of the input signal.
    *
    * @return true if both overlaps are greater than 2, and correct processing is applied in the analyze() method.

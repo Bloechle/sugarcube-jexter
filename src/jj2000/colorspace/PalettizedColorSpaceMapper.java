@@ -16,7 +16,7 @@ import jj2000.j2k.util.FacilityManager;
 import jj2000.j2k.util.MsgLogger;
 
 /**
- * This class provides decoding of images with palettized colorspaces. Here each sugarcube.app.sample in the input is treated as an index into a color palette of triplet sRGB
+ * This class provides decoding of images with palettized colorspaces. Here each sample in the input is treated as an index into a color palette of triplet sRGB
  * output values.
  *
  * @see	jj2000.j2k.colorspace.ColorSpace
