@@ -360,9 +360,15 @@ final class PdfCatalog {
         try {
             var acro = pdf.getDocumentCatalog().getAcroForm();
             if (acro == null) return;
-            var pageIdx = new IdentityHashMap<COSDictionary, Integer>();
+            var pageIdx = new IdentityHashMap<COSDictionary, Integer>();      // a page's, and that of each widget it lists
             int i = 0;
-            for (PDPage p : pdf.getPages()) pageIdx.put(p.getCOSObject(), i++);
+            for (PDPage p : pdf.getPages()) {
+                pageIdx.put(p.getCOSObject(), i);
+                COSArray annots = p.getCOSObject().getCOSArray(COSName.ANNOTS);
+                if (annots != null) for (int k = 0; k < annots.size(); k++)
+                    if (annots.getObject(k) instanceof COSDictionary w) pageIdx.putIfAbsent(w, i);
+                i++;
+            }
             for (var f : acro.getFieldTree()) {
                 if (!(f instanceof PDTerminalField tf)) continue;
                 var type = fieldType(tf);
@@ -378,8 +384,12 @@ final class PdfCatalog {
                 boolean multiline = tf instanceof PDTextField txt && txt.isMultiline();
                 for (var w : tf.getWidgets()) {
                     var wp = w.getPage();
-                    Integer idx = wp != null ? pageIdx.get(wp.getCOSObject()) : null;
-                    if (idx == null || idx < 0 || idx >= doc.pages().size()) continue;
+                    Integer idx = pageIdx.get(w.getCOSObject());              // the page that lists it: its own /P is optional
+                    if (idx == null && wp != null) idx = pageIdx.get(wp.getCOSObject());
+                    if (idx == null || idx >= doc.pages().size()) {
+                        JxLog.warn(PdfCatalog.class, "form field on no page, left out: " + name);
+                        continue;
+                    }
                     var ff = new OCDFormField(type)
                             .name(name).value(value)
                             .readOnly(tf.isReadOnly()).required(tf.isRequired()).multiline(multiline);

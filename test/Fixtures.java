@@ -109,6 +109,7 @@ final class Fixtures {
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
         FEATURES.put("doc_secret", (Whole) Fixtures::secret);
         FEATURES.put("doc_covered", (Whole) Fixtures::covered);
+        FEATURES.put("doc_traits", (Whole) Fixtures::traits);
         FEATURES.put("doc_addresses", (Whole) Fixtures::addresses);
         FEATURES.put("doc_link_targets", (Whole) Fixtures::linkTargets);
         FEATURES.put("doc_table_grid", (Whole) Fixtures::tableGrid);
@@ -2387,6 +2388,27 @@ final class Fixtures {
             for (int i = 0; i < left.length; i++) text(cs, f, 8, 15 * MM, H - 60 * MM - i * 10, left[i]);
             for (int i = 0; i < right.length; i++) text(cs, f, 8, 15 * MM + 74 * MM, H - 60 * MM - i * 10, right[i]);
         }
+    }
+
+    /** Facts that change nothing in most documents, so that losing one shows nowhere else: gate TRAITS states each. A form field
+     *  whose widget names no page (/P is optional). */
+    private static void traits(Doc d) throws IOException {
+        PDFont font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        try (var cs = d.page(A4)) {
+            text(cs, font, 14, 72, 700, "What a reader does not miss");
+        }
+        PDPage page = d.pdf.getPage(0);
+        COSDictionary field = widget(page, "Tx", "orphan", 72, 600, 272, 620);
+        field.removeItem(COSName.P);
+        field.setString(COSName.V, "Ada");
+        field.setString(COSName.DA, "/Helv 0 Tf 0 g");
+        COSDictionary form = new COSDictionary(), resources = new COSDictionary(), fonts = new COSDictionary();
+        fonts.setItem("Helv", font);
+        resources.setItem(COSName.FONT, fonts);
+        form.setItem(COSName.DR, resources);
+        form.setItem(COSName.FIELDS, new COSArray(List.of(field)));
+        d.pdf.getDocumentCatalog().getCOSObject().setItem(COSName.ACRO_FORM, form);
+        page.setAnnotations(new ArrayList<>(List.of(PDAnnotation.createAnnotation(field))));
     }
 
     /** Lines a reader cannot see, each hidden another way and none removed: a pen as thick as the line, then the

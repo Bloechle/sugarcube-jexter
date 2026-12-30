@@ -11,6 +11,7 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
   MathML of a formula.
 - **The redaction audit** also finds text under a thick pen stroke, and under an annotation that hides it: a filled shape or text box,
   thick ink, a dark highlight.
+- A form field whose widget does not name its page is kept, with its value.
 - A tagged PDF made by a browser keeps its headings and paragraphs when its blocks sit in nested groups (a `div` in a `div`). They were read
   as one paragraph.
 

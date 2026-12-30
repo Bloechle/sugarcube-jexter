@@ -47,6 +47,8 @@
 //   REDACT    once: what a zone removes is gone from every output, with what quotes it (a bookmark, its children kept; an
 //             alt, a MathML), a halo and a shadow with their word; the audit sees what a fill, a thick pen or an
 //             annotation hides, and nothing that is plain to see: it tells white on white from white on a disc.
+//   TRAITS    once: the facts whose loss shows nowhere else (doc_traits), each asserted in what is written: a field whose
+//             widget names no page.
 //   FIGURES   every picture the body shows is a FIGURE of the structure the writers read (a tagged PDF's
 //             own tree aside; a panel holding copy is that copy's, no figure), and the reflow book draws each one: a <figure> always holds its <img> —
 //             once, 81 of 83 documents with pictures lost every one in the reflowable EPUB.
@@ -270,6 +272,7 @@ public final class Gates {
         gate("ORDER",    Gates::order);
         gate("JPX",      Gates::jpx);
         gate("REDACT",   Gates::redact);
+        gate("TRAITS",   Gates::traits);
         List<Path> corpus;
         try (var l = Files.list(CORPUS)) { corpus = l.filter(f -> f.toString().endsWith(".pdf")).sorted().toList(); }
         gate("FORMAT",   () -> format(corpus, tmp));
@@ -1353,6 +1356,18 @@ public final class Gates {
         for (var e : whole.entrySet()) if (new String(e.getValue(), StandardCharsets.UTF_8).contains("John")) bad.add("a patched container keeps the name in " + e.getKey());
         OCDDocument pictured = PdfImporter.convert(CORPUS.resolve("tagged_figure.pdf").toFile());
         if (said(Conversion.convert(pictured, "ocd", Map.of("redact", "1:60,520,50,50")).bytes()).contains("A gradient")) bad.add("the alt of a figure redacted in part is kept");
+        return bad;
+    }
+
+    // ── TRAITS: what changes nothing in most documents, so that its loss is seen by no other gate ──
+    private static List<String> traits() throws Exception {
+        List<String> bad = new ArrayList<>();
+        byte[] src = Files.readAllBytes(CORPUS.resolve("doc_traits.pdf"));
+        try (PDDocument pdf = Loader.loadPDF(to(src, "pdf"))) {
+            var form = pdf.getDocumentCatalog().getAcroForm();
+            var field = form == null ? null : form.getField("orphan");
+            if (field == null || !field.getValueAsString().equals("Ada")) bad.add("a field whose widget names no page is lost: " + field);
+        }
         return bad;
     }
 
