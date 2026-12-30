@@ -109,15 +109,17 @@ also stands on another page.
 A PDF, an EPUB or an HTML page that jexter writes says so. Nothing is painted. The marks stand in several places:
 
 - **PDF**: « Sugarcube jexter » as the producer in the document's properties, then a mark in each page's content and another in its data.
-- **EPUB**: in the package's metadata, in each page or chapter, and in each style sheet.
+- **EPUB**: in the package's metadata, in each page or chapter, and in each style sheet. An OCD-EPUB: in its package and its navigation.
 - **HTML**: in the page's head and in its style.
 
 They name the engine and nothing else: no user, nothing of the document. A converted PDF stays its author's document: the program it
 was made with and its date of creation are kept, and its history (in the XMP) names what produced the source. To read them back:
 
 ```bash
-$JX sugarcube.jexter.cli.Origin in.pdf book.epub                  # exit 0: every file is marked, 1: one is not
+$JX sugarcube.jexter.cli.Origin in.pdf book.epub                  # exit 0: every file is marked, 1: one is not, 2: one cannot be read
 ```
+
+It counts the pages: a merged file is « 5 of 7 pages written by Sugarcube jexter ».
 
 The marks in the pages are made to outlive a change of the metadata, a merge and an extraction. They are indications, not a signature:
 whoever rewrites the file can remove or copy them.

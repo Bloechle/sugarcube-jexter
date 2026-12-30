@@ -11,6 +11,9 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
   jexter is the `Producer`, at the date of the modification. Every PDF carries an XMP packet with the same metadata, whose history
   names the program that produced the source.
 
+- `cli.Origin` says how many pages of a file are jexter's, reads HTML too, and knows a mark that another program wrote again. A file it
+  cannot read is said so (exit 2), and the next ones are read.
+
 ### Fixed
 
 - **Redaction** also removes what quotes the redacted words: bookmarks (the ones under them are kept), the description of a figure, the

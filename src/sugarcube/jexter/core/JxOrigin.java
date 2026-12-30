@@ -10,7 +10,7 @@ package sugarcube.jexter.core;
  *       was made with, and says {@link #BY} only when the source names none; on each page, a marked-content
  *       point ({@link #TAG}) at the head of its content, and a page-piece dictionary of the same name;</li>
  *   <li>an EPUB: the {@code generator} and a contributor in its package; the {@code generator} of each page or chapter; the first line
- *       of each style sheet;</li>
+ *       of each style sheet. An OCD-EPUB's pages are the format's own and carry none: its package and its navigation do;</li>
  *   <li>an HTML page: its {@code generator}, and the first line of its style.</li>
  * </ul>
  * {@code sugarcube.jexter.cli.Origin} reads them back.

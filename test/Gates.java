@@ -84,7 +84,8 @@
 //             landmarks and page-list; the package claims what the pages hold — conformance (WCAG Level A, never AA,
 //             never certified) and textual sufficiency only when every figure is described.
 //   ORIGIN    every page of a written PDF, every XHTML member and style sheet of an EPUB, and the metadata of both, carry
-//             every mark of origin (core.JxOrigin), and a file jexter did not write reads as unmarked.
+//             every mark of origin (core.JxOrigin), and a file jexter did not write reads as unmarked. The command says how many
+//             pages are its own, goes on after a file it cannot read, and knows a mark whatever its spaces and quotes.
 //   TABLES    a table drawn with rules or bands reads cell by cell, row by row, its merged cells spanning what
 //             they span, its header row marked, and reaches Markdown and the reflow book as a table; prose
 //             between rules, a boxed paragraph, a fixture with no table: none (no TABLE on any other fixture).
@@ -690,10 +691,33 @@ public final class Gates {
         List<String> bad = new ArrayList<>();
         Path file = tmp.resolve("origin");
         if (Origin.of(Files.write(file, src)).stream().anyMatch(m -> m.found() > 0)) bad.add("the source, that jexter did not write, reads as marked");
-        for (String t : List.of("pdf", "pdf tagged", "epub", "epub textLayer", "epub-reflow")) {
+        for (String t : List.of("pdf", "pdf tagged", "epub", "epub textLayer", "epub-reflow", "ocd", "html")) {
             String[] w = t.split(" ");
             for (var m : Origin.of(Files.write(file, Conversion.convert(src, w[0], w.length > 1 ? Map.of(w[1], "true") : Map.<String, String>of()).bytes())))
                 if (m.of() == 0 || m.found() != m.of()) bad.add(t + ": " + m);
+        }
+        if (!"rich.pdf".equals(current)) return bad;                                    // the rest once: what the command says
+        Path ours = Files.write(tmp.resolve("ours.pdf"), to(src, "pdf")), theirs = Files.write(tmp.resolve("theirs.pdf"), src), both = tmp.resolve("both.pdf");
+        var merger = new org.apache.pdfbox.multipdf.PDFMergerUtility();
+        merger.addSource(ours.toFile());
+        merger.addSource(theirs.toFile());
+        merger.setDestinationFileName(both.toString());
+        merger.mergeDocuments(null);
+        Path broken = Files.write(tmp.resolve("broken.pdf"), Arrays.copyOf(src, 40)), cut = Files.write(tmp.resolve("cut.epub"), Arrays.copyOf(to(src, "epub"), 3000));
+        Path other = Files.writeString(tmp.resolve("other.txt"), "words"), page = Files.writeString(tmp.resolve("page.html"), "<!doctype html><title>x</title>");
+        Path spaced = Files.write(tmp.resolve("spaced.epub"), rezip(to(src, "epub-reflow"), (n, b) -> !n.matches(".*\\.(opf|xhtml|css)") ? b
+                : new String(b, StandardCharsets.UTF_8).replace("/>", " />").replaceAll("name=\"generator\" content=\"([^\"]*)\"", "content='$1'\n name='generator'").replace("/* ", "/*").getBytes(StandardCharsets.UTF_8)));
+        for (var m : Origin.of(spaced)) if (m.found() != m.of()) bad.add("an EPUB written again with other spaces and quotes: " + m);
+        for (var e : Map.of(List.of(ours), "0 written by", List.of(theirs), "1 no mark", List.of(page), "1 no mark", List.of(both), "0 2 of 4 pages written by",
+                List.of(broken, ours), "2 cannot be read|written by", List.of(cut, theirs), "2 cannot be read|no mark", List.of(other), "2 cannot be read").entrySet()) {
+            var said = new ByteArrayOutputStream();
+            int code = Origin.run(new java.io.PrintStream(said, true, StandardCharsets.UTF_8), e.getKey().stream().map(Path::toString).toArray(String[]::new));
+            String[] want = e.getValue().split(" ", 2);
+            List<String> lines = said.toString(StandardCharsets.UTF_8).lines().filter(l -> !l.startsWith(" ")).toList();
+            String[] verdicts = want[1].split("\\|");
+            boolean ok = code == Integer.parseInt(want[0]) && lines.size() == verdicts.length;
+            for (int i = 0; ok && i < verdicts.length; i++) ok = lines.get(i).startsWith(e.getKey().get(i) + ": " + verdicts[i]);
+            if (!ok) bad.add("Origin says " + code + " " + lines + ", expected " + e.getValue());
         }
         return bad;
     }
