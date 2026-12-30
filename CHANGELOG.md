@@ -24,6 +24,7 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 - A language written `en_US` becomes `en-US`, as EPUB and PDF ask. One that is no language tag (« English ») is left out.
 - An OCD-EPUB made to put a script in what is written from it (through an id, or the MathML of a formula) no longer does.
 - The fonts of a reflowable EPUB keep the statement of their licence (SIL Open Font License), and font tools read them.
+- `NOTICE` names everything the jar holds, with its version, its address, its licence and what was changed.
 - A form field whose widget does not name its page is kept, with its value.
 - A tagged PDF made by a browser keeps its headings and paragraphs when its blocks sit in nested groups (a `div` in a `div`). They were read
   as one paragraph.

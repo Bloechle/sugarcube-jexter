@@ -4,25 +4,36 @@ Required Notice: Copyright (C) 2026 Sugarcube Information Technology Sàrl (http
 This product is licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE.md).
 Any commercial use needs a commercial license (see COMMERCIAL.md).
 
-It bundles and depends on the following third-party software:
+It contains the following third-party software: name and version, where it comes from, its licence, what was changed.
 
-- Apache PDFBox — Copyright The Apache Software Foundation.
-  Licensed under the Apache License, Version 2.0.
-- Apache FontBox (part of the Apache PDFBox project).
-  Licensed under the Apache License, Version 2.0.
-- Apache PDFBox JBIG2 ImageIO plugin (jbig2-imageio, inside the PDFBox jar).
-  Licensed under the Apache License, Version 2.0.
-- Bouncy Castle (optional, runtime — for encrypted PDFs).
-  Licensed under the Bouncy Castle license (MIT-style).
-- ZigZag — document image binarization and background removal, vendored as source
-  under src/sugarcube/zigzag/ from github.com/Bloechle/zigzag (the upstream is the authority;
+In lib/pdfbox-app-3.0.8.jar, unchanged, and unpacked into the jar of a release:
+
+- Apache PDFBox, FontBox and PDFBox IO 3.0.8, with the PDFBox tools — https://pdfbox.apache.org/
+  Copyright The Apache Software Foundation. Apache License, Version 2.0. Its own notice (META-INF/NOTICE in the jar) names the
+  Adobe glyph lists, the Unicode bidi data and the parts of TwelveMonkeys ImageIO it includes.
+- Apache PDFBox JBIG2 ImageIO plugin 3.0.5 — https://github.com/apache/pdfbox-jbig2
+  Copyright The Apache Software Foundation. Apache License, Version 2.0.
+- Apache Commons Logging and Apache Commons IO, in the versions PDFBox 3.0.8 ships — https://commons.apache.org/
+  Copyright The Apache Software Foundation. Apache License, Version 2.0.
+- picocli 4.7.7 — https://picocli.info/ — Copyright Remko Popma. Apache License, Version 2.0.
+- Bouncy Castle for Java 1.84 (provider, PKIX, utilities) — https://www.bouncycastle.org/
+  Copyright The Legion of the Bouncy Castle Inc. Bouncy Castle licence (MIT-style). It opens encrypted PDFs.
+- Liberation Sans Regular 2.1.5 — https://github.com/liberationfonts/liberation-fonts
+  Digitized data copyright (c) 2010 Google Corporation; Copyright (c) 2012 Red Hat, Inc. SIL Open Font License 1.1.
+  PDFBox draws with it a font that a PDF names and does not embed: the outlines of such a document's text are Liberation's.
+
+As source, in this tree:
+
+- ZigZag 1.3.5 — document image binarization and background removal, under
+  src/sugarcube/zigzag/, from https://github.com/Bloechle/zigzag (the upstream is the authority;
   this copy differs from ports/ZigZag.java by its package line and its licence line).
   Copyright (c) Jean-Luc Bloechle. The upstream is under the GNU Affero General Public
   License v3.0; this copy is under the licenses of this project, by permission of its
   author. Published as Bloechle, Hennebert, Gisler, "ZigZag: A Robust
   Adaptive Approach to Non-Uniformly Illuminated Document Image Binarization",
   ACM DocEng 2024 (DOI 10.1145/3685650.3685661).
-- JJ2000 — the JPEG 2000 codec vendored as source under src/jj2000/.
+- JJ2000 5.x — the JPEG 2000 codec, under src/jj2000/. Its source is published at
+  https://github.com/Unidata/jj2000 and https://github.com/jai-imageio/jai-imageio-jpeg2000.
   Copyright (c) 1999/2000 JJ2000 Partners: Raphaël Grosbois and Diego Santa Cruz
   (Swiss Federal Institute of Technology — EPFL); Joël Askelöf (Ericsson Radio
   Systems AB); Bertrand Berthelot, David Bouchard, Félix Henry, Gérard Mozelle
@@ -35,23 +46,26 @@ It bundles and depends on the following third-party software:
   this tree; the entropy decoder carries one fix taken from the
   jai-imageio-jpeg2000 fork (sign-bit overflow of the bit-plane mask at bp >= 30), and
   the vertical pass of the inverse wavelet (InvWTFull) filters sixteen columns at a
-  time instead of one: the same values, half the time.
+  time instead of one: the same values, half the time. The code is formatted anew, and its packages
+  are under jj2000.
 
-The Apache License 2.0 and the original NOTICE files of the above components are
-retained inside the corresponding jars under lib/ and must be preserved on
+The Apache License 2.0 and the original NOTICE of PDFBox are retained inside the jar under lib/ and must be preserved on
 redistribution; the JJ2000 license sits at the repository root as LICENSE-JJ2000
 and applies to src/jj2000/ whichever license this project is taken under. A copy of the Apache License 2.0 is available at
 https://www.apache.org/licenses/LICENSE-2.0
 
 The web front-ends (Prism, Jexter, PDF Inspector) load nothing from the network. Vendored under
 src/sugarcube/jexter/ui/shared/web/vendor/, each with its licence beside it:
-  - the qry stack (qry.js, qry-web.js, qry-ui.css) — MIT, (c) Jean-Luc Bloechle (vendor/qry/LICENSE.txt);
-  - fflate 0.8.2 — MIT, (c) 2023 Arjun Barrett (vendor/LICENSE-fflate.txt);
-  - Poppins 600/700 (latin, latin-ext) — SIL Open Font License 1.1 (vendor/fonts/OFL.txt).
+  - the qry stack 3.8.1 (qry.js, qry-web.js, qry-app.js, qry-ui.css) — MIT,
+    (c) 2026 Jean-Luc Bloechle (vendor/qry/LICENSE.txt);
+  - fflate 0.8.2 — https://github.com/101arrowz/fflate — MIT, (c) 2023 Arjun Barrett (vendor/LICENSE-fflate.txt),
+    one line added at its head;
+  - Poppins 4.004, 600 and 700 (latin, latin-ext) — https://github.com/itfoundry/Poppins — SIL Open Font License 1.1,
+    (c) 2020 The Poppins Project Authors (vendor/fonts/OFL.txt).
 The reflowable EPUB embeds subsets of fonts vendored under src/sugarcube/jexter/write/look/fonts/, each under
-the SIL Open Font License 1.1, its licence beside it:
-  - Literata 3.103 (Regular, Italic, Bold, BoldItalic) — (c) 2017 The Literata Project Authors (OFL-Literata.txt);
-  - Inter 4.1 (Regular, Italic, Bold, BoldItalic) — (c) 2016 The Inter Project Authors (OFL-Inter.txt);
-  - JetBrains Mono 2.305 (Regular) — (c) 2020 The JetBrains Mono Project Authors (OFL-JetBrainsMono.txt).
-The line icons in shared/web/js/icons.js are drawings from Lucide 1.17.0 — ISC licence,
+the SIL Open Font License 1.1, its licence beside it. A book holds the characters it uses:
+  - Literata 3.103 (Regular, Italic, Bold, BoldItalic) — https://github.com/googlefonts/literata — (c) 2017 The Literata Project Authors (OFL-Literata.txt);
+  - Inter 4.1 (Regular, Italic, Bold, BoldItalic) — https://github.com/rsms/inter — (c) 2016 The Inter Project Authors (OFL-Inter.txt);
+  - JetBrains Mono 2.305 (Regular) — https://github.com/JetBrains/JetBrainsMono — (c) 2020 The JetBrains Mono Project Authors (OFL-JetBrainsMono.txt).
+The line icons in shared/web/js/icons.js are drawings from Lucide 1.17.0 — https://lucide.dev/ — ISC licence,
 (c) Lucide Icons and Contributors (vendor/LICENSE-lucide.txt).
