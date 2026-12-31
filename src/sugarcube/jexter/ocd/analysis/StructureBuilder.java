@@ -1,5 +1,6 @@
 package sugarcube.jexter.ocd.analysis;
 
+import sugarcube.jexter.core.JxRect;
 import sugarcube.jexter.core.JxClock;
 import sugarcube.jexter.ocd.analysis.Segmenter.Block;
 import sugarcube.jexter.ocd.model.OCDDocument;
@@ -175,6 +176,11 @@ public final class StructureBuilder {
             double reference = listOpen ? listFrom : last != null && b.page == last.page ? last.bounds.x() : Double.NaN;
             String marker = Lists.marker(b, reference, listOpen ? itemX : Double.NaN);
             if (marker != null) { item(container, b, marker, listOpen, reference); return; }
+            if (last != null && lastP != null && lastP.refs().size() == last.nodeIds.size() && !kids.isEmpty() && kids.getLast() == lastP && dropCap(last, b)) {
+                for (String nid : b.nodeIds) lastP.addRef(b.page, nid);        // the letter and the paragraph it opens
+                last = b;
+                return;
+            }
             boolean first = b.page != page;
             page = b.page;
             boolean open = last != null && !kids.isEmpty() && kids.get(kids.size() - 1) == lastP;
@@ -222,6 +228,16 @@ public final class StructureBuilder {
         /** A block that is not a paragraph (a heading): what follows it never joins what came before it. */
         void interrupt(Block b) { page = b.page; last = null; lastP = null; carry = null; carryP = null; list = null; }
     }
+
+    /** {@code cap} is the drop cap of {@code b}: one letter, much larger, whose box reaches down beside the first line of the
+     *  text set right after it. */
+    static boolean dropCap(Block cap, Block b) {
+        if (cap.page != b.page || b.lines.isEmpty() || cap.size < DROP * b.size || cap.text().strip().codePointCount(0, cap.text().strip().length()) != 1
+                || !Character.isLetter(cap.text().strip().codePointAt(0))) return false;
+        JxRect line = b.lines.getFirst().bounds;
+        return line.cy() > cap.bounds.y() && line.cy() < cap.bounds.maxY() && line.x() >= cap.bounds.cx() && line.x() - cap.bounds.right() < cap.size;
+    }
+    private static final double DROP = 1.8;            // × the text's size: a letter this large opening it is a drop cap
 
     /** A label, a caption, a figure's legend: a few short lines. Read at the top of a page (an infographic set over
      *  the columns), they do not close the paragraph the page break cut — its sequel, read after them, joins it. */
@@ -290,11 +306,19 @@ public final class StructureBuilder {
      *  typographic style ({@link FontProfile}) ranks as a recurring title. Always a short label. */
     static boolean isHeading(Block b, FontProfile fp, OCDDocument doc) {
         if (isRunning(b)) return false;                            // running head/foot (Furniture authority)
+        if (isTurned(b, doc)) return false;                        // a stamp along the margin of an upright page (arXiv's)
         if (!hasAlphaWord(b.text())) return false;                 // a heading needs a real word — rejects "832.20", "1 / 60"
         if (b.lines.size() > HEADING_MAX_LINES) return false;      // a heading is a short label, never a flowing paragraph
         if (b.text().length() > HEADING_MAX_CHARS) return false;
         FontProfile.Style s = styleOf(b, doc);                     // document-wide recurrence decides — no local size ratio
         return fp.isTitle(s) || fp.headingLevel(s) > 0;
+    }
+
+    /** {@code b} is set across its page's own direction: turned on a page whose text stands upright. */
+    private static boolean isTurned(Block b, OCDDocument doc) {
+        if (b.lines.isEmpty() || b.lines.getFirst().axis == 0) return false;
+        long all = doc.page(b.page).texts().count();
+        return 2 * doc.page(b.page).texts().filter(t -> t.transform().quarterTurns() == 0).count() > all;
     }
 
     /** A heading whose style is set once: a line alone, bold as a whole and elevated above the body, with the

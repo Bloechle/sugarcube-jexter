@@ -397,7 +397,9 @@ Analysis (`ocd.analysis`)
   members before anything else.
 - **A rule learnt on one document is a rule learnt on nothing** (no overfitting). Before a heuristic change is pushed, run it BEFORE and AFTER over real documents:
   `scripts/real_corpus.sh` (docling's sources, pdfplumber's examples, two of pdf.js'), the reflow EPUB of each, then
-  `scripts/reflow_diff.py before/ after/` — headings, paragraphs kept line by line, tables and the words that moved.
+  `scripts/reflow_diff.py before/ after/` — headings, paragraphs kept line by line, tables and the words that moved. Then
+  `scripts/reflow_coverage.py pdfs/ books/`: the words that left the book. It found two whole classes of silent loss (a table inside
+  a tagged paragraph, a font that names no character) no fixture had shown.
   Read every document that moved where nothing should have. First pass (2026-12-14, 28 documents): the
   line-by-line measure dropped a run that held no ink (« 175years »), read a right-to-left paragraph's lines from the
   left, and kept two columns read as one block line by line; « Abstract »'s rule made a bold lead-in a heading. All

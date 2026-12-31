@@ -43,6 +43,8 @@ public final class BookIdentity {
     static final double RAGGED = 0.75;
     /** Points: two lines this close in size are set in one text size (the analysis's own). */
     static final double SIZE_TOL = 0.5;
+    /** × the body's size: a short block set this much larger is a label. */
+    static final double LARGER = 1.15;
     /** The two papers an accent must read on, 3:1 at least (WCAG's ratio for large text): white, and a night blue. */
     static final int LIGHT = 0xFFFFFF, DARK = 0x151C2E;
 
@@ -53,15 +55,16 @@ public final class BookIdentity {
     private final Map<Integer, List<JxRect>> columns;   // page → the boxes of its body paragraphs
     private final double column;          // the median body paragraph's width: a figure's column when its page has none
     private final double em;              // the body's size
+    private final boolean bodyHeavy, bodyItalic;   // the body itself is set bold, italic
     private final Map<Integer, List<Line>> lines;      // page → the lines of its body paragraphs of three lines or more
     private final OCDDocument doc;
     private final OCDIndex ix;
 
     private BookIdentity(Face face, double scale, int accent, boolean indent, boolean justify, boolean headCentred,
-                         Map<Integer, List<JxRect>> columns, Map<Integer, List<Line>> lines, double column, double em,
+                         Map<Integer, List<JxRect>> columns, Map<Integer, List<Line>> lines, double column, double em, boolean bodyHeavy, boolean bodyItalic,
                          OCDDocument doc, OCDIndex ix) {
         this.face = face; this.scale = scale; this.accent = accent; this.indent = indent; this.justify = justify;
-        this.headCentred = headCentred; this.columns = columns; this.lines = lines; this.column = column; this.em = em;
+        this.headCentred = headCentred; this.columns = columns; this.lines = lines; this.column = column; this.em = em; this.bodyHeavy = bodyHeavy; this.bodyItalic = bodyItalic;
         this.doc = doc; this.ix = ix;
     }
 
@@ -182,6 +185,156 @@ public final class BookIdentity {
         return out;
     }
 
+    /** How a short block stands out of the body it is set in: heavier, or {@code LARGE}, a size above it. */
+    public enum Label { HEAVY, LARGE }
+
+    /**
+     * Whether {@code paragraph} is a LABEL: a block of two lines at most, set whole in a weight the body has not, or in a
+     * size above it — « Definition 3 », a title the bookmarks leave out. It names what follows; no structure said how
+     * deep, so it is no heading.
+     *
+     * @param paragraph a PARAGRAPH of the structure
+     * @return how it stands out, or {@code null}
+     */
+    public Label label(OCDStructNode paragraph) {
+        Block b = block(paragraph, doc, ix);
+        if (em <= 0 || b.lines.isEmpty() || b.lines.size() > 2 || b.sizes.isEmpty() || ix.text(paragraph).codePoints().filter(Character::isLetter).count() < 2) return null;
+        int bold = 0;
+        for (var f : b.fonts.entrySet()) if (heavy(doc.findFont(f.getKey()))) bold += f.getValue();
+        boolean whole = !bodyHeavy && bold >= 0.9 * b.glyphs();
+        if (most(b.sizes) >= LARGER * em && (whole || alone(paragraph) != Alone.CENTRED)) return Label.LARGE;   // a byline, a date: centred, no label
+        return whole ? Label.HEAVY : null;
+    }
+
+    /** Whether {@code paragraph} is set whole in an italic in a body that is not: a rubric, a dedication, a quotation. */
+    public boolean slanted(OCDStructNode paragraph) {
+        Block b = block(paragraph, doc, ix);
+        int it = 0;
+        for (var f : b.fonts.entrySet()) if (italic(doc.findFont(f.getKey()))) it += f.getValue();
+        return !bodyItalic && it > 0 && it >= 0.9 * b.glyphs();
+    }
+
+    private static boolean italic(OCDFont f) { return f != null && f.isItalic() && !f.isTexMath(); }
+    private static boolean heavy(OCDFont f) { return f != null && f.isBold() && !f.isTexMath(); }
+
+    /**
+     * The lines of {@code paragraph} when it is CODE: every glyph of it set in a fixed pitch, in a body that is not. The
+     * indent of each line is measured in characters, from {@code left} (the block it follows, a page's x) or from its own
+     * leftmost line.
+     *
+     * @param paragraph a PARAGRAPH of the structure
+     * @return its lines, or {@code null}
+     */
+    public List<String> code(OCDStructNode paragraph) {
+        if (face == Face.MONO || !paragraph.children().isEmpty()) return null;
+        Block b = block(paragraph, doc, ix);
+        if (b.lines.isEmpty() || b.straddles || em <= 0) return null;
+        for (String f : b.fonts.keySet()) if (face(doc.findFont(f)) != Face.MONO) return null;
+        double left = Double.MAX_VALUE, pitch = 0.6 * most(b.sizes);
+        for (Line l : lines.getOrDefault(b.lines.get(0).page, List.of())) left = Math.min(left, l.left);
+        for (Line l : b.lines) if (left > l.left || left < l.left - 40 * pitch) left = l.left;
+        for (Line l : b.lines) left = Math.min(left, l.left);
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < b.lines.size(); i++) {
+            OCDStructNode line = new OCDStructNode(OCDStructNode.Type.PARAGRAPH);
+            for (OCDStructNode.Ref r : b.refs.get(i)) line.addRef(r.page(), r.nodeId());
+            out.add(" ".repeat((int) Math.max(0, Math.round((b.lines.get(i).left - left) / pitch))) + ix.text(line));
+        }
+        return out;
+    }
+
+    /** One line of a printed table of contents: its words, the page number printed at its end, and the page of the
+     *  document it leads to (0-based; -1: the page says none). */
+    public record Entry(String title, String folio, int page) {}
+
+    /**
+     * The entries of {@code paragraph} when it stands on a page of CONTENTS: one where three lines at least end on a
+     * leader (a run of dots, a character class) and a number. There a line and the number set at its height, far to its right,
+     * are one entry, whether a leader joins them or not; a line with no number is carried into the next.
+     *
+     * @param paragraph a PARAGRAPH of the structure
+     * @return its entries (none for a paragraph of numbers alone: its titles hold them), or {@code null}
+     */
+    public List<Entry> contents(OCDStructNode paragraph) {
+        if (!paragraph.children().isEmpty()) return null;
+        Block b = block(paragraph, doc, ix);
+        if (b.lines.isEmpty() || b.straddles) return null;
+        int page = b.lines.get(0).page;
+        List<Folio> folios = folios(page);
+        if (folios.isEmpty()) return null;
+        List<Entry> out = new ArrayList<>();
+        StringBuilder carried = new StringBuilder();
+        boolean any = false;
+        for (int i = 0; i < b.lines.size(); i++) {
+            Line l = b.lines.get(i);
+            if (l.page != page) return null;
+            OCDStructNode line = new OCDStructNode(OCDStructNode.Type.PARAGRAPH);
+            for (OCDStructNode.Ref r : b.refs.get(i)) line.addRef(r.page(), r.nodeId());
+            String t = ix.text(line).strip();
+            Folio f = null;
+            for (Folio c : folios) if (Math.abs(c.base - l.base) < 0.4 * l.size && c.right >= l.right - l.size) f = c;
+            if (f == null) { carried.append(carried.isEmpty() ? "" : " ").append(t); continue; }
+            any = true;
+            if (t.equals(f.text)) continue;                        // the number alone: its title's block says it
+            t = LEADER.matcher(t.endsWith(f.text) ? t.substring(0, t.length() - f.text.length()) : t).replaceFirst("").strip();
+            if (t.isEmpty()) continue;
+            int to = -1;
+            for (var k : doc.page(page).links())
+                if (k.hasDestination() && !k.isExternal() && k.rect() != null && k.rect().contains(l.left + l.size, l.base + 0.3 * l.size)) to = k.pageIndex();
+            out.add(new Entry(carried.isEmpty() ? t : carried + " " + t, f.text, to));
+            carried.setLength(0);
+        }
+        if (!any) return null;
+        if (!carried.isEmpty()) out.add(new Entry(carried.toString(), "", -1));
+        return out;
+    }
+
+    /** A page number at the end of a line of contents: its words, its baseline, its right edge. */
+    private record Folio(String text, double base, double right) {}
+    private final Map<Integer, List<Folio>> contents = new HashMap<>();
+    private static final java.util.regex.Pattern LEADER = java.util.regex.Pattern.compile("(?:\\s*[.\u00b7\u2024\u2025\u2026_]){3,}\\s*$"),
+            LED = java.util.regex.Pattern.compile("(?:[.\u00b7\u2024\u2025\u2026_]\\s*){3,}(\\d{1,4}|[ivxlcIVXLC]{1,7}|[A-Z0-9]{1,2}[-.]\\d{1,3})$"),
+            NUMBER = java.util.regex.Pattern.compile("\\d{1,4}|[ivxlcIVXLC]{1,7}|[A-Z0-9]{1,2}[-.]\\d{1,3}");
+
+    private List<Folio> folios(int page) {
+        List<Folio> known = contents.get(page);
+        if (known == null) contents.put(page, known = numbered(page));
+        return known;
+    }
+
+    /** The page numbers of a page of contents, or none when {@code page} is not one: on the lines that a leader ends, and the
+     *  numbers set alone at the same right edge. The page after one goes on with it while its lines end on numbers at that edge. */
+    private List<Folio> numbered(int page) {
+        List<Folio> led = new ArrayList<>(), out = new ArrayList<>();
+        List<OCDText> runs = doc.page(page).texts().filter(t -> !t.isInvisible() && t.fontId() != null && !t.glyphs().isEmpty() && t.transform().quarterTurns() == 0 && ix.shows(t)).toList();
+        List<double[]> at = new ArrayList<>();                       // each run's ends, null when it inks nothing
+        for (OCDText t : runs) at.add(extent(t, doc.findFont(t.fontId())));
+        for (int i = 0; i < runs.size(); i++) {
+            if (at.get(i) == null) continue;
+            double base = runs.get(i).transform().apply(0, 0).y();
+            List<Integer> line = new ArrayList<>();
+            for (int k = 0; k < runs.size(); k++)
+                if (at.get(k) != null && Math.abs(runs.get(k).transform().apply(0, 0).y() - base) < 0.3 * runs.get(i).fontSize()) line.add(k);
+            line.sort(java.util.Comparator.comparingDouble(k -> at.get(k)[0]));
+            if (line.getLast() != i) continue;                         // read once, from its last run
+            StringBuilder all = new StringBuilder();
+            for (int k : line) all.append(runs.get(k).text());
+            var m = LED.matcher(all.toString().strip());
+            if (m.find()) led.add(new Folio(m.group(1), base, at.get(i)[1]));
+            else {
+                String last = runs.get(i).text().strip();
+                int cut = last.lastIndexOf(' ');
+                String tail = cut < 0 ? last : last.substring(cut + 1);
+                if (NUMBER.matcher(tail).matches()) out.add(new Folio(tail, base, at.get(i)[1]));
+            }
+        }
+        List<Folio> edge = led.size() < 3 && page > 0 ? folios(page - 1) : led;
+        if (edge.size() < 3) return List.of();
+        out.removeIf(f -> edge.stream().noneMatch(l -> Math.abs(l.right - f.right) < em));
+        out.addAll(led);
+        return out;
+    }
+
     /** The column beside {@code box} on {@code page}: the body paragraphs it overlaps across, else all of them. */
     private JxRect column(int page, JxRect box) {
         List<JxRect> body = columns.getOrDefault(page, List.of());
@@ -270,7 +423,7 @@ public final class BookIdentity {
         }
         Setting set = setting(body, em);
         return new BookIdentity(face, scale, accent(doc, heads), set.indent(), set.justify(),
-                centred(heads, columns, em), columns, lines, widths.isEmpty() ? 0 : median(widths), em, doc, ix);
+                centred(heads, columns, em), columns, lines, widths.isEmpty() ? 0 : median(widths), em, !fonts.isEmpty() && heavy(doc.findFont(most(fonts))), !fonts.isEmpty() && italic(doc.findFont(most(fonts))), doc, ix);
     }
 
     /** The body paragraphs and the headings of the tree, in reading order; what a figure, a table, a list, a

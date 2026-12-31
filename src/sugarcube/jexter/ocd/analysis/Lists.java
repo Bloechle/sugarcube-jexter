@@ -48,7 +48,7 @@ final class Lists {
         boolean hangs = b.lines.size() > 1 && b.lines.subList(1, b.lines.size()).stream()
                 .allMatch(l -> l.bounds.x() >= first.bounds.x() + HANG * em);
         boolean indented = !Double.isNaN(reference) && first.bounds.x() >= reference + INDENT * em;
-        return first.enumLead || hangs || indented ? marker : null;
+        return first.enumLead || mute(first) || hangs || indented ? marker : null;
     }
 
     /** {@code ln} opens an item inside a stack of lines ({@code prev}: the line above, {@code itemX}: where the last item
@@ -57,7 +57,7 @@ final class Lists {
     static boolean opens(Line ln, Line prev, double itemX) {
         if (prev == null || lead(ln) == null) return false;
         double em = Math.max(ln.size, 1);
-        return ln.enumLead || ln.bounds.x() >= prev.bounds.x() + INDENT * em
+        return ln.enumLead || mute(ln) || ln.bounds.x() >= prev.bounds.x() + INDENT * em
             || !Double.isNaN(itemX) && Math.abs(ln.bounds.x() - itemX) <= SAME_X * em;
     }
 
@@ -98,11 +98,29 @@ final class Lists {
      *  exponent or a degree, no marker; a bullet may be a little smaller), and a bare number ({@code 3}, no {@code .} or {@code )}) only when a wide
      *  gap stands it off its text — set on, it is the text's first word. */
     private static String lead(Line ln) {
+        if (mute(ln)) return MUTE;
         String m = ListMarker.lead(ln.text);
         if (m == null || ln.runs.isEmpty()) return null;
         if (ln.runs.get(0).fontSize() < (ordered(m) ? SMALLER : BULLET_SMALLER) * ln.size) return null;
         if (m.chars().allMatch(Character::isDigit) && !ln.enumLead) return null;
         return m;
+    }
+
+    /** What stands for a bullet whose font does not say what it draws. */
+    static final String MUTE = "\u2022";
+
+    /** {@code ln} opens on one inked glyph that reads as nothing (a symbol font with no code for it), set apart from the text by
+     *  a gap wider than half its size: a bullet, whatever it draws. */
+    private static boolean mute(Line ln) {
+        if (ln.runs.size() < 2) return false;
+        var lead = ln.runs.get(0);
+        if (!mute(lead) || ln.runs.get(1).text() == null || ln.runs.get(1).text().isBlank()) return false;
+        return ln.runs.get(1).bounds().x() - lead.bounds().x() > ln.size;
+    }
+
+    /** One inked glyph alone, which reads as nothing. */
+    static boolean mute(sugarcube.jexter.ocd.model.OCDText run) {
+        return run.glyphs().stream().filter(g -> !g.isBlank()).count() == 1 && run.glyphs().stream().allMatch(g -> g.isBlank() || g.isMute());
     }
 
     /** × the line's size: a marker set smaller than this is an exponent or an index, not a marker. */

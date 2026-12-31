@@ -64,6 +64,7 @@ public final class Tables {
     static final double MIN_WIDE  = 72;   // page units: a ruled-row table is at least this wide
     static final double MIN_GAP   = 6;    // page units: the narrowest white gap that parts two columns of a ruled-row table
     static final double GLYPH     = 0.6;  // × the size: the ink a glyph is taken to cover from its origin
+    static final double WORD      = 1.0;  // × the size: glyphs set closer than this, with no space between, are in one word
     static final int    MAX_WORDS = 6;    // words a cell holds, on median, in a ruled-row table: more is copy
     static final int    PROSE     = 25;   // words: a cell holding more is copy…
     static final double COPY      = 0.5;  // …and a grid whose copy cells hold more than this share of its words frames copy
@@ -296,7 +297,12 @@ public final class Tables {
             for (int i = 0; i < gs.size(); i++) {
                 if (gs.get(i).isBlank()) continue;
                 int c = column(xs, gx(t, f, gs.get(i)));
-                if (col != Integer.MIN_VALUE && c != col) { piece(out, t, f, band, from, i, box); from = i; }
+                if (c == col) continue;
+                if (col != Integer.MIN_VALUE) {
+                    if (!gs.get(i - 1).isBlank() && gx(t, f, gs.get(i)) - gx(t, f, gs.get(i - 1)) < WORD * t.fontSize()) continue;   // inside a word set across the line: whole
+                    piece(out, t, f, band, from, i, box);
+                    from = i;
+                }
                 col = c;
             }
             piece(out, t, f, band, from, gs.size(), box);
@@ -415,13 +421,45 @@ public final class Tables {
                     }
                 } else table.add(new Cell(row, col, h, span, in));
             }
+            int first = table.size();
+            table = apart(table);
+            boolean split = table.size() > first;
             if (copy(table)) continue;                                              // a frame round copy, not a table
             if (table.stream().filter(c -> !c.pieces().isEmpty()).count() < WORDED * table.size()) continue;   // mostly empty boxes: a drawing
-            Table t = table(page, drawn, table, -1);
+            Table t = table(page, drawn, table, split && whole(table) ? 1 : -1);   // rows told by their lines, under a header its own rule parts
             if (t != null) out.add(t);
         }
         return out;
     }
+
+    /** A grid ruled round its groups of rows only (LaTeX's « hline » over the header and the total): a row of it whose cells
+     *  hold the same lines, each filling every column the row fills, is that many rows. A wrapped cell leaves a line with
+     *  a hole, and stays one. */
+    private static List<Cell> apart(List<Cell> cells) {
+        List<Cell> out = new ArrayList<>();
+        int rows = cells.stream().mapToInt(c -> c.row() + c.rows()).max().orElse(0), shift = 0;
+        for (int r = 0; r < rows; r++) {
+            final int at = r;
+            List<Cell> row = cells.stream().filter(c -> c.row() == at).toList();
+            boolean alone = row.stream().allMatch(c -> c.rows() == 1) && cells.stream().noneMatch(c -> c.row() < at && c.row() + c.rows() > at);
+            List<Double> lines = new ArrayList<>();                                // the baselines of the row's words, top first
+            double tall = row.stream().flatMap(c -> c.pieces().stream()).mapToDouble(p -> p.box().height()).max().orElse(0);
+            row.stream().flatMap(c -> c.pieces().stream()).mapToDouble(Piece::cy).boxed().sorted(Comparator.reverseOrder())
+               .forEach(y -> { if (lines.isEmpty() || lines.getLast() - y > tall / 2) lines.add(y); });
+            List<Cell> filled = row.stream().filter(c -> !c.pieces().isEmpty()).toList();
+            boolean each = alone && lines.size() > 1 && filled.size() > 1 && filled.stream().allMatch(c -> lines.stream().allMatch(y -> c.pieces().stream().anyMatch(p -> Math.abs(p.cy() - y) <= tall / 2)));
+            if (!each) { for (Cell c : row) out.add(new Cell(r + shift, c.col(), c.rows(), c.cols(), c.pieces())); continue; }
+            for (int k = 0; k < lines.size(); k++) {
+                double y = lines.get(k);
+                for (Cell c : row) out.add(new Cell(r + shift + k, c.col(), 1, c.cols(), c.pieces().stream().filter(p -> Math.abs(p.cy() - y) <= tall / 2).toList()));
+            }
+            shift += lines.size() - 1;
+        }
+        return out;
+    }
+
+    /** Whether the first row stands alone: no cell of it runs into the next. */
+    private static boolean whole(List<Cell> cells) { return cells.stream().filter(c -> c.row() == 0).allMatch(c -> c.rows() == 1); }
 
     /** The tables of one drawing: its cells cut at every row and column of the grid no worded cell covers, the
      *  empty margins dropped; a sliver narrower than {@link #MIN_GAP} (the white between a double rule) is dropped,
@@ -544,9 +582,12 @@ public final class Tables {
         if (banded) {
             for (int b = 0; b + 1 < edges.size(); b++) {
                 double y1 = edges.get(b), y0 = edges.get(b + 1);
+                List<List<Piece>> held = lines.stream().filter(l -> l.get(0).cy() < y1 && l.get(0).cy() > y0).toList();
                 List<Piece> band = new ArrayList<>();
-                for (List<Piece> l : lines) if (l.get(0).cy() < y1 && l.get(0).cy() > y0) band.addAll(l);
-                rows.add(band);
+                for (List<Piece> l : held) band.addAll(l);
+                int whole = filled(band, xs);                                    // each line fills the columns the band does: a group of rows,
+                if (whole > 1 && held.stream().allMatch(l -> filled(l, xs) == whole)) rows.addAll(held);   // no row wrapped over lines
+                else rows.add(band);
             }
         } else rows.addAll(lines);
         if (rows.size() < 2) return null;
@@ -567,6 +608,8 @@ public final class Tables {
         boolean ruledHeader = !banded && rows.get(0).get(0).cy() > edges.get(1) && rows.get(1).get(0).cy() < edges.get(1);
         return table(page, box, cells, ruledHeader ? 1 : -1);
     }
+
+    private static int filled(List<Piece> pieces, double[] xs) { return (int) pieces.stream().mapToInt(p -> column(xs, p.cx())).distinct().count(); }
 
     private static boolean everyBandHolds(List<Double> edges, List<List<Piece>> lines) {
         for (int b = 0; b + 1 < edges.size(); b++) {
@@ -645,21 +688,25 @@ public final class Tables {
         for (Cell c : t.cells()) for (Piece p : c.pieces()) ids.add(p.run().id());
         List<OCDStructNode[]> covered = new ArrayList<>();                         // {parent, child}
         if (!walk(root, t.page(), boxes, t.box().inflate(SNAP, SNAP), ids, covered) || covered.isEmpty()) return;
+        OCDStructNode table = tree(t);
+        OCDStructNode parent = covered.get(0)[0];
+        parent.children().set(parent.children().indexOf(covered.get(0)[1]), table);
+        for (OCDStructNode[] c : covered.subList(1, covered.size())) c[0].children().remove(c[1]);
+    }
 
+    private static OCDStructNode tree(Table t) {
         OCDStructNode table = new OCDStructNode(OCDStructNode.Type.TABLE);
         OCDStructNode row = null;
         int current = -1;
+        Set<String> once = new HashSet<>();                                        // a run no column cut is one cell's
         for (Cell c : t.cells()) {
             if (c.row() != current) { row = new OCDStructNode(OCDStructNode.Type.ROW); table.add(row); current = c.row(); }
             OCDStructNode cell = new OCDStructNode(OCDStructNode.Type.CELL).rowSpan(c.rows()).colSpan(c.cols());
             if (c.row() < t.header()) cell.header(OCDStructNode.HeaderKind.COLUMN);
-            Set<String> once = new HashSet<>();
             for (Piece p : c.pieces()) if (once.add(p.run().id())) cell.addRef(t.page(), p.run().id());
             row.add(cell);
         }
-        OCDStructNode[] first = covered.get(0);
-        first[0].children().set(first[0].children().indexOf(first[1]), table);
-        for (OCDStructNode[] pc : covered.subList(1, covered.size())) pc[0].children().remove(pc[1]);
+        return table;
     }
 
     /** Collects the blocks of {@code page} inside {@code box}, each with its parent; false when a block holds words

@@ -8,8 +8,10 @@ import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDText;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Running header / footer detection by <b>recto/verso stack stability at the page edge</b> — one idea, no
@@ -70,16 +72,19 @@ public final class Furniture {
         if (pages < MIN_PAGES) { JxLog.debug(Furniture.class, "header/footer skipped \u2014 " + pages + " pages (< " + MIN_PAGES + ")", null); return; }
 
         List<Page> pg = scan(doc);
+        Map<Integer, Integer> offsets = offsets(pg);
         int tagged = 0, headers = 0, footers = 0;
         for (int p = 0; p < pages; p++) {
             Page pa = pg.get(p); if (pa.lines.isEmpty()) continue;
             List<Integer> head = edgeRun(pg, p, true, -1);                          // header run from the top
             for (int i : head) tagged += tag(pa.lines.get(i), "page-header");
             headers += head.size();
+            if (folio(pg, p, true, head.size(), offsets)) { tagged += tag(pa.lines.get(head.size()), "page-header"); head.add(head.size()); headers++; }
             int hi = head.isEmpty() ? -1 : head.get(head.size() - 1);              // footer never crosses it
             List<Integer> foot = edgeRun(pg, p, false, hi);                         // footer run from the bottom
             for (int i : foot) tagged += tag(pa.lines.get(i), "page-footer");
             footers += foot.size();
+            if (pa.lines.size() - 1 - foot.size() > hi && folio(pg, p, false, foot.size(), offsets)) { tagged += tag(pa.lines.get(pa.lines.size() - 1 - foot.size()), "page-footer"); footers++; }
         }
         JxLog.info(Furniture.class, "header/footer \u2014 stack-stability+edge, tagged " + tagged
                 + " run(s) (" + headers + " header line(s) / " + footers + " footer line(s)) over " + pages + " pages");
@@ -90,6 +95,44 @@ public final class Furniture {
      *  {@link #SIM_MIN}. {@code top} selects the edge, {@code depth} the inward position from it. */
     private static boolean furniture(List<Page> pg, int p, boolean top, int depth) {
         return strength(pg, p, top, depth) >= SIM_MIN;
+    }
+
+    /** How many pages say each distance between the number printed on their two outermost lines and their place in the
+     *  document: a book numbers its pages at one distance, or at two (its front matter apart). */
+    private static Map<Integer, Integer> offsets(List<Page> pg) {
+        Map<Integer, Integer> n = new HashMap<>();
+        for (int p = 0; p < pg.size(); p++) {
+            java.util.Set<Integer> said = new java.util.HashSet<>();
+            for (boolean top : new boolean[] { true, false }) for (int d = 0; d < 2; d++) for (int v : numbers(lineAt(pg.get(p), top, d))) said.add(v - p);
+            for (int o : said) n.merge(o, 1, Integer::sum);
+        }
+        return n;
+    }
+
+    /** The page's number where no neighbour repeats it — a chapter opens with its folio at the foot, the others carry it
+     *  at the head: the outermost line, past the running {@code depth} already found, is that number alone, clear of the text, at the distance {@value #AGREE}
+     *  pages at least agree on. */
+    private static boolean folio(List<Page> pg, int p, boolean top, int depth, Map<Integer, Integer> offsets) {
+        Page pa = pg.get(p);
+        String s = lineAt(pa, top, depth);
+        int i = top ? depth : pa.lines.size() - 1 - depth, next = top ? i + 1 : i - 1;
+        if (s == null || s.strip().contains(" ") || pa.lh[i] > 2 * pa.body) return false;
+        if (next >= 0 && next < pa.lines.size() && Math.abs(pa.yc[i] - pa.yc[next]) < FOLIO_GAP * pa.body) return false;
+        for (int v : numbers(s)) if (offsets.getOrDefault(v - p, 0) >= AGREE) return true;
+        return false;
+    }
+    private static final int    AGREE     = 3;     // pages
+    private static final double FOLIO_GAP = 1.5;   // × the typical line's height: the white between a folio and the text
+
+    /** The number a line opens on and the one it ends on (« 12 », « 12 A CHAPTER », « A CHAPTER 13 »). */
+    private static List<Integer> numbers(String line) {
+        List<Integer> out = new ArrayList<>();
+        if (line == null || line.isBlank()) return out;
+        String[] w = line.strip().split(" ");
+        for (String s : w.length == 1 ? new String[] { w[0] } : new String[] { w[0], w[w.length - 1] }) {
+            if (s.matches("[0-9]{1,4}")) out.add(Integer.parseInt(s));
+        }
+        return out;
     }
 
     /** Furniture strength: stability across the same-side stack ({@code p±STACK}); if that stack does not
@@ -236,14 +279,18 @@ public final class Furniture {
      *  {@link Spacer} authority). Liner is pure geometry and carries no text of its own. */
     private static String lineText(Liner.Line l) {
         StringBuilder b = new StringBuilder();
-        for (OCDText t : l.runs()) if (t.text() != null) b.append(t.text());
+        for (OCDText t : l.runs()) for (OCDText.Glyph g : t.glyphs())     // a glyph that reads as nothing is compared by its shape
+            b.append(g.isMute() ? Character.toString(0xE000 + Math.floorMod(g.gid(), 0x1800)) : g.unicode());
         return b.toString();
     }
 
     /** Text lines of a page, clustered by the shared clusterer and ordered <b>top-most first</b>
      *  (descending baseline y; larger y is higher on the page). */
     private static List<Liner.Line> lines(OCDPage page) {
-        List<Liner.Line> ls = Liner.lines(page.texts().filter(t -> t.text() != null && !t.text().isBlank()).toList(), true);
+        List<OCDText> runs = page.texts().filter(t -> t.glyphs().stream().anyMatch(g -> !g.isBlank())).toList();
+        List<OCDText> upright = runs.stream().filter(t -> t.transform().quarterTurns() == 0).toList();
+        if (2 * upright.size() >= runs.size()) runs = upright;       // a stamp set along the margin, a turned label are at no edge
+        List<Liner.Line> ls = Liner.lines(runs, true);
         ls.sort((a, c) -> Double.compare(c.yc(), a.yc()));
         return ls;
     }

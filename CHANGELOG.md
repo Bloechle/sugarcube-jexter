@@ -10,7 +10,15 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 - **EPUBs tell a reading app** the words of each chapter (reflowable) and the size of the pages (fixed layout)
   ([usage](doc/USAGE.md#what-an-epub-tells-a-reading-app)). Any other app ignores it.
 
+- **The reflowable EPUB and HTML read better.** A printed table of contents becomes links to its pages, code keeps its lines and
+  indents, bold lines and italic paragraphs keep their look. Text whose font names no character, lost until now, is drawn as the page
+  shows it. A table tagged inside a paragraph is no longer lost ([analysis](doc/ANALYSIS.md#6e-what-the-reflowable-book-adds)).
+
 ### Changed
+
+- **The analysis recognises more**: an accent set apart from its letter (« é » in TeX), a drop cap, a bullet that names no character, a
+  page number a chapter carries at its foot, the ticks beside a drawing, the rows of a table ruled by groups, a bold that its name calls
+  `Medi` or `Demi`.
 
 - **A converted PDF says who made the document.** The program it was made with (`Creator`) and its creation date are the source's.
   jexter is the `Producer`, at the date of the modification. Every PDF carries an XMP packet with the same metadata, whose history

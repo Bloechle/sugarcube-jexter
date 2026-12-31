@@ -72,6 +72,11 @@ and Unicode mapping, not glyph drawing.
 | `doc_look_book` | a novel's page: Times justified by word spacing, paragraphs opened by an indent with no space, headings centred in a mid blue at 16 pt over 11 pt; a small picture mid-column, one across it — the reflow's measured identity and figure sizes |
 | `doc_indented` | an article as LaTeX sets one: title, author and date centred, a bold « Abstract » over a flush paragraph (a heading: a lone label), two justified columns of paragraphs parted by a first-line indent alone — one ending full, one holding a centred line, a bulleted item with a hanging line, one carried over the page break to a short line — each paragraph one block (REFLOW), the centred lines and the first paragraph set flush in the reflow |
 | `doc_index` | a back-of-book index in two columns: entries one a line, sub-entries set in, groups parted by a blank, one entry wrapped under a hang — the reflow keeps the lines, the wrapped entry whole; no other fixture's running text is set line by line (REFLOW) |
+| `doc_reading` | a small handbook, for what lies between the paragraphs: a printed contents list (leaders, one entry without, links), a folio at the foot of a chapter's first page, a bold line, an italic paragraph, a program in Courier, a plot with a tick and an axis' name beside it, a drop cap (REFLOW) |
+| `text_accents` | accents as glyphs of their own over the next letter, one from another font (REFLOW) |
+| `text_mute` | a font with no `/ToUnicode` and glyphs named by their order: a paragraph, and the bullets of a list (REFLOW) |
+| `doc_table_groups` | a LaTeX table ruled round its header, body and total only: the body's rows told by their lines (TABLES) |
+| `tagged_paragraph_table` | `tagged_table` with its Table inside a P, as a publisher tags it (REFLOW) |
 | `rich` | the tracks beside the ink: a text field with a value, a checkbox on, a highlight, a note, two OCG layers (one off), two links, a two-level outline |
 | `tagged` | StructTreeRoot, ParentTree, MarkInfo; a title typed `Titre` and made H1 by the RoleMap · P · H2 · ONE P holding TWO MCIDs · L > LI > (Lbl, LBody) · a P in a form XObject with its own `/StructParents`, reached by an MCR with `/Stm` (its MCID 0 is not the page's) |
 | `tagged_toc` | a tagged TOC whose TOCIs hold their own MCIDs (no child element), then its two chapters |

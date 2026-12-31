@@ -33,6 +33,10 @@ public final class OCDText extends OCDNode {
         /** A non-empty whitespace glyph — a real space glyph or a {@link sugarcube.jexter.ocd.analysis.Spacer}
          *  space sentinel. Never paints; the single blank-glyph authority (Cleaner strips it, Spacer skips it). */
         public boolean isBlank() { return unicode != null && !unicode.isEmpty() && unicode.isBlank(); }
+        /** A glyph whose font does not say what it draws: no character, a control code or the replacement character. */
+        public boolean isMute() {
+            return unicode == null || unicode.isEmpty() || unicode.codePoints().allMatch(c -> c == 0xFFFD || Character.isISOControl(c) && !Character.isWhitespace(c));
+        }
     }
 
     private String fontId;             // ref into the document fonts

@@ -67,6 +67,7 @@ public final class ReflowEpubWriter {
             if (chapters.isEmpty())
                 chapters = List.of(new HtmlWriter.Chapter("chapter-1", "Content",
                         "<p>(No extractable text content.)</p>\n"));
+            chapters = linked(chapters);
             StringBuilder book = new StringBuilder();
             for (HtmlWriter.Chapter c : chapters) book.append(c.html());
 
@@ -86,6 +87,17 @@ public final class ReflowEpubWriter {
             opf(zip, doc, uid, chapters, assetMime, hasCover, !fonts.isEmpty(), book.toString());
         }
     }
+
+    /** A link to a page of the source leads to its mark, in the chapter that holds it. */
+    private static List<HtmlWriter.Chapter> linked(List<HtmlWriter.Chapter> chapters) {
+        Map<String, String> home = new java.util.HashMap<>();
+        for (HtmlWriter.Chapter c : chapters) for (int p : c.pages()) home.put(HtmlWriter.pageAnchor(p), c.id() + ".xhtml");
+        List<HtmlWriter.Chapter> out = new ArrayList<>();
+        for (HtmlWriter.Chapter c : chapters)
+            out.add(new HtmlWriter.Chapter(c.id(), c.title(), PAGE_LINK.matcher(c.html()).replaceAll(m -> "href=\"" + home.getOrDefault(m.group(1), "") + "#" + m.group(1) + "\""), c.headings(), c.pages()));
+        return out;
+    }
+    private static final java.util.regex.Pattern PAGE_LINK = java.util.regex.Pattern.compile("href=\"#(page-\\d+)\"");
 
     // ── chapter document ─────────────────────────────────────────────────────────
 

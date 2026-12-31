@@ -167,6 +167,7 @@ final class InlineMarks {
         for (OCDIndex.Piece q : all) {                            // the nearest larger run on the same line
             OCDText t = q.run();
             if (t == r || t.fontSize() * SMALLER < r.fontSize() || t.transform().quarterTurns() != 0) continue;
+            if (t.fontSize() >= 1.8 * r.fontSize() && t.text().strip().length() == 1) continue;   // a drop cap: the text beside it is no exponent
             double dy = base - t.transform().apply(0, 0).y();
             if (Math.abs(dy) > 0.6 * t.fontSize()) continue;
             JxRect b = t.bounds();

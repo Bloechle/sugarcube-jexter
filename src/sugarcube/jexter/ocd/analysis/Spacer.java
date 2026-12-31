@@ -80,9 +80,52 @@ public final class Spacer {
         if (isRtl(lineRuns)) return;
         List<OCDText> runs = new ArrayList<>(lineRuns);
         runs.sort(java.util.Comparator.comparingDouble(OCDText::lineStart));   // reading order
+        accents(doc, runs);
         spaceLine(doc, runs);                                             // inner word spaces
         OCDText last = runs.get(runs.size() - 1);
         if (!JxText.endsSpaceless(last.text())) endLine(last);           // end the line on a word boundary
+    }
+
+    /** An accent set as a glyph of its own over its letter (TeX's, and every font without the letter accented): spacing accents,
+     *  what stands for them and the combining marks some fonts name, and the spacing accent each is ({@code OCDIndex.nfkc} joins one to the letter after it). */
+    private static final String ACCENTS = "\u00b4\u02c6\u02dc\u00a8\u00b8\u02c7\u02da\u02d8\u00af\u02d9\u02dd\u02cb`^~\u02c9" + "\u0301\u0302\u0303\u0308\u0327\u030c\u030a\u0306\u0304\u0307\u030b\u0300",
+            AS = "\u00b4\u02c6\u02dc\u00a8\u00b8\u02c7\u02da\u02d8\u00af\u02d9\u02dd\u02cb\u02cb\u02c6\u02dc\u00af" + "\u00b4\u02c6\u02dc\u00a8\u00b8\u02c7\u02da\u02d8\u00af\u02d9\u02dd\u02cb";
+    /** × the size: an accent's middle lies this near its letter's (an italic leans it). */
+    private static final double OVER = 0.34;
+
+    /** Set every accent painted over a letter right before it: an accent wider or narrower than its letter starts beside
+     *  it, and read left to right it fell a letter off (« Galv˜ ao »). An accent beside its letter, or over a
+     *  sign, stays as it is. */
+    private static void accents(OCDDocument doc, List<OCDText> runs) {
+        for (int i = 1; i < runs.size(); i++) {
+            OCDText r = runs.get(i), before = runs.get(i - 1);
+            if (r.glyphs().size() == 1 && isAccent(r.glyphs().getFirst()) && over(doc, r, 0, before, 0)) { runs.set(i - 1, r); runs.set(i, before); }
+        }
+        for (int i = 0; i < runs.size(); i++) {
+            OCDText r = runs.get(i);
+            for (int k = 0; k < r.glyphs().size(); k++) {
+                OCDText.Glyph g = r.glyphs().get(k);
+                if (!isAccent(g)) continue;
+                boolean over = k + 1 < r.glyphs().size() ? over(doc, r, k, r, k + 1) : i + 1 < runs.size() && over(doc, r, k, runs.get(i + 1), 0);
+                if (over) r.glyphs().set(k, new OCDText.Glyph(g.gid(), g.x(), String.valueOf(AS.charAt(ACCENTS.indexOf(g.unicode())))));
+            }
+        }
+    }
+
+    private static boolean isAccent(OCDText.Glyph g) { return g.unicode() != null && g.unicode().length() == 1 && ACCENTS.contains(g.unicode()); }
+
+    private static boolean over(OCDDocument doc, OCDText a, int i, OCDText b, int k) {
+        if (b.glyphs().isEmpty() || a.transform().quarterTurns() != 0 || b.transform().quarterTurns() != 0) return false;
+        String u = b.glyphs().get(k).unicode();
+        if (u == null || u.isEmpty() || !Character.isLetter(u.codePointAt(0))) return false;
+        return Math.abs(middle(doc, a, i) - middle(doc, b, k)) <= OVER * b.fontSize();
+    }
+
+    private static double middle(OCDDocument doc, OCDText t, int i) {
+        OCDText.Glyph g = t.glyphs().get(i);
+        OCDFont f = doc.findFont(t.fontId());
+        OCDGlyph og = f == null ? null : f.glyph(g.gid());
+        return t.glyphPageX(g) + (og == null ? 0.5 : og.advance()) / 2 * t.fontSize();
     }
 
     /** One right-to-left run is enough to stand the whole line down: a mixed line's seams are exactly where a gap
@@ -123,6 +166,8 @@ public final class Spacer {
             for (int i = 0; i < gs.size(); i++) {
                 OCDText.Glyph g = gs.get(i);
                 if (g.isBlank()) continue;                          // skip a prior sentinel — idempotent
+                int at = runs.indexOf(t);
+                if (isAccent(g) && (i + 1 < gs.size() ? over(doc, t, i, t, i + 1) : at + 1 < runs.size() && over(doc, t, i, runs.get(at + 1), 0))) continue;   // over its letter: no seam
                 OCDGlyph og = f.glyph(g.gid());
                 gl.add(new G(t, i, t.glyphPageX(g), sz, og == null ? 0 : og.advance(), sw));
             }

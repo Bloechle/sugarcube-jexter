@@ -24,10 +24,18 @@ p{margin:0;orphans:2;widows:2;-webkit-hyphens:auto;hyphens:auto}
 [data-align=start] p{text-align:start}
 :root[data-jx-look] p.caption{text-indent:0;margin:.5em 0}
 :root[data-jx-look] p.centred{text-indent:0;text-align:center}
+:root[data-jx-look] p.label{text-indent:0;text-align:start;font-weight:bold;margin:1.1em 0 .3em;-webkit-hyphens:manual;hyphens:manual;page-break-after:avoid;break-after:avoid}
+:root[data-jx-look] p.label.large{font-size:calc((var(--jx-scale,1.25) + 1) * .5em)}
+:root[data-jx-look] p.label.centred{text-align:center}
+p.slanted{font-style:italic}
+:root[data-jx-look] p.contents{text-indent:0;text-align:start;margin:.3em 0;padding-right:3em;position:relative;-webkit-hyphens:manual;hyphens:manual}
+p.contents a{text-decoration:none;color:inherit}
+p.contents .folio{position:absolute;right:0;bottom:0;font-variant-numeric:tabular-nums}
 :root[data-jx-look] p.lines{text-indent:0;text-align:start;-webkit-hyphens:manual;hyphens:manual}
 
 ul,ol{list-style:none;/* an item keeps the page's own marker */margin:.75em 0;padding-left:1.5em}
 li{margin:.2em 0}
+ul>li.disc{list-style:disc}
 nav.toc ol{padding-left:0}
 
 figure{margin:1.2em 0;text-align:center;page-break-inside:avoid;break-inside:avoid}
@@ -36,6 +44,7 @@ img{height:auto}
 figure img{display:block;margin:0 auto}
 figure.small{max-width:60%;margin-left:auto;margin-right:auto}
 figcaption,caption,p.caption{font-size:.9em;text-align:center;margin-top:.5em;-webkit-hyphens:manual;hyphens:manual}
+svg.drawn{display:block;margin:.3em auto;height:auto}
 svg.formula{display:block;margin:1em auto;height:auto}
 
 table{border-collapse:collapse;margin:1em auto;-webkit-hyphens:manual;hyphens:manual}

@@ -70,6 +70,8 @@ public final class Figures {
     static final double GAP        = 12;     // page units: ink this close belongs to one drawing
     static final double HUG        = 3;      // page units: a label overlaps its drawing's ink by more, a caption sits beside it
     static final int    LABEL      = 100;    // characters: shorter text inside a drawing is a label, longer is body text
+    static final double MARK       = 2.5;    // × its size: a line this narrow beside a drawing is a symbol or a number of it…
+    static final double MARK_FLUSH = 2;      // page units: …unless it is set flush with the text around: the end of a paragraph
     static final int    COLUMN     = 4;      // lines: a block this tall is a column of copy, body text even over a picture
     static final int    GLUE_MAX   = 3000;   // binding pieces per page past which only the pictures themselves count
     static final double CRUMB      = 0.01;   // × the page area: a figure smaller than this, with no label, is a crumb…
@@ -398,6 +400,13 @@ public final class Figures {
                     for (int b = groups.size() - 1; b > a; b--)
                         if (clear(boxes.get(a).union(boxes.get(b)), apart)) { merge(groups, bound, boxes, a, b); grew = true; break; }
             }
+            for (var it = labels.iterator(); it.hasNext(); ) {             // a symbol or a number beside a drawing (an axis' « x »,
+                int i = it.next();                                          // a tick's « -4 ») is its label too: no caption is that short
+                JxRect r = tokens.get(i).node().ink();
+                if (!isMark(tokens.get(i).node()) || body.stream().anyMatch(b -> Math.abs(b.x() - r.x()) < MARK_FLUSH && !within(b, r, 0))) continue;
+                for (int k = 0; k < groups.size(); k++)
+                    if (near(boxes.get(k), r) && clear(boxes.get(k).union(r), body)) { groups.get(k).add(i); boxes.set(k, boxes.get(k).union(r)); it.remove(); break; }
+            }
             for (int k = 0; k < groups.size(); k++)                       // the short text over a region is its labels
                 for (int i : labels)
                     if (!boxes.get(k).intersection(tokens.get(i).node().ink().inflate(-HUG, -HUG)).isEmpty()) groups.get(k).add(i);
@@ -488,6 +497,13 @@ public final class Figures {
             }
         });
         return on[1] > 0 && 2 * on[0] >= on[1];
+    }
+
+    /** One line no wider than {@value #MARK} × its size: a symbol, a number. */
+    private static boolean isMark(OCDNode text) {
+        double size = 0;
+        for (OCDNode n : text.stream().toList()) { if (n instanceof OCDBreak) return false; if (n instanceof OCDText t) size = Math.max(size, t.fontSize()); }
+        return size > 0 && text.ink().width() <= MARK * size && text.ink().height() <= 2 * size;
     }
 
     /** Text that reads as text: a paragraph of body copy, never a drawing's label. */

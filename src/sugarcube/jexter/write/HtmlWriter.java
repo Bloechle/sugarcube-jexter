@@ -4,6 +4,7 @@ import sugarcube.jexter.ocd.io.EpubPackage;
 import sugarcube.jexter.ocd.model.OCDIndex;
 import sugarcube.jexter.core.JxOrigin;
 import sugarcube.jexter.core.JxText;
+import sugarcube.jexter.core.ListMarker;
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDImage;
@@ -415,9 +416,21 @@ public final class HtmlWriter {
                 for (OCDStructNode c : OCDStructNode.flow(s.children())) render(c, o, sb);
                 sb.append("</section>\n");
             }
-            case PARAGRAPH -> paragraph(s, o, sb);
-            case LIST      -> wrap(s, o, sb, s.ordered() ? "ol" : "ul", null);
-            case ITEM      -> wrap(s, o, sb, "li", inline(s, o));
+            case PARAGRAPH -> {
+                paragraph(s, o, sb);
+                for (OCDStructNode c : OCDStructNode.flow(s.children())) if (!c.isInline()) render(c, o, sb);   // a tagged paragraph may hold a table, a figure: after it
+            }
+            case LIST      -> {
+                if (!s.children().isEmpty() && s.children().stream().allMatch(i -> o.id.contents(i) != null)) for (OCDStructNode i : s.children()) paragraph(i, o, sb);
+                else wrap(s, o, sb, s.ordered() ? "ol" : "ul", null);
+            }
+            case ITEM      -> {                                         // its marker is the page's; one that reads as nothing is shown as a disc
+                boolean mute = !s.refs().isEmpty() && ListMarker.lead(content(s, o.ix)) == null;
+                if (!mute) { wrap(s, o, sb, "li", inline(s, o)); break; }
+                int at = sb.length();
+                wrap(s, o, sb, "li", inline(s, o));
+                if (sb.length() > at) sb.insert(at + 3, " class=\"disc\"");      // an ordered list keeps its own numbers: the sheet shows a disc in a <ul> alone
+            }
             case TABLE     -> wrap(s, o, sb, "table", null);
             case ROW       -> wrap(s, o, sb, "tr", null);
             case CELL      -> wrap(s, o, sb, s.header() != OCDStructNode.HeaderKind.NONE ? "th" : "td", inline(s, o));
@@ -447,7 +460,32 @@ public final class HtmlWriter {
      *  leaves the opening to the paragraph after it. A paragraph set line by line ({@link BookIdentity#lines}) keeps
      *  its lines, parted by {@code <br/>}: {@code lines}. */
     private static void paragraph(OCDStructNode s, Out o, StringBuilder sb) {
-        List<OCDStructNode> lines = o.id.lines(s);
+        boolean mute = mute(s, o);                                  // shown as a picture: nothing of it can be told by its words
+        List<BookIdentity.Entry> entries = mute ? null : o.id.contents(s);
+        if (entries != null) {                                      // a printed table of contents: each entry led to its page
+            String marks = o.marks(s);
+            for (BookIdentity.Entry e : entries) {
+                sb.append("<p class=\"contents\">").append(marks);
+                marks = "";
+                sb.append(e.page() < 0 ? text(e.title()) : "<a href=\"#" + pageAnchor(e.page() + 1) + "\">" + text(e.title()) + "</a>");
+                sb.append(e.folio().isEmpty() ? "" : " <span class=\"folio\">" + text(e.folio()) + "</span>").append("</p>\n");
+            }
+            sb.append(marks);
+            o.opens = true;
+            o.lead = false;
+            return;
+        }
+        List<String> code = mute ? null : o.id.code(s);
+        if (code != null) {                                         // a program: its lines and their indents, one listing whatever cuts it
+            String marks = o.marks(s), shown = text(String.join("\n", code));
+            if (shown.isBlank()) return;
+            if (sb.length() > END_CODE.length() && sb.lastIndexOf(END_CODE) == sb.length() - END_CODE.length()) sb.setLength(sb.length() - END_CODE.length());
+            else sb.append("<pre><code>");
+            sb.append(sb.charAt(sb.length() - 1) == '>' && sb.lastIndexOf("<pre><code>") == sb.length() - 11 ? "" : "\n").append(marks).append(shown).append(END_CODE);
+            o.opens = o.lead = o.front = false;
+            return;
+        }
+        List<OCDStructNode> lines = mute ? null : o.id.lines(s);
         if (lines != null) {                                        // set line by line: an index, a poem, an address
             String html = lines.stream().map(l -> inline(l, o)).filter(h -> !h.isBlank()).collect(java.util.stream.Collectors.joining("<br/>\n"));
             if (html.isBlank()) return;
@@ -458,11 +496,21 @@ public final class HtmlWriter {
         String html = inline(s, o);
         if (html.isBlank()) return;
         BookIdentity.Alone alone = o.id.alone(s);
-        if (alone == BookIdentity.Alone.CENTRED) { sb.append("<p class=\"centred\">").append(html).append("</p>\n"); o.opens = true; return; }
-        if (alone == BookIdentity.Alone.LINE && o.opens && o.front) { sb.append("<p class=\"opener\">").append(html).append("</p>\n"); return; }
-        sb.append(o.opens ? o.lead ? "<p class=\"opener lead\">" : "<p class=\"opener\">" : "<p>").append(html).append("</p>\n");
+        BookIdentity.Label label = o.id.label(s);
+        String slant = o.id.slanted(s) ? " slanted" : "";
+        if (label != null) {                                        // it names what follows: the paragraph after it opens
+            sb.append("<p class=\"label").append(label == BookIdentity.Label.LARGE ? " large" : "").append(alone == BookIdentity.Alone.CENTRED ? " centred" : "").append(slant).append("\">").append(html).append("</p>\n");
+            o.opens = true;
+            return;
+        }
+        if (alone == BookIdentity.Alone.CENTRED) { sb.append("<p class=\"centred").append(slant).append("\">").append(html).append("</p>\n"); o.opens = true; return; }
+        if (alone == BookIdentity.Alone.LINE && o.opens && o.front) { sb.append("<p class=\"opener").append(slant).append("\">").append(html).append("</p>\n"); return; }
+        String cls = ((o.opens ? o.lead ? "opener lead" : "opener" : "") + slant).strip();
+        sb.append(cls.isEmpty() ? "<p>" : "<p class=\"" + cls + "\">").append(html).append("</p>\n");
         o.opens = o.lead = o.front = false;                         // a paragraph left out (its page not selected) opens nothing
     }
+
+    private static final String END_CODE = "</code></pre>\n";
 
     /** A formula: its MathML when a model's pass gave one, else the page's drawing of it ({@link #formulaSvg}), the
      *  page's own words as its text alternative; with neither, its words as a paragraph. */
@@ -495,10 +543,10 @@ public final class HtmlWriter {
             if (page >= 0 && r.page() != page) return null;
             page = r.page();
             for (OCDNode x : n.stream().toList())
-                if (x instanceof OCDText t && !t.isInvisible() && t.text() != null && !t.text().isBlank()) {
+                if (x instanceof OCDText t && !t.isInvisible() && t.glyphs().stream().anyMatch(g -> !g.isBlank())) {
                     runs.add(t);
                     box = box.union(t.bounds());
-                    sizes.merge(t.fontSize(), t.text().length(), Integer::sum);
+                    sizes.merge(t.fontSize(), t.count(), Integer::sum);
                 }
         }
         if (page < 0 || box.isEmpty()) return null;
@@ -559,9 +607,33 @@ public final class HtmlWriter {
     /** {@code s}'s words as HTML with their inline marks ({@link InlineMarks}), led by the marks of the pages it
      *  opens; empty when it has no words. */
     private static String inline(OCDStructNode s, Out o) {
+        if (mute(s, o)) {                                           // its font does not say what it draws: shown as the page shows it
+            StringBuilder b = new StringBuilder(o.marks(s));
+            java.util.Map<Integer, OCDStructNode> pages = new java.util.TreeMap<>();
+            for (OCDStructNode.Ref r : s.refs()) pages.computeIfAbsent(r.page(), k -> new OCDStructNode(OCDStructNode.Type.PARAGRAPH)).addRef(r.page(), r.nodeId());
+            for (OCDStructNode p : pages.values()) { String svg = formulaSvg(p, o, "Text shown as a picture"); if (svg != null) b.append(svg); }
+            return b.toString().replace("class=\"formula\" role=\"math\"", "class=\"drawn\" role=\"img\"");
+        }
         String html = InlineMarks.html(s, o.doc, o.ix);
         return html.isBlank() ? "" : o.marks(s) + html;
     }
+
+    /** Whether a third of {@code s}'s inked glyphs or more read as nothing: a font with no code for its characters. Its words
+     *  would leave the book without a trace. */
+    private static boolean mute(OCDStructNode s, Out o) {
+        int ink = 0, silent = 0;
+        for (OCDStructNode.Ref r : s.refs()) {
+            OCDNode n = o.ix.node(r.page(), r.nodeId());
+            if (n == null || !o.ix.shows(n)) continue;
+            for (OCDNode x : n.stream().toList()) if (x instanceof OCDText t && !t.isInvisible()) for (OCDText.Glyph g : t.glyphs()) {
+                if (g.isBlank()) continue;
+                ink++;
+                if (g.isMute()) silent++;
+            }
+        }
+        return silent >= MUTE && 3 * silent >= ink;
+    }
+    private static final int MUTE = 8;                            // glyphs: fewer are a bullet, an ornament, a formula's pieces
 
     /** Open {@code <tag>}, optional inline HTML (escaped, marked: {@link #inline}), render children, close — or
      *  nothing at all when neither holds anything: an element whose words lie on pages left out (a page

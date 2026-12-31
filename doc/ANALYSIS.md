@@ -132,6 +132,11 @@ stacks, and each is judged against itself.
   from the bottom, each line within twice its height of the previous one. A legal note repeated on every page is just as
   stable as a folio, but it is not at the edge.
 
+- A chapter opens with its page number at the foot where the other pages carry it at the head, and nothing repeats it. A
+  number alone on the outermost line, clear of the text, is the folio when at least three pages agree on its distance to their
+  place in the document.
+- Text turned along the margin is at no edge, and never a heading (arXiv's stamp).
+
 No pattern such as « page 3 of 12 » is looked for. A title page escapes by itself, since nothing resembles it two pages
 later. `Furniture.isRunning` is what every later pass asks.
 
@@ -170,6 +175,9 @@ loose one (1.2) sit further apart than a letter gap and a space.
 - Each line ends on a space, unless it ends on a hyphen. The hyphen stays painted and is resolved when the text is
   read out: it is kept when the document writes the compound whole elsewhere (`allers-retours`), dropped when it writes
   the joined word, and otherwise dropped before a lowercase letter and kept before a capital (`Saint-Gall`).
+
+- An accent set as a glyph of its own over the letter after it (TeX, many publishers' fonts) goes with that letter: no space
+  beside it, and the read-out writes « é ».
 
 A space is stored as a **sentinel**: a glyph numbered −1, with the text `" "` and no outline. No renderer paints it, every
 reader sees it. `OCDBreak` marks where a line ends for reflow and never stands for a space.
@@ -252,14 +260,14 @@ tags and bookmarks. The `styles` target lists the styles of a document with the 
 
 A block is a list item when its first line opens on a marker, recognised by character class (`core.ListMarker`), **and**
 the page sets it as one: the marker stands off its text, or the following lines hang past it, or the block is indented, or
-it belongs to a column of the same bullet. A paragraph that merely starts with « 1. » stays a paragraph. The item keeps the
-page's marker; a list is ordered when its marker holds a letter or a digit.
+it belongs to a column of the same bullet. A paragraph that merely starts with « 1. » stays a paragraph. A bullet
+whose font names no character is recognised by its place: one glyph, a gap, then text. The item keeps the page's marker; a list is ordered when its marker holds a letter or a digit.
 
 ### Paragraphs cut by a page or a column
 
 A block continues the paragraph before it when that one ended on a full line, had wrapped at least once, has the same
 text size, and the new block opens the next page or column without an indent. A caption or a chart's labels read in
-between do not break the link.
+between do not break the link. A drop cap joins the paragraph it opens, and its word reads whole.
 
 ## 6b. Figures
 
@@ -273,6 +281,8 @@ is first read, in the `outline` and `heuristic` trees. A tagged PDF's own tree i
 - **Label or text**: 100 characters or more is body text, unless half of it lies on the drawing. A column of four lines is
   always text, whatever photograph lies under it. A paragraph only partly inside a drawing keeps its words: each word has
   one owner.
+- **A mark beside a drawing** — a line no wider than 2.5 times its size, not flush with the text around — is its label: a tick, the
+  name of an axis. No caption is that short.
 - **The caption** is the paragraph right under or over the picture, within two text sizes, a few lines long, and set for it:
   centred on it, within its width or flush with its left edge. No word such as « Figure » is looked for.
 - A picture tiled three times or more over a page is shown once.
@@ -282,7 +292,8 @@ is first read, in the `outline` and `heuristic` trees. A tagged PDF's own tree i
 `Tables` reads only what the page draws.
 
 - **A grid.** Horizontal and vertical rules are snapped to shared lines within 3 pt. Each smallest box closed by four rules
-  is a cell. A cell over several rows or columns is merged, unless its words stand in several of them.
+  is a cell. A cell over several rows or columns is merged, unless its words stand in several of them. Where only the groups of
+  rows are ruled (a header, a body, a total), each line that fills every column the group fills is a row.
 - **Rules or bands alone.** Three horizontal rules with the same ends, or alternating bands. The columns are then the white
   gaps of 6 pt or more that every line leaves.
 - **The header** is the first rows set in a font or size that no row below uses, or the row above a rule of its own.
@@ -301,6 +312,19 @@ A TeX formula arrives in pieces: an arrow, an index, the two halves of a fractio
 mostly set in a maths font and joins the neighbours that are close or on the same lines. The result is one `FORMULA` that
 references every piece. The reflowable book draws it as the page does, as vector paths in the text's colour, with its words
 as its accessible name. Its MathML, if any, comes from a model's pass.
+
+## 6e. What the reflowable book adds
+
+The writer (`BookIdentity`, `HtmlWriter`) reads a few facts of the setting that the tree does not hold. Each is a class of the
+book's sheet, never a change to the structure.
+
+| On the page | In the book |
+|---|---|
+| a printed table of contents: three lines or more ending on a leader and a number | one entry a line, its number at the right, a link to its page, no leader |
+| one or two lines set whole in bold, or larger than the body, and no heading | a label (`label`): it keeps its weight |
+| a paragraph wholly in italic in a roman body | `slanted` |
+| a paragraph wholly in a fixed pitch in a body that is not | `<pre>`, its lines and indents kept |
+| text whose font names no character | drawn as the page draws it: a picture that reads nothing is better than a paragraph lost |
 
 ## 7. Reading order
 

@@ -406,7 +406,7 @@ final class TextLayer {
     private void segment(List<OCDIndex.Piece> seg, int link, Page pg, StringBuilder out) {
         var text = new StringBuilder();
         for (OCDIndex.Piece p : seg) text.append(p.text());
-        String words = Normalizer.normalize(text, Normalizer.Form.NFKC);   // overlays already set after their sign
+        String words = Normalizer.normalize(OCDIndex.accented(text.toString()), Normalizer.Form.NFKC);   // overlays already set after their sign
         String strip = words.strip();
         String style = strip.isEmpty() ? null : box(seg, strip, pg);
         boolean before = !words.isEmpty() && Character.isWhitespace(words.charAt(0)), after = !words.isEmpty() && Character.isWhitespace(words.charAt(words.length() - 1));

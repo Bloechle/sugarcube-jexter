@@ -96,12 +96,26 @@ public final class OCDIndex {
         // and far above the rounding.
         if (prev != null && b.length() > 0 && x != null && !x.isEmpty()
                 && !Character.isWhitespace(b.charAt(b.length() - 1)) && !Character.isWhitespace(x.charAt(0))
+                && SPACING.indexOf(b.charAt(b.length() - 1)) < 0      // an accent wider than its letter starts right of it
                 && JxText.isLtrWordScript(x) && JxText.isLtrWordScript(prev.text())
                 && cur.lineStart() <= prev.lineStart() + LINE_BACK_EPS) {
             b.append(' ');
         }
+        if (dropCap(b, prev, cur)) {                                  // « Y » and « ou »: one word, the letter set large
+            b.deleteCharAt(b.length() - 1);
+            b.append(x);
+            return 1;
+        }
         b.append(x);
         return 0;
+    }
+
+    /** {@code prev} is one letter set much larger than {@code cur}, which goes on in lower case right of it: a drop cap. */
+    private static boolean dropCap(StringBuilder b, OCDText prev, OCDText cur) {
+        if (prev == null || b.length() < 2 || !Character.isWhitespace(b.charAt(b.length() - 1)) || prev.fontSize() < 1.8 * cur.fontSize()) return false;
+        String p = prev.text().strip();
+        return p.length() == 1 && Character.isUpperCase(p.charAt(0)) && !cur.text().isEmpty() && Character.isLowerCase(cur.text().charAt(0))
+                && cur.bounds().x() > prev.bounds().cx();
     }
 
     /** The document's own words, as it writes them on one line — the self-reference that tells a compound
@@ -193,8 +207,21 @@ public final class OCDIndex {
      *  search index stay searchable. The model and the OCD-EPUB keep the source codepoints (fidelity);
      *  SVG/PDF paint by glyph id and are unaffected. This is the export-time successor to the old Canonicalizer. */
     public static String nfkc(String s) {
-        return s == null || s.isEmpty() ? "" : Normalizer.normalize(OVERLAY.matcher(s).replaceAll("$1\u0338"), Normalizer.Form.NFKC);
+        return s == null || s.isEmpty() ? "" : Normalizer.normalize(accented(OVERLAY.matcher(s).replaceAll("$1\u0338")), Normalizer.Form.NFKC);
     }
+
+    /** A spacing accent read right before a letter is that letter's (« ´e » is « é »): TeX and the fonts that lack the accented
+     *  letter paint it over the letter as a glyph of its own. NFKC alone made it a space and a mark over that space. */
+    public static String accented(String s) {
+        if (s.chars().noneMatch(c -> SPACING.indexOf(c) >= 0)) return s;
+        return ACCENTED.matcher(s).replaceAll(m -> {
+            String base = m.group(2).equals("\u0131") ? "i" : m.group(2).equals("\u0237") ? "j" : m.group(2);   // a dotless i under its accent
+            return base + COMBINING.charAt(SPACING.indexOf(m.group(1)));
+        });
+    }
+    private static final String SPACING = "\u00b4\u02c6\u02dc\u00a8\u00b8\u02c7\u02da\u02d8\u00af\u02d9\u02dd\u02cb",
+            COMBINING = "\u0301\u0302\u0303\u0308\u0327\u030c\u030a\u0306\u0304\u0307\u030b\u0300";
+    private static final java.util.regex.Pattern ACCENTED = java.util.regex.Pattern.compile("([" + SPACING + "])(\\p{L})");
 
     /** TeX paints its negation slash BEFORE the sign it crosses ({@code \neq}: slash, then =); Unicode's combining
      *  overlay follows its base, so it is moved there and NFKC composes ≠, ∉, ≢ ({@code pdfimport.GlyphNames}). */
@@ -286,6 +313,10 @@ public final class OCDIndex {
             ends.add(b.length());
             kept.add(rr);
             prev = t;
+        }
+        for (int i = 0; i + 1 < kept.size(); i++) {                // an accent in a run of its own goes with its letter
+            int e = ends.get(i);
+            if (e > 0 && SPACING.indexOf(b.charAt(e - 1)) >= 0) ends.set(i, e - 1);
         }
         for (int i = 0, from = 0; i < kept.size(); from = ends.get(i), i++)
             out.add(new Piece(kept.get(i).page(), kept.get(i).text(), b.substring(from, ends.get(i))));

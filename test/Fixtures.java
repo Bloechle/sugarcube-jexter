@@ -115,6 +115,7 @@ final class Fixtures {
         FEATURES.put("doc_link_targets", (Whole) Fixtures::linkTargets);
         FEATURES.put("doc_table_grid", (Whole) Fixtures::tableGrid);
         FEATURES.put("doc_table_rules", (Whole) Fixtures::tableRules);
+        FEATURES.put("doc_table_groups", (Whole) Fixtures::tableGroups);
         FEATURES.put("doc_table_bands", (Whole) Fixtures::tableBands);
         FEATURES.put("doc_table_prose", (Whole) Fixtures::tableProse);
         FEATURES.put("doc_running_heads", (Whole) Fixtures::runningHeads);
@@ -137,6 +138,9 @@ final class Fixtures {
         FEATURES.put("doc_look_book", (Whole) Fixtures::lookBook);
         FEATURES.put("doc_indented", (Whole) Fixtures::indented);
         FEATURES.put("doc_index", (Whole) Fixtures::index);
+        FEATURES.put("doc_reading", (Whole) Fixtures::reading);
+        FEATURES.put("text_accents", (Page) Fixtures::accents);
+        FEATURES.put("text_mute", (Whole) Fixtures::mute);
         FEATURES.put("rich", (Whole) Fixtures::rich);
         FEATURES.put("text_doubled", (Whole) Fixtures::doubled);
         FEATURES.put("layer_objects", (Whole) Fixtures::layerObjects);
@@ -147,7 +151,8 @@ final class Fixtures {
         FEATURES.put("tagged_toc", (Whole) Fixtures::taggedToc);
         FEATURES.put("tagged_half", (Whole) Fixtures::taggedHalf);
         FEATURES.put("tagged_doubled", (Whole) Fixtures::taggedDoubled);
-        FEATURES.put("tagged_table", (Whole) Fixtures::taggedTable);
+        FEATURES.put("tagged_table", (Whole) d -> taggedTable(d, false));
+        FEATURES.put("tagged_paragraph_table", (Whole) d -> taggedTable(d, true));
         FEATURES.put("tagged_groups", (Whole) Fixtures::taggedGroups);
         FEATURES.put("tagged_captions", (Whole) Fixtures::taggedCaptions);
         FEATURES.put("text_past_edge", (Page) Fixtures::pastEdge);
@@ -1671,6 +1676,122 @@ final class Fixtures {
     }
 
     /**
+     * A small handbook, for what a reader meets between the paragraphs: a printed table of contents (leaders, an entry
+     * with none and its number apart, each a link), a chapter that opens with its folio at the foot where the others carry
+     * it in the running head, a bold line over its rule, a paragraph in italic, a program in a fixed pitch, a plot with a
+     * tick and an axis' name beside it, and a drop cap.
+     */
+    private static void reading(Doc d) throws IOException {
+        PDFont reg = new PDType1Font(Standard14Fonts.FontName.HELVETICA), bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD),
+               it = new PDType1Font(Standard14Fonts.FontName.HELVETICA_OBLIQUE), mono = new PDType1Font(Standard14Fonts.FontName.COURIER);
+        float x = 25 * MM, right = 185 * MM, top = H - 40 * MM, lead = 13;
+        String[] body = { "The keeper climbs to the lamp at dusk and lights it before the first boat leaves the harbour, then writes the",
+                          "hour in the book with the wind and the state of the sea, as every keeper has done since the tower was built,",
+                          "and goes down again only when the flame burns clear." };
+        String[][] entries = { { "1 The lamp", "2" }, { "1.1 The wick", "3" }, { "2 The keeper at night", "4" }, { "3 The boat", "5" } };
+        List<PDPageContentStream> pages = new ArrayList<>();
+        for (int p = 0; p < 7; p++) pages.add(d.page(A4));
+        var cs = pages.get(0);
+        text(cs, bold, 17, x, top, "Contents");
+        float y = top - 30;
+        for (String[] e : entries) {
+            text(cs, reg, 10, x, y, e[0]);
+            float from = x + reg.getStringWidth(e[0]) / 100 + 4, n = right - reg.getStringWidth(e[1]) / 100;
+            StringBuilder dots = new StringBuilder();
+            while (from + reg.getStringWidth(dots + " .") / 100 < n - 4) dots.append(" .");
+            text(cs, reg, 10, from, y, dots.toString().strip());
+            text(cs, reg, 10, n, y, e[1]);
+            d.pdf.getPage(0).getAnnotations().add(goTo(new PDRectangle(x, y - 3, right - x, 13), d.pdf.getPage(Integer.parseInt(e[1]) - 1), H));
+            y -= lead;
+        }
+        y -= lead;
+        text(cs, reg, 10, x, y, "Index");
+        text(cs, reg, 10, right - reg.getStringWidth("6") / 100, y, "6");
+        d.pdf.getPage(0).getAnnotations().add(goTo(new PDRectangle(x, y - 3, right - x, 13), d.pdf.getPage(5), H));
+        for (int k = 0; k < 2; k++) for (String l : body) text(cs, reg, 10, x, y -= k + 1 < 2 && l == body[0] ? 3 * lead : lead, l);
+        for (int p = 1; p < 7; p++) {
+            cs = pages.get(p);
+            y = top;
+            if (p == 1) text(cs, reg, 10, 105 * MM, 15 * MM, "2");
+            else text(cs, reg, 10, x, H - 18 * MM, (p + 1) + "    THE LAMP");
+            if (p == 1) { text(cs, bold, 17, x, y, "1 The lamp"); y -= 30; }
+            if (p == 3) { text(cs, bold, 17, x, y, "2 The keeper at night"); y -= 30; }
+            if (p == 4) {                                              // the letter as tall as two lines, the text beside it
+                text(cs, reg, 34, x, y - lead, "Y");
+                text(cs, reg, 10, x + 25, y, "esterday the boat came back with the oil, the mail and two sacks of flour, and the crew stayed the night");
+                text(cs, reg, 10, x + 25, y - lead, "for the wind had turned and the rocks could not be seen from the bridge, not even in the light of the lamp");
+                text(cs, reg, 10, x, y - 2 * lead, "and nobody in the harbour wanted to lose a second boat that winter.");
+                y -= 4 * lead;
+            }
+            for (int k = 0; k < 3; k++) { for (String l : body) { text(cs, reg, 10, x, y, l); y -= lead; } y -= lead; }
+            if (p == 1) {
+                text(cs, bold, 10, x, y, "Rule 1");
+                y -= lead;
+                text(cs, it, 10, x + 20, y, "A lamp is never left alone, for a flame unseen is a flame that no boat can trust, whatever the weather");
+                text(cs, it, 10, x + 20, y - lead, "or the hour of the night.");
+                y -= 3 * lead;
+                for (String l : List.of("light on {", "    turn slowly", "    if (fog) sound", "}")) {
+                    text(cs, mono, 9, x + (l.length() - l.stripLeading().length()) * 5.4f, y, l.strip());
+                    y -= 11;
+                }
+            }
+            if (p == 2) {                                              // a plot: its axes and two curves, a tick and « x » beside them
+                float ox = 80 * MM, oy = y - 60 * MM;
+                cs.moveTo(ox, oy); cs.lineTo(ox, oy + 50 * MM); cs.stroke();
+                cs.moveTo(ox, oy); cs.lineTo(ox + 60 * MM, oy); cs.stroke();
+                cs.moveTo(ox, oy); cs.curveTo(ox + 20 * MM, oy + 40 * MM, ox + 40 * MM, oy + 10 * MM, ox + 60 * MM, oy + 45 * MM); cs.stroke();
+                cs.addRect(ox + 10 * MM, oy, 8 * MM, 22 * MM); cs.addRect(ox + 30 * MM, oy, 12 * MM, 14 * MM); cs.fill();
+                cs.moveTo(ox, oy + 20 * MM); cs.lineTo(ox + 50 * MM, oy + 5 * MM);
+                cs.stroke();
+                text(cs, reg, 10, ox - 15, oy + 20 * MM, "-4");
+                text(cs, reg, 10, ox + 60 * MM + 5, oy - 3, "x");
+            }
+        }
+        for (var c : pages) c.close();
+    }
+
+    /** Accents as TeX sets them: a glyph of their own, painted over the letter that follows — wider than it or
+     *  narrower, in the letter's font or in another. */
+    private static void accents(Doc d, PDPageContentStream cs) throws IOException {
+        PDFont serif = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), other = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        String[][] words = { { "pr", "\u00b4e", "c", "\u00b4e", "d", "\u00b4e" }, { "Galv", "\u02dcao" }, { "Herv", "\u00b4e" }, { "na", "\u00a8i", "f" } };
+        float x = 20 * MM, y = H - 40 * MM;
+        for (int w = 0; w < words.length; w++) {
+            for (String s : words[w]) {
+                char a = s.charAt(0);
+                if (a < 128) { text(cs, serif, 12, x, y, s); x += serif.getStringWidth(s) * 0.012f; continue; }
+                PDFont f = w == 1 ? other : serif;                       // the tilde of another font, wider than its letter
+                String rest = s.substring(1), letter = rest.substring(0, 1);
+                text(cs, f, 12, x + (serif.getStringWidth(letter) - f.getStringWidth("" + a)) * 0.006f, y, "" + a);
+                text(cs, serif, 12, x, y, rest);
+                x += serif.getStringWidth(rest) * 0.012f;
+            }
+            x += 4;
+        }
+        text(cs, serif, 12, 20 * MM, y - 14, "come back in the evening with the boat, the four of them.");
+    }
+
+    /** A font that says nothing of what it draws, no {@code /ToUnicode} and glyphs named by their order: a paragraph set in
+     *  it, and three items whose bullet it draws beside a text that reads. */
+    private static void mute(Doc d) throws IOException {
+        COSDictionary f = type3Font(d, "AAAAAA+FixtureMute", "abcdefghij*", false);
+        f.removeItem(COSName.TO_UNICODE);
+        PDPage page = new PDPage(A4);
+        d.pdf.addPage(page);
+        COSDictionary fonts = new COSDictionary(), resources = new COSDictionary();
+        fonts.setItem("F", f);
+        fonts.setItem("R", new PDType1Font(Standard14Fonts.FontName.HELVETICA).getCOSObject());
+        resources.setItem(COSName.FONT, fonts);
+        page.getCOSObject().setItem(COSName.RESOURCES, resources);
+        StringBuilder c = new StringBuilder("BT /R 11 Tf 57 760 Td (The paragraph under this one is set in a font that names none of its letters.) Tj ET\n");
+        for (int l = 0; l < 3; l++) c.append("BT /F 11 Tf 57 ").append(720 - 14 * l).append(" Td [<01020304> -400 <05060708090A> -400 <0102> -400 <0304050607> -400 <08090A01>] TJ ET\n");
+        String[] items = { "Trim the wick before dusk", "Fill the lamp from the small can", "Write the hour in the book" };
+        for (int i = 0; i < 3; i++)
+            c.append("BT /F 11 Tf 57 ").append(650 - 14 * i).append(" Td <0B> Tj ET BT /R 11 Tf 77 ").append(650 - 14 * i).append(" Td (").append(items[i]).append(") Tj ET\n");
+        page.getCOSObject().setItem(COSName.CONTENTS, stream(d, c.toString()));
+    }
+
+    /**
      * An article set as LaTeX sets one: a title, an author and a date centred over the page, a bold « Abstract »
      * over a flush paragraph, then two justified columns of paragraphs opened by a first-line indent with no space
      * between them — one ending on a full line, one holding a centred line, a bulleted item whose wrapped line
@@ -1804,7 +1925,7 @@ final class Fixtures {
     // What each must read as, cell by cell, row by row (a merged cell once, its span the gate's to check); HEADED,
     // those whose first rows are set apart as a header (another weight, or a rule under them).
     static final Map<String, List<List<String>>> TABLES = new LinkedHashMap<>();
-    static final Map<String, Integer> HEADED = Map.of("doc_table_grid", 2, "doc_table_rules", 1);
+    static final Map<String, Integer> HEADED = Map.of("doc_table_grid", 2, "doc_table_rules", 1, "doc_table_groups", 1);
     static {
         TABLES.put("doc_table_grid", List.of(List.of("Region", "Sales"), List.of("2025", "2026"),
                 List.of("North", "120", "135"), List.of("South", "98", "110")));
@@ -1813,6 +1934,8 @@ final class Fixtures {
         TABLES.put("doc_table_bands", List.of(List.of("Mon", "Swimming", "18:00"), List.of("Tue", "Choir", "19:30"),
                 List.of("Wed", "Football", "17:15"), List.of("Thu", "Piano", "16:45")));
         TABLES.put("doc_table_prose", List.of());
+        TABLES.put("doc_table_groups", List.of(List.of("Class", "First", "Second"), List.of("Caption", "84", "68"), List.of("Footnote", "83", "70"),
+                List.of("Formula", "85", "60"), List.of("All", "82", "72")));
         TABLES.put("doc_ruled_table", List.of(List.of("Keeper", "From", "Years"), List.of("Anna", "1961", "12"),
                 List.of("Bruno", "1973", "15"), List.of("Clara", "1988", "13")));
     }
@@ -1870,6 +1993,23 @@ final class Fixtures {
                 text(cs, reg, 11, xs[c], y, "Fol");
                 text(cs, reg, 11, xs[c] + reg.getStringWidth("Fol") / 1000 * 11 + 0.35f, y, "ders");
             }
+        }
+    }
+
+    /** A LaTeX table ruled round its header, its body and its total, and between its columns: its body's three rows are
+     *  told by their lines alone. */
+    private static void tableGroups(Doc d) throws IOException {
+        PDFont reg = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_table_groups");
+            String[][] rows = { { "Class", "First", "Second" }, { "Caption", "84", "68" }, { "Footnote", "83", "70" }, { "Formula", "85", "60" }, { "All", "82", "72" } };
+            float x0 = 20 * MM, top = H - 45 * MM, line = 6 * MM, w = 35 * MM;
+            cs.setLineWidth(0.5f);
+            for (int r : new int[] { 0, 1, 4, 5 }) { cs.moveTo(x0, top - r * line); cs.lineTo(x0 + 3 * w, top - r * line); }
+            for (int c = 0; c <= 3; c++) { cs.moveTo(x0 + c * w, top); cs.lineTo(x0 + c * w, top - 5 * line); }
+            cs.stroke();
+            for (int r = 0; r < 5; r++) for (int c = 0; c < 3; c++) text(cs, reg, 10, x0 + c * w + 2 * MM, top - r * line - 4 * MM, rows[r][c]);
+            text(cs, d.sans(), 12, x0, top - 5 * line - 12 * MM, "The table above is followed by this paragraph, which stays a paragraph.");
         }
     }
 
@@ -2885,7 +3025,7 @@ final class Fixtures {
 
     /** A table whose rows sit in a THead and a TBody, as every recent producer tags one, then a block of code: five
      *  marked lines, one indented, one after a blank line. */
-    private static void taggedTable(Doc d) throws IOException {
+    private static void taggedTable(Doc d, boolean inParagraph) throws IOException {
         PDFont sans = d.sans(), mono = new PDType1Font(Standard14Fonts.FontName.COURIER);
         Object[][] marks = {   // font, x, y, text
             { sans, 40f, 340f, "Lamp" }, { sans, 200f, 340f, "Range" }, { sans, 40f, 320f, "Jetty" }, { sans, 200f, 320f, "Nine miles" },
@@ -2905,8 +3045,10 @@ final class Fixtures {
         var top = new PDStructureElement("Document", root);
         root.appendKid(top);
         COSArray byMcid = new COSArray();
-        var table = new PDStructureElement("Table", top);
-        top.appendKid(table);
+        var holder = inParagraph ? new PDStructureElement("P", top) : top;           // a publisher's: P › Table
+        if (inParagraph) top.appendKid(holder);
+        var table = new PDStructureElement("Table", holder);
+        holder.appendKid(table);
         for (int r = 0, mcid = 0; r < 2; r++) {
             var part = new PDStructureElement(r == 0 ? "THead" : "TBody", table);
             var row = new PDStructureElement("TR", part);

@@ -62,10 +62,12 @@
 //             with no /FontWeight said); a word set in italic or bold inside a line is <em> or <strong>, a
 //             figure raised or lowered off the line <sup> or <sub>, words under a URI link an <a> — and a
 //             paragraph set wholly in one style marks nothing, a math italic is no emphasis; items set as a list
-//             (a marker, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
+//             (a marker, a bullet no code names among them, and a gap, a hang or an indent) are a <ul> or an <ol>, a paragraph that only opens on
 //             a number is none (and a page selected alone writes no empty list of the pages left out); paragraphs
 //             parted by a first-line indent alone are one each (doc_indented: an item's hang, a centred line, a full
-//             last line, a page break kept as they are), and a line set alone takes no indent (centred, a byline, a
+//             last line, a page break kept as they are); a printed contents list, a bold line, an italic paragraph, a
+//             program, a drop cap keep what they are, and a folio or a plot's tick is not read (doc_reading); an accent
+//             set apart joins its letter, and text no code names is drawn; and a line set alone takes no indent (centred, a byline, a
 //             date; at an opening, a label) and opens nothing: the text after the title block opens flush; a paragraph set right under or over a figure is its <figcaption>, the text
 //             further away stays a paragraph; the nav's page-list leads to every page of the source, in order,
 //             each entry to a mark that is in its chapter; what comes before the first bookmark opens the book, a
@@ -1996,6 +1998,27 @@ public final class Gates {
             if (!java.util.regex.Pattern.compile("<p class=\"opener[^\"]*\">Alder").matcher(book).find()) bad.add("the abstract, the first paragraph after the title block, is no opener");
             if (!book.contains("<p>Birch")) bad.add("the paragraph after the abstract is set as an opener");
         }
+        if (name.startsWith("doc_reading")) {                     // what a reader meets between the paragraphs
+            for (String c : List.of("1 The lamp</a> <span class=\"folio\">2</span>", "2 The keeper at night</a> <span class=\"folio\">4</span>", "Index</a> <span class=\"folio\">6</span>"))
+                if (!book.contains(c)) bad.add("the printed contents do not read « " + c.replaceAll("<[^>]*>", "") + " », led to its page");
+            if (book.contains(". . .") || book.contains("....")) bad.add("the leaders of the printed contents are read");
+            var to = java.util.regex.Pattern.compile("<p class=\"contents\">(?:<span[^>]*></span>)*<a href=\"([^\"#]+)#page-2\">1 The lamp").matcher(book);
+            if (!to.find() || !chapters.getOrDefault(to.group(1), "").contains("id=\"page-2\"")) bad.add("a contents entry leads to no page mark of the book");
+            if (!book.contains("<p class=\"label\">Rule 1</p>")) bad.add("« Rule 1 », a bold line over its text, lost its weight");
+            if (!java.util.regex.Pattern.compile("<p class=\"[^\"]*slanted\">A lamp is never left alone").matcher(book).find()) bad.add("a paragraph set wholly in italic in a roman body reads as any other");
+            if (!book.contains("<pre><code>light on {\n    turn slowly\n    if (fog) sound\n}</code></pre>")) bad.add("a program set in a fixed pitch lost its lines or its indents");
+            for (String f : List.of(">2</p>", ">3 THE LAMP", ">4 THE LAMP")) if (book.contains(f)) bad.add("a page number or a running head is read: " + f);
+            if (!book.contains("</span>Yesterday the boat came back")) bad.add("a drop cap is cut from its word");
+            if (book.contains("<p>-4</p>") || java.util.regex.Pattern.compile("<p[^>]*>(-4|x)</p>").matcher(book).find()) bad.add("a tick or an axis' name beside a drawing is read as a paragraph");
+        }
+        if (name.startsWith("text_accents"))
+            for (String w : List.of("précédé", "Galvão", "Hervé", "naïf"))
+                if (!book.contains(w)) bad.add("an accent set over its letter as a glyph of its own is cut from it: " + w);
+        if (name.startsWith("text_mute")) {                       // a font with no code for what it draws
+            if (book.split("<svg [^>]*class=\"drawn\"", -1).length != 2) bad.add("a paragraph whose font says no character leaves the book without a trace");
+            if (book.split("<li class=\"disc\">", -1).length != 4) bad.add("three items opened by a bullet no code names are no list");
+        }
+        if (name.startsWith("tagged_paragraph_table") && !book.contains("<table")) bad.add("a table tagged inside a paragraph is lost");
         if (name.startsWith("doc_index")) {                      // a paragraph set line by line keeps its lines
             for (String run : List.of("Anchor, 12<br/>\nbower, 14<br/>\nkedge, 15<br/>\nBeacon, 3<br/>\nBell, 22<br/>\nBuoy<br/>\ncan, 31",
                                       "Fog signal, 60<br/>\nFoghorn worked by compressed air from the engine house, 61<br/>\nGallery, 70"))
@@ -2055,7 +2078,7 @@ public final class Gates {
         while (fig.find()) if (fig.group(1).split("<figcaption>", -1).length > 2) { bad.add("a <figure> holds more than one <figcaption>"); break; }
         var list = java.util.regex.Pattern.compile("(?s)<(ul|ol)>(.*?)</\\1>").matcher(book);   // a list holds items, and items only
         while (list.find())
-            if (!list.group(2).replaceAll("(?s)<li>.*?</li>", "").isBlank()) { bad.add("a <" + list.group(1) + "> holds what is no <li>: " + list.group(2).replaceAll("(?s)<li>.*?</li>", "").strip().lines().findFirst().orElse("")); break; }
+            if (!list.group(2).replaceAll("(?s)<li[^>]*>.*?</li>", "").isBlank()) { bad.add("a <" + list.group(1) + "> holds what is no <li>: " + list.group(2).replaceAll("(?s)<li[^>]*>.*?</li>", "").strip().lines().findFirst().orElse("")); break; }
         bad.addAll(look(name, model, src, epub));
         if (name.startsWith("text_tex_bold"))
             for (OCDFont f : model.fonts().values()) {

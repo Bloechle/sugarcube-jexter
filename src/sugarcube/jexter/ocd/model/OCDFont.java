@@ -168,8 +168,12 @@ public final class OCDFont {
     public boolean isBold() {
         return "bold".equalsIgnoreCase(weight)
                 || (name != null && name.toLowerCase(Locale.ROOT).contains("bold"))
-                || texBold(family) || texBold(name);
+                || texBold(family) || texBold(name) || name != null && NAMED_BOLD.matcher(name).find();
     }
+
+    /** What a face's name calls its bold without the word: URW's Times bold is {@code NimbusRomNo9L-Medi} — every LaTeX paper
+     *  set in Times — and its families, as others, end their bold on {@code -Demi}, {@code -Heavy} or {@code -Black}. */
+    private static final java.util.regex.Pattern NAMED_BOLD = java.util.regex.Pattern.compile("(?i)nimbus\\w*-medi|[-,](demi|heavy|black)");
 
     /** A TeX font's name says its series, and pdfLaTeX writes no {@code /FontWeight}: in Karl Berry's scheme
      *  (Computer Modern, the EC and cm-super fonts) the letters between the family and the design size carry
