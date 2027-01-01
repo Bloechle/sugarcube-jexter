@@ -3,6 +3,7 @@ package sugarcube.jexter.ocd.analysis;
 import sugarcube.jexter.ocd.model.IdStamper;
 import sugarcube.jexter.ocd.model.OCDBreak;
 import sugarcube.jexter.ocd.model.OCDDocument;
+import sugarcube.jexter.ocd.model.OCDEcho;
 import sugarcube.jexter.ocd.model.OCDFont;
 import sugarcube.jexter.ocd.model.OCDGlyph;
 import sugarcube.jexter.ocd.model.OCDGraphic;
@@ -91,6 +92,11 @@ public final class Cleaner {
         if (n instanceof OCDText t) {                            // a run: strip its blanks (real spaces + prior
             t.glyphs().removeIf(g -> paintsNothing(t, g, doc));         // sentinels), then keep it only if ink remains
             if (!t.glyphs().isEmpty()) out.add(t);
+            return;
+        }
+        if (n instanceof OCDEcho e) {                            // its letters without an outline say nothing and paint nothing:
+            e.run().glyphs().removeIf(g -> paintsNothing(e.run(), g, doc));   // kept, they were written, and lost when read back
+            if (!e.run().glyphs().isEmpty()) out.add(e);
             return;
         }
         if (isNeutralWrapper(n)) {                               // paragraph / graphic, no render effect → splice

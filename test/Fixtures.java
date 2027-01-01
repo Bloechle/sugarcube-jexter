@@ -2859,6 +2859,9 @@ final class Fixtures {
             cs.setRenderingMode(RenderingMode.FILL);
             cs.setNonStrokingColor(Color.RED);
             text(cs, helv, 24, 40, 62, "Haloed");
+            PDFont blank = PDType0Font.load(d.pdf, liberation());   // hard spaces alone, twice: no ink to keep painted
+            text(cs, blank, 24, 300, 62, "\u00A0\u00A0");
+            text(cs, blank, 24, 300, 61, "\u00A0\u00A0");
             // what a drawing program leaves of an effect: the title again, in a group of its own, a little aside, in no ink
             cs.setNonStrokingColor(new Color(20, 60, 140));
             text(cs, helv, 24, 220, 120, "Titled");
