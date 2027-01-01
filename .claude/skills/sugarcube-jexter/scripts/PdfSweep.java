@@ -631,6 +631,40 @@ public class PdfSweep {
         return String.format(Locale.ROOT, "%d, %.1f characters each; of one character %d, over 20 %d, a sign within %d, outside Latin %d", w.size(), mean, w.stream().filter(x -> x.length() == 1).count(),
                 w.stream().filter(x -> x.length() > 20).count(), w.stream().filter(x -> x.matches(".*[^\\p{L}\\p{N}].*")).count(), w.stream().filter(x -> x.codePoints().anyMatch(c -> c > 0x24F && Character.isLetter(c))).count());
     }
+    /** How the runs that hold a page's wrong words are set: what the source drew a run with, and the gap after each glyph beyond its own advance, in the
+     *  face's spaces, inside a word of ours and where we put a space. */
+    static void seams(OCDDocument doc, Segment c) {
+        Set<String> bad = new HashSet<>(c.cut());
+        Map<String, List<Double>> in = new TreeMap<>(), at = new TreeMap<>();
+        Map<String, Integer> runs = new TreeMap<>(), glyphs = new TreeMap<>();
+        doc.page(c.page()).nodes().filter(OCDParagraph.class::isInstance).filter(p -> tokens(OCDIndex.text(p)).stream().anyMatch(bad::contains)).flatMap(p -> p.stream()).distinct()
+                .filter(sugarcube.jexter.ocd.model.OCDText.class::isInstance).map(sugarcube.jexter.ocd.model.OCDText.class::cast).forEach(t -> {
+            var f = doc.findFont(t.fontId());
+            if (f == null) return;
+            var m = t.transform();
+            String k = String.format(Locale.ROOT, "%s, mode %d, space %.3f, glyphs %d of %.3f em, stretched %.1f", t.fontId().replaceAll("[A-Z]{6}\\+", ""), t.renderMode(), f.spaceWidth(), f.glyphs().size(),
+                    t.glyphs().stream().filter(g -> !g.isBlank() && f.glyph(g.gid()) != null).mapToDouble(g -> f.glyph(g.gid()).advance()).average().orElse(-1) * 10 / 10, Math.round(10 * Math.hypot(m.a(), m.b()) / Math.hypot(m.c(), m.d())) / 10.0);
+            k = k.replaceAll("of [-.0-9]+ em, ", "");
+            runs.merge(k, 1, Integer::sum);
+            var gs = t.glyphs();
+            for (int i = 0; i < gs.size(); i++) {
+                if (gs.get(i).isBlank()) continue;
+                glyphs.merge(k, 1, Integer::sum);
+                int j = i + 1;
+                while (j < gs.size() && gs.get(j).isBlank()) j++;
+                if (j == gs.size()) break;
+                var g = f.glyph(gs.get(i).gid());
+                (j > i + 1 ? at : in).computeIfAbsent(k, x -> new ArrayList<>()).add(((gs.get(j).x() - gs.get(i).x()) / t.fontSize() - (g == null ? 0 : g.advance())) / f.spaceWidth());
+            }
+        });
+        runs.entrySet().stream().sorted((x, y) -> y.getValue() - x.getValue()).limit(6).forEach(e -> System.out.println("set in " + e.getKey() + ": " + e.getValue() + " runs, " + glyphs.getOrDefault(e.getKey(), 0)
+                + " glyphs; gaps within " + tenths(in.get(e.getKey())) + ", where we space " + tenths(at.get(e.getKey()))));
+    }
+    static String tenths(List<Double> d) {
+        if (d == null) return "none";
+        List<Double> s = d.stream().sorted().toList();
+        return s.size() + " " + java.util.stream.IntStream.of(0, 10, 25, 50, 75, 90, 100).mapToObj(q -> String.format(Locale.ROOT, "%.2f", s.get(Math.min(s.size() - 1, s.size() * q / 100)))).toList();
+    }
     /** The words of a text, without the signs round them. */
     static List<String> tokens(String s) {
         List<String> w = new ArrayList<>();
@@ -750,6 +784,7 @@ public class PdfSweep {
             System.out.println("as the sweep measures: " + v);
             Set<Integer> worst = new LinkedHashSet<>();
             text.stream().limit(2).forEach(p -> worst.add(p.page()));
+            cuts.stream().filter(c -> c.cut().size() > 2).max(Comparator.comparingInt(c -> c.cut().size())).ifPresent(c -> { worst.add(c.page()); seams(doc, c); });
             ink.stream().filter(q -> q.value() > 2).limit(2).forEach(p -> worst.add(p.page()));
             for (int i : worst) page(src, doc, r, i, st, pdf);
         }
