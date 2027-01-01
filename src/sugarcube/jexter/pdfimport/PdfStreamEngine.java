@@ -134,7 +134,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
                                    List<org.apache.pdfbox.cos.COSBase> operands) throws IOException {
         sugarcube.jexter.core.JxProgress.checkpoint();
         String op = operator.getName();
-        if (!drawnLetters.isEmpty() && !inGlyph && ENDS_LETTERS.contains(op)) placeLetters();
+        if (ENDS_LETTERS.contains(op)) placeLetters();
         if ("BDC".equals(op) || "BMC".equals(op)) {
             flushText();                       // commit the run under its current MCID before the context changes
             int id = mcidOf(operands);
@@ -579,8 +579,8 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         if (pictures == null) pictures = new PictureStore(doc);
         var at = getGraphicsState().getCurrentTransformationMatrix();
         double pixel = Math.min(at.getScalingFactorX() / pdImage.getWidth(), at.getScalingFactorY() / pdImage.getHeight());   // in points
-        int finer = pdImage.getInterpolate() && !pdImage.isStencil() && pixel >= SvgPaint.COARSE ? (int) Math.ceil(pixel) : 1;
-        var p = pictures.of(pdImage, pdImage.isStencil() ? fillArgb() | 0xFF000000 : 0, finer);       // a stencil's opacity is the node's, said once
+        boolean smooth = pdImage.getInterpolate() && !pdImage.isStencil() && pixel >= SvgPaint.COARSE;
+        var p = pictures.of(pdImage, pdImage.isStencil() ? fillArgb() | 0xFF000000 : 0, smooth);       // a stencil's opacity is the node's, said once
         if (p == null) return;
         OCDImage n = new OCDImage(p.ref()).pixelSize(p.width(), p.height());
         if (p.mask() != null) n.maskRef(p.mask());
@@ -626,7 +626,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
      *  mask painted through it — goes through THIS engine: its path and image operators fire under the glyph's
      *  matrix and land in the model as vector content, the exact ink; the character it stands for follows as a run with no
      *  ink of its own, as a scan's words do: dropped, the page looked the same and read as nothing. It follows once the whole
-     *  text object is drawn ({@link #placeLetters}). */
+     *  text object is drawn, or a letter of another kind comes ({@link #placeLetters}). */
     @Override protected void showType3Glyph(Matrix trm, PDType3Font font, int code, Vector displacement) throws IOException {
         PDGraphicsState gs = getGraphicsState();
         String uni = sugarcube.jexter.core.JxText.sanitize(GlyphNames.unicode(font, code));
@@ -639,7 +639,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         }
         var proc = font.getCharProc(code);
         if (proc == null) return;
-        flushText();                                       // marks interleave with runs: keep z order
+        commitRun();                                       // marks interleave with runs: keep z order
         boolean nested = inGlyph;
         inGlyph = true;
         try { processType3Stream(proc, trm); } finally { inGlyph = nested; }
@@ -650,16 +650,17 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
     private record DrawnLetter(String fontId, int gid, String uni, AffineTransform at, int fill, sugarcube.jexter.core.JxCmyk cmyk) {}
     private final List<DrawnLetter> drawnLetters = new ArrayList<>();
     private boolean inGlyph;
-    /** What ends a text object, or changes what its letters belong to: a mark, a clip, another object. */
-    private static final java.util.Set<String> ENDS_LETTERS = java.util.Set.of("ET", "BDC", "BMC", "EMC", "Do", "BI", "q", "Q", "W", "W*", "cm");
+    /** What ends a text object, or changes the clip its letters are seen through. A mark, a group or the page's end comes by {@link #flushText}. */
+    private static final java.util.Set<String> ENDS_LETTERS = java.util.Set.of("ET", "Do", "BI", "q", "Q", "W", "W*", "cm");
 
     /** The characters of the letters drawn so far, together. They paint nothing, so their place in the paint order is free; and one put after
      *  each drawing was a run alone between two drawings, hence a paragraph alone: a newspaper's page held 3,400 of them, one a letter. */
     private void placeLetters() {
+        if (drawnLetters.isEmpty() || inGlyph) return;
         List<DrawnLetter> letters = List.copyOf(drawnLetters);
         drawnLetters.clear();
         for (DrawnLetter l : letters) place(l.fontId, l.gid, l.uni, 3, l.at, l.fill, l.cmyk);
-        flushText();
+        commitRun();
     }
 
     @Override protected void showGlyph(Matrix trm, PDFont font, int code, Vector displacement) throws IOException {
@@ -691,7 +692,10 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
     }
 
     /** A glyph into the current run, or a new one: {@code at} its em frame on the page. */
-    private void place(String fontId, int code, String uni, int mode, AffineTransform at) { place(fontId, code, uni, mode, at, fillArgb(), fillCmyk()); }
+    private void place(String fontId, int code, String uni, int mode, AffineTransform at) {
+        placeLetters();                                    // an emoji in a sentence is read where it stands
+        place(fontId, code, uni, mode, at, fillArgb(), fillCmyk());
+    }
     private void place(String fontId, int code, String uni, int mode, AffineTransform at, int fill, sugarcube.jexter.core.JxCmyk fk) {
         // Stroke paint is run state, but only in stroking modes (Tr 1/2/5/6): two stroked runs differing
         // only in stroke colour/width/style must split, else the run captures the first glyph's stroke for
@@ -735,7 +739,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
     }
 
     private void startRun(String fontId, int fill, sugarcube.jexter.core.JxCmyk fk, int mode, AffineTransform at, String key, String cid) {
-        flushText();
+        commitRun();
         double fs = Math.hypot(at.getShearX(), at.getScaleY());   // effective em height = point size
         if (fs < 1e-6) fs = 1;
         AffineTransform base = new AffineTransform(at);
@@ -760,7 +764,13 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         if (bm != null) run.blend(bm);
     }
 
+    /** The text so far put on the page: the letters drawn and still to be placed, and the open run. */
     void flushText() {
+        placeLetters();
+        commitRun();
+    }
+
+    private void commitRun() {
         // A run clipped to nothing is invisible, exactly like a path or an image (see emit): the
         // decision belongs here too, because a run is committed by its own route and would
         // otherwise be the one kind of node that survives a clip with no area.
@@ -812,8 +822,8 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         // stale rectangle clipped against each block's real one: 22 of 66 clips with no area, and
         // an advertisement photo spilling over the masthead in the normalised PDF while the source
         // shows it small and framed. Not emitted is not a loss: it was already invisible.
-        if (clippedOut()) { flushText(); return; }
-        flushText();   // commit any open text run first (z-order)
+        if (clippedOut()) { commitRun(); return; }
+        commitRun();   // commit any open text run first (z-order)
         if (offPage(n)) return;
         // A path with no segment paints nothing, and the page writes no d for it: kept, it held a reading slot
         // the container could not give back (GeoTopo: 43 of them, 15 pages that read back in another order).

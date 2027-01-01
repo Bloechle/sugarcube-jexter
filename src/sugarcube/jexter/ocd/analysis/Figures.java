@@ -242,6 +242,8 @@ public final class Figures {
 
     /** × the caption's text size: the widest gap between a picture and the paragraph that captions it. */
     static final double CAPTION_GAP = 2.0;
+    /** × its text size: the same for one as tall as a column of copy, which may be the page's notes. */
+    static final double CAPTION_TIGHT = 1.25;
     /** × the text size: a line whose middle lies this close to the drawing is a label on its edge, not its caption. */
     static final double LABEL_EDGE = 0.6;
     /** × the caption's text size: its next piece is set at a line's leading under the one before. */
@@ -309,7 +311,7 @@ public final class Figures {
     }
 
     /** A paragraph read as a caption candidate: its ink, its text size and its line count — all on one page. */
-    private record Caption(JxRect ink, double size, int lines) {
+    private record Caption(JxRect ink, double size, int lines, boolean copy) {
         static Caption of(Entry e, List<Token> tokens, int page, double body) {
             JxRect ink = JxRect.EMPTY;
             double size = 0;
@@ -323,7 +325,7 @@ public final class Figures {
                 lines += (int) t.node().stream().filter(n -> n instanceof OCDBreak).count() + 1;
                 for (OCDText x : t.node().stream().filter(OCDText.class::isInstance).map(OCDText.class::cast).toList()) size = Math.max(size, x.fontSize());
             }
-            return ink.isEmpty() || size <= 0 || copy && size > body - 0.4 ? null : new Caption(ink, size, lines);
+            return ink.isEmpty() || size <= 0 || copy && size > body - 0.4 ? null : new Caption(ink, size, lines, copy);
         }
 
         /** Set against {@code edge} (the picture, or the caption's piece above it: {@code goesOn}, then at a line's
@@ -332,7 +334,7 @@ public final class Figures {
          *  A paragraph of the text set flush at the column's margin under a centred drawing is the text going on. */
         boolean against(JxRect edge, JxRect picture, int step, boolean goesOn) {
             double gap = step > 0 ? edge.y() - ink.maxY() : ink.y() - edge.maxY();
-            boolean near = gap > -0.5 * size && gap <= (goesOn ? CAPTION_LEADING : CAPTION_GAP) * size;
+            boolean near = gap > -0.5 * size && gap <= (goesOn ? CAPTION_LEADING : copy ? CAPTION_TIGHT : CAPTION_GAP) * size;
             boolean centred = Math.abs(ink.cx() - picture.cx()) <= CAPTION_CENTRE * size;
             boolean within = ink.x() >= picture.x() - size && ink.right() <= picture.right() + size;
             boolean aligned = Math.abs(ink.x() - picture.x()) <= size;              // set flush with the picture's edge

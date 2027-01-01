@@ -11,6 +11,8 @@ The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, pub
 - **No measure, no defect**: seven loops said that all was well of the page a browser shows and of where words are cut. Nothing looked. The first look found
   six defects in an evening.
 - **A reader that disagrees may be the one in error**: a face that names its letters falsely reads as rubbish in PDFBox, whose « letters » we then « lose ».
+- **A fresh reader breaks what its author thought of**: one that had not written the code broke six of nine corrections in seven minutes, every gate green (« A B C D » read
+  « ABCD », a palette taken for a text, 7 MB out of 2 KB). Have it done before a merge, and make each proof a fixture.
 - **Green on its fixture is not fixed on the document.** The first rule against doubled text ran before the fonts were one, and did nothing where it was needed. Measure again on the document it was made
   for.
 - **A guess is measured before it is written.** Slow four-ink pictures were blamed on one loop of PDFBox; on the first document they came from its colour profile. On documents without a profile the

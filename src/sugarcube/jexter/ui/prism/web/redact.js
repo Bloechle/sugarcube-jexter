@@ -398,6 +398,7 @@ function backdropOf(svg, g, bg) {
  *  what the white test could not even ask about: black ink on a black box. */
 function whyHidden(g, covered, bg, svg) {
   if (covered.has(g.id)) return 'under a box';
+  if (g.closest('[data-ocd="layer"][display="none"]')) return 'in a hidden layer';
   const rm = +(g.getAttribute('data-render') || 0);
   if (rm === 3 || rm === 7) return 'invisible (render mode)';      // INVISIBLE / CLIP — an OCR layer is this
   const cs = getComputedStyle(g);
@@ -473,7 +474,7 @@ function revealOn(doc, idx) {
     found[k] = (found[k] || 0) + 1;
   }
   const esc = (id) => '#' + (window.CSS?.escape ? window.CSS.escape(id) : id);
-  const rules = [RV_CSS];
+  const rules = [RV_CSS, '[data-ocd="layer"][display="none"] { display:inline; }'];
   if (runs.length) rules.push(`${runs.map(g => esc(g.id)).join(', ')} { fill:${RV_INK}; fill-opacity:1; stroke:none; }`);
   // The covering box stops covering: outline only, so what it hid is readable THROUGH it — which is
   // also what makes the image case work without a rule of its own.

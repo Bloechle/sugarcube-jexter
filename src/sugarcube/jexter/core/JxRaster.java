@@ -247,9 +247,13 @@ public final class JxRaster {
         return out;
     }
 
-    /** The picture {@code times} larger each way, its pixels melted into one another. Less where that would be large. */
-    public static BufferedImage smoothed(BufferedImage img, int times) {
-        while (times > 1 && (double) times * times * img.getWidth() * img.getHeight() > 4_000_000) times /= 2;
+    /** The pixels a smoothly enlarged picture is given on its longer side, about: more than a page shows of it at two points a pixel. */
+    private static final int SMOOTH = 600;
+
+    /** A picture of few pixels enlarged, they melted into one another; one that has enough, as it is. */
+    public static BufferedImage smoothed(BufferedImage img) {
+        int times = SMOOTH / Math.max(img.getWidth(), img.getHeight());
+        if (times < 2) return img;
         int w = img.getWidth() * times, h = img.getHeight() * times;
         boolean alpha = img.getColorModel().hasAlpha();
         BufferedImage out = new BufferedImage(w, h, alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);

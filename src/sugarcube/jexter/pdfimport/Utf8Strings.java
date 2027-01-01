@@ -13,16 +13,21 @@ import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 
 /**
  * The text strings PDF 2.0 writes in UTF-8, behind its byte order mark (ISO 32000-2, 7.9.2.2). PDFBox knows UTF-16 and
  * PDFDocEncoding only, and read a title, a bookmark, a layer's name or a picture's description as « ï»¿… », some bytes lost for
- * good. Said again in UTF-16 before anything is read, they are text to everyone: one place, not one a reader.
+ * good. Said again in UTF-16 before anything is read, they are text to everyone: one place, not one a reader. Under the keys that hold
+ * text only: a palette, an identifier or a signature may start with the same three bytes.
  */
 final class Utf8Strings {
 
     private Utf8Strings() {}
+
+    private static final Set<String> TEXT = Set.of("Title", "Author", "Subject", "Keywords", "Creator", "Producer", "Name", "Alt", "ActualText", "E", "T", "TU", "TM",
+            "Contents", "Subj", "V", "DV", "Opt", "Lang");
 
     /** Every object is visited once. Only where such strings are to be expected: a PDF 2.0, or one whose properties hold one. */
     static void decode(PDDocument pdf) {
@@ -36,19 +41,25 @@ final class Utf8Strings {
         while (!todo.isEmpty()) {
             COSBase o = todo.pop();
             if (!seen.add(o)) continue;
-            if (o instanceof COSDictionary d) {
-                for (COSName k : Set.copyOf(d.keySet())) {
-                    COSBase v = direct(d.getItem(k));
-                    if (marked(v)) d.setItem(k, said((COSString) v));
-                    else if (v instanceof COSDictionary || v instanceof COSArray) todo.push(v);
-                }
-            } else if (o instanceof COSArray a) {
-                for (int i = 0; i < a.size(); i++) {
-                    COSBase v = direct(a.get(i));
-                    if (marked(v)) a.set(i, said((COSString) v));
-                    else if (v instanceof COSDictionary || v instanceof COSArray) todo.push(v);
-                }
+            if (o instanceof COSDictionary d) for (COSName k : List.copyOf(d.keySet())) {
+                COSBase v = direct(d.getItem(k));
+                boolean text = TEXT.contains(k.getName());
+                if (text && marked(v)) d.setItem(k, said((COSString) v));
+                else if (text && v instanceof COSArray a) choices(a, 0);
+                if (v instanceof COSDictionary || v instanceof COSArray) todo.push(v);
+            } else if (o instanceof COSArray a) for (int i = 0; i < a.size(); i++) {
+                COSBase v = direct(a.get(i));
+                if (v instanceof COSDictionary || v instanceof COSArray) todo.push(v);
             }
+        }
+    }
+
+    /** A field's choices: a list of strings, or of pairs of them. */
+    private static void choices(COSArray a, int deep) {
+        for (int i = 0; i < a.size(); i++) {
+            COSBase v = direct(a.get(i));
+            if (marked(v)) a.set(i, said((COSString) v));
+            else if (v instanceof COSArray pair && deep == 0) choices(pair, 1);
         }
     }
 

@@ -407,10 +407,12 @@ public final class Segmenter {
 
     /** Two lines of one size, one mostly bold and one not, that are one paragraph all the same: the change of weight falls INSIDE a line. A
      *  paragraph opens on words in bold (« <b>Structure.</b> The model… ») that fill most of its first line, or run over into its second; a
-     *  phrase in bold fills most of a line in its middle. A heading ends bold, and the text under it starts regular. */
+     *  phrase in bold fills most of a line in its middle. The first line then goes about as far as the second. A heading stops short, and ends
+     *  bold over text that starts regular; one numbered in regular type ends bold. */
+    private static final double FAR = 0.75;      // × the line under it: a line broken before a long word, in ragged text, still goes that far
     private static boolean runsOn(Line a, Line b) {
-        if (a.bold()) return a.boldEnd == b.boldStart && (!a.boldEnd || a.bounds.right() >= b.bounds.right() - 2 * b.size);
-        return a.boldEnd == b.boldStart && !(b.boldStart && b.boldFrac > 0.99);
+        if (a.bounds.right() < b.bounds.x() + FAR * b.bounds.width()) return false;
+        return a.boldEnd == b.boldStart && (a.bold() || !b.boldStart && !b.boldEnd);
     }
 
     /** Two geometric lead signals for {@link #splitLeaf}, read off the frozen line's glyphs:

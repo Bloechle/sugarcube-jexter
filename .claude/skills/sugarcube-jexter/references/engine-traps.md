@@ -37,7 +37,9 @@ Import (`pdfimport`)
   text gate stays green. `FontProbe.java` counts empty outlines per face, with and without the repair.
 - **What follows a drawing parts it from the next one.** A Type 3 letter with no outline is paint, then an unseen run: one
   run after each drawing was a paragraph a letter (3,400 on a newspaper's page, the container twice its PDF), while the text read
-  right, a flow's fragments being joined at read-out. Unseen runs wait for the end of their text object (`placeLetters`).
+  right, a flow's fragments being joined at read-out. Unseen runs wait for the end of their text object (`placeLetters`), or for a letter of
+  another kind (an emoji in a sentence). Once together, the drawings looked like ONE drawing and the line became a picture, its words the labels: a path under an
+  unseen run is a letter (`GraphicClusterer.letters`). A stream may end inside its text object: `flushText` places what is left.
 - PDFBox reads no UTF-8 string (PDF 2.0): `Utf8Strings` rewrites them before anything is read. The bytes are needed: some are lost
   in what `getString` gives.
 - Type3: any `showGlyph` override re-dispatches to `showType3Glyph` first, or every Type3 glyph vanishes.

@@ -156,12 +156,13 @@ public final class SvgPaint {
         } else {
             place = t.concat(new JxTransform(1, 0, 0, -1, 0, 1));
         }
-        String tail = (coarse(doc, im, place) ? " image-rendering=\"pixelated\"" : "") + imgTail(im) + (im.hasMask() ? " mask=\"" + maskRef(im.maskRef(), defs) + '"' : "");
+        String at = mat(pageFlip(page).concat(place));
+        String tail = (coarse(doc, im, at) ? " image-rendering=\"pixelated\"" : "") + imgTail(im) + (im.hasMask() ? " mask=\"" + maskRef(im.maskRef(), defs) + '"' : "");
 
         // An image only ever states its own placement: a clip rides on the wrapper opened by node().
         String idAttr = attrs != null ? attrs + " " : "";
             sb.append("<image ").append(idAttr).append("xlink:href=\"").append(href).append("\" x=\"0\" y=\"0\" width=\"1\" height=\"1\" ")
-              .append("preserveAspectRatio=\"none\" transform=\"matrix(").append(mat(pageFlip(page).concat(place))).append(")\"").append(tail).append("/>\n");
+              .append("preserveAspectRatio=\"none\" transform=\"matrix(").append(at).append(")\"").append(tail).append("/>\n");
     }
 
     /** Points a picture's pixel covers from which it is seen as a square. */
@@ -169,10 +170,11 @@ public final class SvgPaint {
 
     /** A drawing of a few large pixels (a chart's swatches, a code, a small logo): PDF paints them square, a browser would melt
      *  them into one another. A photograph never, nor one that is not enlarged on both sides. One whose source asks to be
-     *  smoothed was, when it was read: its pixels are fine. */
-    private static boolean coarse(OCDDocument doc, OCDImage im, JxTransform place) {
+     *  smoothed was, when it was read: its pixels are fine. By the matrix as it is WRITTEN: read back, it says the same. */
+    private static boolean coarse(OCDDocument doc, OCDImage im, String matrix) {
         if ("jpg".equals(im.format())) return false;
-        double w = Math.hypot(place.a(), place.b()), h = Math.hypot(place.c(), place.d());
+        double[] m = java.util.Arrays.stream(matrix.split("[ ,]+")).mapToDouble(Double::parseDouble).toArray();
+        double w = Math.hypot(m[0], m[1]), h = Math.hypot(m[2], m[3]);
         if (w < COARSE || h < COARSE) return false;
         int[] px = JxRaster.dims(doc.image(im.resourceRef()));
         return px != null && w >= COARSE * px[0] && h >= COARSE * px[1];

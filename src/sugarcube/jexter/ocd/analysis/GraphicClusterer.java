@@ -8,6 +8,7 @@ import sugarcube.jexter.ocd.model.OCDNode;
 import sugarcube.jexter.ocd.model.OCDPage;
 import sugarcube.jexter.ocd.model.OCDParagraph;
 import sugarcube.jexter.ocd.model.OCDPath;
+import sugarcube.jexter.ocd.model.OCDText;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -78,10 +79,11 @@ public final class GraphicClusterer {
         long paths = nodes.stream().filter(n -> n instanceof OCDPath).count();
         if (paths > GRAPHICS_LIMIT) return;             // vector explosion → leave the page as-is
 
+        Set<OCDNode> letters = letters(nodes);
         List<OCDNode> out = new ArrayList<>(nodes.size());
         int i = 0, N = nodes.size();
         while (i < N) {
-            if (!isCandidate(nodes.get(i), pw, ph)) { out.add(nodes.get(i)); i++; continue; }
+            if (letters.contains(nodes.get(i)) || !isCandidate(nodes.get(i), pw, ph)) { out.add(nodes.get(i)); i++; continue; }
 
             List<OCDNode> run = new ArrayList<>();      // the contiguous span we will wrap (paths + engulfed labels/insets)
             List<OCDPath> runPaths = new ArrayList<>();
@@ -91,6 +93,7 @@ public final class GraphicClusterer {
             int j = i + 1;
             while (j < N) {
                 OCDNode m = nodes.get(j);
+                if (letters.contains(m)) break;
                 if (isCandidate(m, pw, ph)) {                       // a path joins if it links the cluster or sits inside it
                     OCDPath mp = (OCDPath) m;
                     if (nearAny(runPaths, mp) || inside(bbox, mp.bounds())) { run.add(mp); runPaths.add(mp); bbox = bbox.union(mp.bounds()); j++; continue; }
@@ -114,6 +117,17 @@ public final class GraphicClusterer {
         }
         nodes.clear();
         nodes.addAll(out);
+    }
+
+    /** The paths that are letters, no drawing: each lies under a run with no ink of its own and is no taller than it (a font of drawings, each
+     *  letter painted by its own stream, its character unseen over it). Taken for a drawing, the line was a picture and its words the labels. */
+    private static Set<OCDNode> letters(List<OCDNode> nodes) {
+        List<JxRect> unseen = nodes.stream().flatMap(OCDNode::stream).filter(n -> n instanceof OCDText t && t.isInvisible()).map(n -> n.bounds().inflate(1, n.bounds().height() / 4)).toList();
+        if (unseen.isEmpty()) return Set.of();
+        Set<OCDNode> out = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (OCDNode n : nodes)
+            if (n instanceof OCDPath && unseen.stream().anyMatch(r -> n.bounds().height() <= r.height() && inside(r, n.bounds()))) out.add(n);
+        return out;
     }
 
     /** True when {@code r}'s centre lies inside {@code box} (engulf test for paths drawn within a drawing). */

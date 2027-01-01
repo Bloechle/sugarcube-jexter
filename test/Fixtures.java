@@ -162,6 +162,7 @@ final class Fixtures {
         FEATURES.put("text_past_edge", (Page) Fixtures::pastEdge);
         FEATURES.put("text_on_disc", (Page) Fixtures::onDisc);
         FEATURES.put("text_type3", (Whole) Fixtures::type3);
+        FEATURES.put("text_type3_alone", (Whole) Fixtures::drawnLine);
         FEATURES.put("font_numbered_names", (Whole) Fixtures::numberedNames);
         FEATURES.put("page_fractional", (Whole) Fixtures::fractional);
         FEATURES.put("text_cjk_words", (Page) Fixtures::cjkWords);
@@ -342,7 +343,8 @@ final class Fixtures {
 
     /** A short word set wide: too few letters for a line's own valley, and each was a word. */
     private static void setWide(Doc d, PDPageContentStream cs) throws IOException {
-        WORDS.put("text_set_wide", List.of(tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100)));
+        WORDS.put("text_set_wide", List.of(tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100),
+                tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12, 20 * MM, H - 70 * MM, "A B C D", new int[]{ 278, 278, 278 }, -0.05f, 100)));     // four words, all the same
     }
 
     /** A font for scripts Liberation lacks: one box glyph per character, compiled by the engine. */
@@ -590,6 +592,9 @@ final class Fixtures {
             runIn(cs, y, b, "The lamp room, its stair and its keeper.", f, "  Nobody"); y -= 14;
             text(cs, f, 11, x, y, "climbs there after dark but the keeper himself, who counts"); y -= 14;
             text(cs, f, 11, x, y, "every step aloud."); y -= 40;
+            cs.beginText(); cs.setFont(b, 11); cs.newLineAtOffset(x, y); cs.showText("The loose page,"); cs.setFont(f, 11); cs.showText(" typed"); cs.endText(); y -= 14;
+            text(cs, f, 11, x, y, "It was found under the stair, in a tin that once held tea and now held"); y -= 14;
+            text(cs, f, 11, x, y, "nothing else."); y -= 30;
             for (String l : new String[] { "The loose page was typed on an old machine whose lines", "stand so far apart that a reader may write between two of",
                     "them, and the keeper did so every evening of the long winter", "until no white was left on it and the last words ran down", "along the margin." }) {
                 if (l.startsWith("along")) text(cs, f, 11, x, y, l); else justified(cs, f, 11, x, y, l, col);
@@ -1461,6 +1466,7 @@ final class Fixtures {
         PDImageXObject smooth = LosslessFactory.createFromImage(d.pdf, img);
         smooth.setInterpolate(true);
         cs.drawImage(smooth, 20 * MM, H - 110 * MM, 48 * MM, 24 * MM);
+        cs.drawImage(smooth, 90 * MM, H - 110 * MM, 30 * MM, 15 * MM);                 // melted once, whatever the sizes it is drawn at
     }
 
     private static void bilevel(Doc d, PDPageContentStream cs) throws IOException {
@@ -3545,6 +3551,21 @@ final class Fixtures {
         page.getCOSObject().setItem(COSName.RESOURCES, resources);
         page.getCOSObject().setItem(COSName.CONTENTS, stream(d, c.toString()));
         WORDS.put("text_type3", List.of(line, red));
+    }
+
+    /** A page with nothing on it but letters painted by drawings no outline can hold, in a stream that ends inside its text object: words, and no picture. */
+    private static void drawnLine(Doc d) throws IOException {
+        String line = "Painted letters are no picture", chars = "Paintedlrsocup";
+        PDPage page = new PDPage(A4);
+        d.pdf.addPage(page);
+        COSDictionary fonts = new COSDictionary(), resources = new COSDictionary();
+        fonts.setItem("T0", type3Font(d, "AAAAAD+FixturePainted", chars, true));
+        StringBuilder c = new StringBuilder("BT 57 700 Td /T0 14 Tf\n");
+        for (char ch : line.toCharArray()) c.append(ch == ' ' ? "5 0 Td\n" : String.format("<%02X> Tj 9 0 Td%n", chars.indexOf(ch) + 1));
+        resources.setItem(COSName.FONT, fonts);
+        page.getCOSObject().setItem(COSName.RESOURCES, resources);
+        page.getCOSObject().setItem(COSName.CONTENTS, stream(d, c.toString()));
+        WORDS.put("text_type3_alone", List.of(line));
     }
 
     /** A font that says its characters by its glyphs' names alone, {@code C65} at code 65 (a journal publisher's), with

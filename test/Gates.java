@@ -1511,9 +1511,13 @@ public final class Gates {
                 .filter(t -> t.isInvisible() && t.glyphs().stream().filter(g -> !g.isBlank()).count() == 1).count();
         if (alone > 0) bad.add(alone + " runs of one letter: the drawings of a word part it");
 
+        if (new String(Conversion.convert(Files.readAllBytes(CORPUS.resolve("text_type3_alone.pdf")), "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8).contains("<!--"))
+            bad.add("a line of painted letters is a picture");
         byte[] swatches = Files.readAllBytes(CORPUS.resolve("image_coarse.pdf"));             // large pixels: square, unless the source asks otherwise
         for (String target : List.of("ocd", "epub")) {
             String page = member(Conversion.convert(swatches, target, Map.<String, String>of()).bytes(), "page-001.xhtml");
+            if (page.split("<image ", -1).length != 4 || page.replaceAll("(?s)<image [^>]*images/(img_\\d+).*?>", "\n@$1\n").lines().filter(l -> l.startsWith("@")).distinct().count() != 2)
+                bad.add("a picture smoothly enlarged is stored once for each size it is drawn at (" + target + ")");
             if (page.split("image-rendering=\"pixelated\"", -1).length != 2) bad.add("of two pictures of large pixels, one is to keep them square (" + target + ")");
         }
 
@@ -2092,6 +2096,7 @@ public final class Gates {
             for (String whole : List.of("keeper\\.(?:</strong>)?\\s*Nobody climbs there after dark but the keeper himself, who counts every step aloud\\.",
                     "The loose page was typed on an old machine .* along the margin\\.", "<figcaption>The stair in the year of the storm, .* boat that never came back\\.</figcaption>"))
                 if (!java.util.regex.Pattern.compile(whole).matcher(book).find()) bad.add("not read as one: " + whole);
+            if (book.replaceAll("<[^>]+>", "").contains("typed It was found")) bad.add("a short bold line is one with the text under it");
         }
         if (name.startsWith("doc_captions")) {
             var figs = java.util.regex.Pattern.compile("(?s)<figure[^>]*>(.*?)</figure>").matcher(book);

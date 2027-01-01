@@ -212,11 +212,12 @@ public final class Spacer {
 
     /** A short word set wide (« D E L W E »): letters alone, each as far from the next as the others are, and nearer than words are. Too few seams for
      *  {@link #gate} to see it: the style made a word of each letter. */
+    private static final double APART = 0.8;      // × the font space width: letters a whole space apart are words of one letter (« A B C D »)
     private static boolean spelled(double[] ratio) {
         if (ratio.length < 3 || ratio.length >= MIN_SEAMS) return false;
         double[] s = ratio.clone();
         java.util.Arrays.sort(s);
-        return s[0] > SPACE_FRACTION && s[s.length - 1] < 1 && s[s.length - 1] - s[0] < 0.1;
+        return s[0] > SPACE_FRACTION && s[s.length - 1] < APART && s[s.length - 1] - s[0] < 0.1;
     }
 
     /** The seam gate for one line, as a ratio of the face's space width. A line with enough seams is gated at

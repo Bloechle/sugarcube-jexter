@@ -47,7 +47,7 @@ final class PictureStore implements AutoCloseable {
     /** A picture of the source as the document holds it: its resource, its mask's or null, the pixels it is seen at. */
     record Picture(String ref, String mask, int width, int height) {}
     /** What tells one stored picture from another: its stream, and the ink of a stencil (0 for any other). */
-    private record Key(COSStream stream, int ink, int finer) {}
+    private record Key(COSStream stream, int ink, boolean smooth) {}
     /** A picture ready to be stored. */
     private record Made(String ext, byte[] data, byte[] mask, int width, int height) {}
 
@@ -56,16 +56,16 @@ final class PictureStore implements AutoCloseable {
     PictureStore(OCDDocument doc) { this.doc = doc; }
 
     /** The picture put in the document, once; null when nothing of it can be read. {@code ink}: a stencil's, else 0.
-     *  {@code finer}: how many pixels one becomes each way, for a picture drawn large whose source asks that its pixels
-     *  melt into one another (1: none). It is done here: nothing downstream carries the wish. */
-    Picture of(PDImage pdImage, int ink, int finer) throws IOException {
-        if (!(pdImage instanceof PDImageXObject xo)) return put(make(pdImage, ink, finer));
-        var key = new Key(xo.getCOSObject(), ink, finer);
+     *  {@code smooth}: it is drawn large, and its source asks that its few pixels melt into one another. They do, here:
+     *  nothing downstream carries the wish. Once a picture, whatever the sizes it is drawn at. */
+    Picture of(PDImage pdImage, int ink, boolean smooth) throws IOException {
+        if (!(pdImage instanceof PDImageXObject xo)) return put(make(pdImage, ink, smooth));
+        var key = new Key(xo.getCOSObject(), ink, smooth);
         if (!stored.containsKey(key)) {
             Future<Made> begun = begunAhead.remove(xo.getCOSObject());
             Made made = null;
             if (begun != null) try { made = JxParallel.get(begun); } catch (ExecutionException again) { begun = null; }   // here, it says why
-            stored.put(key, put(begun != null ? made : make(pdImage, ink, finer)));
+            stored.put(key, put(begun != null ? made : make(pdImage, ink, smooth)));
         }
         return stored.get(key);
     }
@@ -96,7 +96,7 @@ final class PictureStore implements AutoCloseable {
                 if (xo.getCOSObject().getDictionaryObject(COSName.COLORSPACE, COSName.CS) instanceof COSName && xo.getColorSpace().getCOSObject() instanceof COSArray said)
                     alone.setItem(COSName.COLORSPACE, shared.computeIfAbsent(said, k -> copied(said)));
                 PDImageXObject own = new PDImageXObject(new PDStream(alone), null);
-                begunAhead.put(xo.getCOSObject(), JxParallel.begin((long) xo.getWidth() * xo.getHeight(), () -> make(own, 0, 1)));
+                begunAhead.put(xo.getCOSObject(), JxParallel.begin((long) xo.getWidth() * xo.getHeight(), () -> make(own, 0, false)));
                 busy++;
             } catch (IOException | RuntimeException left) { /* its page will say what is wrong with it */ }
     }
@@ -109,7 +109,7 @@ final class PictureStore implements AutoCloseable {
             if (!r.isImageXObject(name)) continue;
             if (++n > LISTED) return List.of();
             if (r.getXObject(name) instanceof PDImageXObject xo && !xo.isStencil() && (long) xo.getWidth() * xo.getHeight() >= LARGE
-                    && !begunAhead.containsKey(xo.getCOSObject()) && !stored.containsKey(new Key(xo.getCOSObject(), 0, 1)) && !travels(xo)) out.add(xo);
+                    && !begunAhead.containsKey(xo.getCOSObject()) && !stored.containsKey(new Key(xo.getCOSObject(), 0, false)) && !travels(xo)) out.add(xo);
         } catch (IOException | RuntimeException left) { /* idem */ }
         return out;
     }
@@ -153,7 +153,7 @@ final class PictureStore implements AutoCloseable {
     // ── one picture ──
 
     /** The picture as it will be stored, by this thread or a piece's; null when nothing of it can be read. */
-    private static Made make(PDImage pdImage, int ink, int finer) throws IOException {
+    private static Made make(PDImage pdImage, int ink, boolean smooth) throws IOException {
         // A stencil (ImageMask) has no colours of its own: it paints the CURRENT non-stroking
         // colour through its 1-bit mask. getImage() would give black — it is stored in the live
         // fill colour instead (what PageDrawer paints).
@@ -179,7 +179,7 @@ final class PictureStore implements AutoCloseable {
                 : xo == null ? decoded(pdImage) : opaque(xo);
         if (bi == null) return null;
         boolean photo = !bi.getColorModel().hasAlpha() && lossy;
-        if (finer > 1 && !photo) bi = JxRaster.smoothed(bi, finer);
+        if (smooth && !photo) bi = JxRaster.smoothed(bi);
         return made(photo ? "jpg" : "png", photo ? JxRaster.jpeg(bi) : JxRaster.png(bi), mask, bi.getWidth(), bi.getHeight());
     }
     private static Made made(String ext, byte[] data, BufferedImage mask, int w, int h) throws IOException {
