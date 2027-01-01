@@ -120,6 +120,7 @@ public final class PdfImporter extends PdfStreamEngine {
                     JxNum.fmt(first.getWidth()) + "x" + JxNum.fmt(first.getHeight()));
             pdf.setResourceCache(new FontCache());   // one font loaded once, however many dictionaries name it
             TrueTypeRepair.repair(pdf, opts);
+            Utf8Strings.decode(pdf);
             PdfCatalog.read(pdf, doc);
             OutputIntentCmyk intentCmyk = OutputIntentCmyk.of(doc.outputIntent());
             // Import is the long half of a conversion — a thousand-page book spends ~26 s here. One step

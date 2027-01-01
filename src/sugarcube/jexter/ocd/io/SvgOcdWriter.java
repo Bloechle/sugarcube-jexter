@@ -191,7 +191,7 @@ public final class SvgOcdWriter {
                 sb.append("</g>\n");
             }
             case OCDPath p   -> SvgPaint.path(sb, page, p, styles, defs, attrs(n, said(n) + cmykAttrs(p), order), 4);
-            case OCDImage im -> SvgPaint.image(sb, page, im, defs, attrs(n, said(n), order));
+            case OCDImage im -> SvgPaint.image(sb, doc, page, im, defs, attrs(n, said(n), order));
             case OCDMedia m  -> {
                 sb.append("<g id=\"").append(m.id()).append("\" data-ocd=\"media\"");
                 o(sb, order);
@@ -210,7 +210,7 @@ public final class SvgOcdWriter {
                 if (m instanceof OCDVideo v && v.poster() != null) {
                     OCDImage poster = new OCDImage(v.poster());
                     poster.transform(m.transform());
-                    SvgPaint.image(sb, page, poster, defs, null);
+                    SvgPaint.image(sb, doc, page, poster, defs, null);
                 }
                 sb.append("</g>\n");
             }
@@ -221,6 +221,7 @@ public final class SvgOcdWriter {
                     sb.append(" data-matrix=\"").append(g.transform().toMatrix6()).append('"');
                 if (g instanceof sugarcube.jexter.ocd.model.OCDLayerContent lc && lc.layerId() != null)
                     sb.append(" data-layer=\"").append(attr(lc.layerId())).append('"');
+                if (doc.hides(g)) sb.append(" display=\"none\"");       // paint: a browser shows what the page shows; the state is meta.json's
                 state(sb, g);
                 sb.append(SvgPaint.groupStyle(g));   // data-blend/-alpha are the model; this is the paint
                 sb.append(">\n");

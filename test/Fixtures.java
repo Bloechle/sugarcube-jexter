@@ -96,6 +96,7 @@ final class Fixtures {
         FEATURES.put("image_1bit", (Page) Fixtures::bilevel);
         FEATURES.put("image_reduced", (Page) Fixtures::reduced);
         FEATURES.put("image_pictures", (Page) Fixtures::pictures);
+        FEATURES.put("image_coarse", (Page) Fixtures::coarse);
         FEATURES.put("image_shared", (Whole) Fixtures::sharedImages);
         FEATURES.put("image_masked", (Whole) Fixtures::masked);
         FEATURES.put("image_stencil", (Whole) Fixtures::stencils);
@@ -107,6 +108,7 @@ final class Fixtures {
         FEATURES.put("page_mediabox_cropbox", (Whole) Fixtures::cropBox);
         FEATURES.put("doc_outline_links", (Whole) Fixtures::outlineLinks);
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
+        FEATURES.put("doc_utf8", (Whole) Fixtures::utf8);
         FEATURES.put("doc_secret", (Whole) Fixtures::secret);
         FEATURES.put("doc_covered", (Whole) Fixtures::covered);
         FEATURES.put("doc_traits", (Whole) Fixtures::traits);
@@ -1412,6 +1414,17 @@ final class Fixtures {
         cs.drawImage(LosslessFactory.createFromImage(d.pdf, img), 20 * MM, H - 120 * MM, 108 * MM, 72 * MM);
     }
 
+    /** Eight swatches of one pixel each, drawn 12 mm wide: square as PDF paints them, then melted, as the second asks. */
+    private static void coarse(Doc d, PDPageContentStream cs) throws IOException {
+        BufferedImage img = new BufferedImage(4, 2, BufferedImage.TYPE_INT_RGB);
+        int[] colours = { 0xE6194B, 0x3CB44B, 0xFFE119, 0x0082C8, 0xF58231, 0x911EB4, 0x46F0F0, 0xF032E6 };
+        for (int i = 0; i < 8; i++) img.setRGB(i % 4, i / 4, colours[i]);
+        cs.drawImage(LosslessFactory.createFromImage(d.pdf, img), 20 * MM, H - 70 * MM, 48 * MM, 24 * MM);
+        PDImageXObject smooth = LosslessFactory.createFromImage(d.pdf, img);
+        smooth.setInterpolate(true);
+        cs.drawImage(smooth, 20 * MM, H - 110 * MM, 48 * MM, 24 * MM);
+    }
+
     private static void bilevel(Doc d, PDPageContentStream cs) throws IOException {
         BufferedImage img = new BufferedImage(120, 120, BufferedImage.TYPE_BYTE_BINARY);
         for (int y = 0; y < 120; y++)
@@ -2695,6 +2708,28 @@ final class Fixtures {
             text(cs, d.sans(), 14, 20 * MM, H - 40 * MM, "The Info dictionary carries title/author/subject/keywords.");
         }
     }
+
+    /** A PDF 2.0 that says its title, a bookmark, a hidden layer's name and a figure's description in UTF-8. */
+    private static void utf8(Doc d) throws IOException {
+        d.pdf.getDocument().setVersion(2.0f);
+        d.pdf.getDocumentInformation().getCOSObject().setItem(COSName.TITLE, utf8("Éléphant 表 Ÿ"));
+        var layers = new PDOptionalContentProperties();
+        PDOptionalContentGroup off = new PDOptionalContentGroup("draft");
+        off.getCOSObject().setItem(COSName.NAME, utf8("Brouillon œ"));
+        layers.addGroup(off);
+        layers.setGroupEnabled(off, false);
+        d.pdf.getDocumentCatalog().setOCProperties(layers);
+        try (var cs = d.page(A4)) {
+            d.header(cs, "doc_utf8");
+            text(cs, d.sans(), 14, 20 * MM, H - 40 * MM, "The strings of this file are in UTF-8.");
+            cs.beginMarkedContent(COSName.OC, off);
+            text(cs, d.sans(), 14, 20 * MM, H - 60 * MM, "HIDDEN WORDS");
+            cs.endMarkedContent();
+        }
+        outline(d.pdf, new Object[] { "x", d.pdf.getPage(0), 800f });
+        d.pdf.getDocumentCatalog().getDocumentOutline().getFirstChild().getCOSObject().setItem(COSName.TITLE, utf8("Première partie ✓"));
+    }
+    private static org.apache.pdfbox.cos.COSString utf8(String s) { return new org.apache.pdfbox.cos.COSString(("\uFEFF" + s).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
 
     /**
      * Words drawn twice on one spot, read once: an exact copy, a box between the two and each in its own clip, an outline then a fill

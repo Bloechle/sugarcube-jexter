@@ -247,6 +247,32 @@ public final class JxRaster {
         return out;
     }
 
+    /** The picture {@code times} larger each way, its pixels melted into one another. Less where that would be large. */
+    public static BufferedImage smoothed(BufferedImage img, int times) {
+        while (times > 1 && (double) times * times * img.getWidth() * img.getHeight() > 4_000_000) times /= 2;
+        int w = img.getWidth() * times, h = img.getHeight() * times;
+        boolean alpha = img.getColorModel().hasAlpha();
+        BufferedImage out = new BufferedImage(w, h, alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h; y++) {
+            double v = Math.clamp((y + 0.5) / times - 0.5, 0, img.getHeight() - 1);
+            int y0 = (int) v, y1 = Math.min(y0 + 1, img.getHeight() - 1);
+            for (int x = 0; x < w; x++) {
+                double u = Math.clamp((x + 0.5) / times - 0.5, 0, img.getWidth() - 1);
+                int x0 = (int) u, x1 = Math.min(x0 + 1, img.getWidth() - 1);
+                out.setRGB(x, y, mix(mix(img.getRGB(x0, y0), img.getRGB(x1, y0), u - x0), mix(img.getRGB(x0, y1), img.getRGB(x1, y1), u - x0), v - y0));
+            }
+        }
+        return out;
+    }
+    /** {@code t} of the way from one colour to another, each weighed by its opacity. */
+    private static int mix(int a, int b, double t) {
+        double pa = (a >>> 24) * (1 - t), pb = (b >>> 24) * t, all = pa + pb;
+        if (all <= 0) return 0;
+        int c = (int) Math.round(all) << 24;
+        for (int s = 0; s < 24; s += 8) c |= (int) Math.round((((a >> s) & 255) * pa + ((b >> s) & 255) * pb) / all) << s;
+        return c;
+    }
+
     /** A mask smoothly enlarged to {@code w × h}. */
     public static BufferedImage enlarged(BufferedImage mask, int w, int h) throws IOException {
         check(w, h, "an enlarged mask");

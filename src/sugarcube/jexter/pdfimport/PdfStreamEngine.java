@@ -33,6 +33,7 @@ import sugarcube.jexter.core.JxRect;
 import sugarcube.jexter.core.JxStroke;
 import sugarcube.jexter.core.JxTransform;
 import sugarcube.jexter.ocd.model.OCDClip;
+import sugarcube.jexter.ocd.io.SvgPaint;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDGradient;
 import sugarcube.jexter.ocd.model.OCDImage;
@@ -575,7 +576,10 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
             if (emitFromReference(new Area(ctm.createTransformedShape(new Rectangle2D.Double(0, 0, 1, 1))))) return;
         }
         if (pictures == null) pictures = new PictureStore(doc);
-        var p = pictures.of(pdImage, pdImage.isStencil() ? fillArgb() | 0xFF000000 : 0);       // a stencil's opacity is the node's, said once
+        var at = getGraphicsState().getCurrentTransformationMatrix();
+        double pixel = Math.min(at.getScalingFactorX() / pdImage.getWidth(), at.getScalingFactorY() / pdImage.getHeight());   // in points
+        int finer = pdImage.getInterpolate() && !pdImage.isStencil() && pixel >= SvgPaint.COARSE ? (int) Math.ceil(pixel) : 1;
+        var p = pictures.of(pdImage, pdImage.isStencil() ? fillArgb() | 0xFF000000 : 0, finer);       // a stencil's opacity is the node's, said once
         if (p == null) return;
         OCDImage n = new OCDImage(p.ref()).pixelSize(p.width(), p.height());
         if (p.mask() != null) n.maskRef(p.mask());

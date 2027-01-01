@@ -562,7 +562,7 @@ public final class Gates {
      *  children raised. Written here from PDFBox, apart from the engine's walk. */
     private static void contents(PDDocument src, PDOutlineItem it, int depth, List<String> out) throws Exception {
         int page = leads(src, it);
-        if (page >= 0) out.add(depth + "|" + it.getTitle().replaceAll("\\s+", " ").strip() + "@" + page);
+        if (page >= 0) out.add(depth + "|" + title(it).replaceAll("\\s+", " ").strip() + "@" + page);
         for (PDOutlineItem c : it.children()) contents(src, c, page >= 0 ? depth + 1 : depth, out);
     }
 
@@ -605,7 +605,7 @@ public final class Gates {
 
     private static void bookmarks(PDDocument src, PDOutlineItem it, List<String> out) throws Exception {
         PDPage p = it.findDestinationPage(src);
-        out.add(it.getTitle() + "@" + (p == null ? -1 : src.getPages().indexOf(p)));
+        out.add(title(it) + "@" + (p == null ? -1 : src.getPages().indexOf(p)));
         for (PDOutlineItem c : it.children()) bookmarks(src, c, out);
     }
 
@@ -1503,6 +1503,16 @@ public final class Gates {
             if (!md.contains("\n1. sign the register") || !md.contains("\n3. bring the boat back")) bad.add("a numbered list is not numbered in Markdown" + by);
         }
 
+        OCDDocument utf8 = PdfImporter.convert(CORPUS.resolve("doc_utf8.pdf").toFile());        // PDF 2.0's strings
+        String names = utf8.meta().title() + " / " + utf8.outline().getFirst().title() + " / " + utf8.layers().values().iterator().next().name();
+        if (!names.equals("Éléphant 表 Ÿ / Première partie ✓ / Brouillon œ")) bad.add("strings in UTF-8 are read as " + names);
+
+        byte[] swatches = Files.readAllBytes(CORPUS.resolve("image_coarse.pdf"));             // large pixels: square, unless the source asks otherwise
+        for (String target : List.of("ocd", "epub")) {
+            String page = member(Conversion.convert(swatches, target, Map.<String, String>of()).bytes(), "page-001.xhtml");
+            if (page.split("image-rendering=\"pixelated\"", -1).length != 2) bad.add("of two pictures of large pixels, one is to keep them square (" + target + ")");
+        }
+
         byte[] made = Files.readAllBytes(CORPUS.resolve("doc_metadata.pdf"));                // who made the document, who wrote this file
         for (String tagged : List.of("false", "true")) {
             byte[] out = Conversion.convert(made, "pdf", Map.of("tagged", tagged)).bytes();
@@ -1765,6 +1775,9 @@ public final class Gates {
             });
         if (off.isEmpty() && on.isEmpty()) return ok();
         List<String> bad = new ArrayList<>();
+        String pages = zipText(Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes());       // kept there, and not displayed
+        long hidden = doc.pages().stream().flatMap(OCDPage::nodes).filter(doc::hides).count();
+        if (pages.split("display=\"none\"", -1).length - 1 != hidden) bad.add("a browser shows a layer switched off in the container");
         for (String target : List.of("pdf", "epub", "epub-reflow", "md", "html")) {
             byte[] out = Conversion.convert(src, target, Map.of("selectable", "true")).bytes();
             String text = squeeze(switch (target) {
@@ -1776,6 +1789,12 @@ public final class Gates {
             for (String t : on) if (!text.contains(t)) bad.add(target + " lost a layer left on: " + t);
         }
         return bad;
+    }
+
+    /** A bookmark's title, in UTF-8 too, which PDFBox does not read. */
+    private static String title(org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem it) {
+        byte[] b = it.getCOSObject().getDictionaryObject(org.apache.pdfbox.cos.COSName.TITLE) instanceof org.apache.pdfbox.cos.COSString s ? s.getBytes() : new byte[0];
+        return b.length > 2 && b[0] == (byte) 0xEF && b[1] == (byte) 0xBB ? new String(b, 3, b.length - 3, StandardCharsets.UTF_8) : it.getTitle();
     }
 
     /** Text with every space and markup gap gone: « HIDDEN LAYER » is found however a target spaces it. */

@@ -5,10 +5,12 @@ import sugarcube.jexter.core.JxColor;
 import sugarcube.jexter.core.JxName;
 import sugarcube.jexter.core.JxNum;
 import sugarcube.jexter.core.JxPath;
+import sugarcube.jexter.core.JxRaster;
 import sugarcube.jexter.core.JxRect;
 import sugarcube.jexter.core.JxStroke;
 import sugarcube.jexter.core.JxTransform;
 import sugarcube.jexter.ocd.model.OCDClip;
+import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDGroup;
 import sugarcube.jexter.ocd.model.OCDGradient;
 import sugarcube.jexter.ocd.model.OCDImage;
@@ -141,7 +143,7 @@ public final class SvgPaint {
 
     /** {@code attrs} as for {@link #path}. A mask is a native {@code <mask>} of the {@code defs}, stated in the
      *  picture's own unit square: it says nothing of the placement, so one serves every placement of the page. */
-    public static void image(StringBuilder sb, OCDPage page, OCDImage im, Map<String, String> defs, String attrs) {
+    public static void image(StringBuilder sb, OCDDocument doc, OCDPage page, OCDImage im, Map<String, String> defs, String attrs) {
         JxTransform t = im.transform();
         String href = "../images/" + JxName.safe(im.resourceRef());
 
@@ -154,12 +156,26 @@ public final class SvgPaint {
         } else {
             place = t.concat(new JxTransform(1, 0, 0, -1, 0, 1));
         }
-        String tail = imgTail(im) + (im.hasMask() ? " mask=\"" + maskRef(im.maskRef(), defs) + '"' : "");
+        String tail = (coarse(doc, im, place) ? " image-rendering=\"pixelated\"" : "") + imgTail(im) + (im.hasMask() ? " mask=\"" + maskRef(im.maskRef(), defs) + '"' : "");
 
         // An image only ever states its own placement: a clip rides on the wrapper opened by node().
         String idAttr = attrs != null ? attrs + " " : "";
             sb.append("<image ").append(idAttr).append("xlink:href=\"").append(href).append("\" x=\"0\" y=\"0\" width=\"1\" height=\"1\" ")
               .append("preserveAspectRatio=\"none\" transform=\"matrix(").append(mat(pageFlip(page).concat(place))).append(")\"").append(tail).append("/>\n");
+    }
+
+    /** Points a picture's pixel covers from which it is seen as a square. */
+    public static final double COARSE = 2;
+
+    /** A drawing of a few large pixels (a chart's swatches, a code, a small logo): PDF paints them square, a browser would melt
+     *  them into one another. A photograph never, nor one that is not enlarged on both sides. One whose source asks to be
+     *  smoothed was, when it was read: its pixels are fine. */
+    private static boolean coarse(OCDDocument doc, OCDImage im, JxTransform place) {
+        if ("jpg".equals(im.format())) return false;
+        double w = Math.hypot(place.a(), place.b()), h = Math.hypot(place.c(), place.d());
+        if (w < COARSE || h < COARSE) return false;
+        int[] px = JxRaster.dims(doc.image(im.resourceRef()));
+        return px != null && w >= COARSE * px[0] && h >= COARSE * px[1];
     }
 
     private static String imgTail(OCDImage im) {

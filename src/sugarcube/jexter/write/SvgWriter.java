@@ -180,12 +180,12 @@ public final class SvgWriter {
             case OCDText t  -> text(sb, doc, page, t, styles, faces, fontSrc);
             case OCDEcho e  -> echo(sb, doc, page, e, styles);
             case OCDPath p  -> path(sb, page, p, styles, defs, null, SHAPE);
-            case OCDImage im -> image(sb, page, im, defs, null);
+            case OCDImage im -> image(sb, doc, page, im, defs, null);
             case OCDMedia m -> {
                 if (m instanceof OCDVideo v && v.poster() != null) {
                     OCDImage poster = new OCDImage(v.poster());
                     poster.transform(m.transform());
-                    image(sb, page, poster, defs, null);
+                    image(sb, doc, page, poster, defs, null);
                 }
             }
             case OCDGroup g -> {
