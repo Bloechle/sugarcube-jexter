@@ -186,7 +186,12 @@ public final class Spacer {
             ratio[k] = ((b.x() - a.x()) / a.size() - a.adv()) / a.sw();   // em gap beyond the glyph's own advance
             none[k] = JxText.isSpaceless(a.run().glyphs().get(a.idx()).unicode()) || JxText.isSpaceless(b.run().glyphs().get(b.idx()).unicode());
         }
-        double gate = gate(java.util.stream.IntStream.range(0, ratio.length).filter(k -> !none[k]).mapToDouble(k -> ratio[k]).toArray());
+        double[] read = java.util.stream.IntStream.range(0, ratio.length).filter(k -> !none[k]).mapToDouble(k -> ratio[k]).toArray();
+        double off = overstated(read);
+        for (int k = 0; k < read.length; k++) read[k] -= off;
+        for (int k = 0; k < ratio.length; k++) ratio[k] -= off;
+        boolean letters = gl.stream().allMatch(g -> { String u = g.run().glyphs().get(g.idx()).unicode(); return u != null && !u.isEmpty() && Character.isLetter(u.codePointAt(0)); });
+        double gate = letters && spelled(read) ? Double.POSITIVE_INFINITY : gate(read);
 
         // mark every seam that clears the gate, grouped by the left glyph's run
         java.util.Map<OCDText, java.util.TreeSet<Integer>> marks = new java.util.IdentityHashMap<>();
@@ -206,6 +211,27 @@ public final class Spacer {
             gs.clear();
             gs.addAll(out);
         });
+    }
+
+    /** What a face says too much of every width, as its seams show it, or 0: a program that writes one width for all its letters, then places
+     *  each, sets them some two spaces into one another by that width, and the spaces with them. Where they are is then the line's to say. */
+    private static double overstated(double[] ratio) {
+        if (ratio.length < MIN_SEAMS) return 0;
+        double[] s = ratio.clone();
+        java.util.Arrays.sort(s);
+        double usual = median(s, 0, s.length);
+        return usual < -OVERSTATED ? usual : 0;
+    }
+    /** × the font space width. Kerned or tight setting never gets there. */
+    private static final double OVERSTATED = 1.0;
+
+    /** A short word set wide (« D E L W E »): letters alone, each as far from the next as the others are, and nearer than words are. Too few seams for
+     *  {@link #gate} to see it: the style made a word of each letter. */
+    private static boolean spelled(double[] ratio) {
+        if (ratio.length < 3 || ratio.length >= MIN_SEAMS) return false;
+        double[] s = ratio.clone();
+        java.util.Arrays.sort(s);
+        return s[0] > SPACE_FRACTION && s[s.length - 1] < 1 && s[s.length - 1] - s[0] < 0.1;
     }
 
     /** The seam gate for one line, as a ratio of the face's space width. A line with enough seams is gated at

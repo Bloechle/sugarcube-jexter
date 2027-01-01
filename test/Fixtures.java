@@ -67,6 +67,7 @@ final class Fixtures {
         FEATURES.put("text_ligature", (Page) Fixtures::ligature);
         FEATURES.put("text_tex_names", (Page) Fixtures::texNames);
         FEATURES.put("text_press", (Page) Fixtures::press);
+        FEATURES.put("text_set_apart", (Page) Fixtures::setApart);
         FEATURES.put("text_tex_bold", (Page) Fixtures::texBold);
         FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
         FEATURES.put("doc_lists", (Whole) Fixtures::lists);
@@ -336,6 +337,15 @@ final class Fixtures {
         cs.showTextWithPositioning(ops.toArray());
         cs.endText();
         return line;
+    }
+
+    /** Words whose letters are not where their widths say: a short one set wide, and a line of a face that gives every letter one width, too large,
+     *  each then set back by more than half of it. */
+    private static void setApart(Doc d, PDPageContentStream cs) throws IOException {
+        PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+        String line = "one width for all these letters";
+        WORDS.put("text_set_apart", List.of(tj(cs, bold, 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100),
+                tj(cs, boxes(d.pdf, line, 1.0), 12, 20 * MM, H - 80 * MM, line, new int[]{ 350, 350, 350, 350, 350 }, -6.6f, 100)));
     }
 
     /** A font for scripts Liberation lacks: one box glyph per character, compiled by the engine. */

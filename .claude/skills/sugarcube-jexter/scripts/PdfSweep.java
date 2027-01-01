@@ -550,7 +550,7 @@ public class PdfSweep {
     /** What a page's paragraphs say, the fragments of one (§B3, data-flow) together. */
     static List<String> paragraphs(OCDDocument doc, int page) {
         Map<String, StringBuilder> all = new LinkedHashMap<>();
-        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.flow() == null ? p.id() : "flow " + p.flow(), k -> new StringBuilder()).append(OCDIndex.text(p)));
+        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.isFragment() ? "flow " + p.flow() : String.valueOf(all.size()), k -> new StringBuilder()).append(OCDIndex.text(p)));
         return all.values().stream().map(StringBuilder::toString).toList();
     }
 
