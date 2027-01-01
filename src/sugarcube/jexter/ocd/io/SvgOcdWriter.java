@@ -247,7 +247,7 @@ public final class SvgOcdWriter {
     private static void state(StringBuilder sb, OCDNode n) {
         sb.append(said(n));
         if (n.hasBlend()) sb.append(" data-blend=\"").append(attr(n.blend())).append('"');
-        if (n.alpha() < 1f) sb.append(" data-alpha=\"").append(f(n.alpha())).append('"');
+        if (SvgPaint.says(n.alpha(), 1)) sb.append(" data-alpha=\"").append(f(n.alpha())).append('"');
         sb.append(cmykAttrs(n));
     }
 

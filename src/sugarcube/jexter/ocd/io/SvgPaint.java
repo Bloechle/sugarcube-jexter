@@ -44,9 +44,12 @@ public final class SvgPaint {
         StringBuilder css = new StringBuilder();
         if (g.hasBlend() && !g.blend().equalsIgnoreCase("Normal"))
             css.append("mix-blend-mode:").append(cssBlend(g.blend()));
-        if (g.alpha() < 1f) css.append(css.isEmpty() ? "" : ";").append("opacity:").append(JxNum.fmt(g.alpha()));
+        if (says(g.alpha(), 1)) css.append(css.isEmpty() ? "" : ";").append("opacity:").append(JxNum.fmt(g.alpha()));
         return css.isEmpty() ? "" : " style=\"" + css + "\"";
     }
+
+    /** Whether {@code v} once written differs from {@code byDefault}: 10.00001 is written « 10 », which its reader takes for unsaid. */
+    static boolean says(double v, double byDefault) { return !fmt(v).equals(fmt(byDefault)); }
 
     /** The stroke declarations — the one place a pen becomes CSS, for paths, runs and the OCD-EPUB alike.
      *  Lengths are divided by {@code k}: a run drawn through {@code <use>} at its font size states them in em. */
@@ -55,12 +58,12 @@ public final class SvgPaint {
         if (pen.width() > 0) css.append(";stroke-width:").append(fmt(pen.width() / k));
         if (pen.cap() != JxStroke.Cap.BUTT) css.append(";stroke-linecap:").append(pen.cap().keyword());
         if (pen.join() != JxStroke.Join.MITER) css.append(";stroke-linejoin:").append(pen.join().keyword());
-        if (pen.miterLimit() > 0 && pen.miterLimit() != 10) css.append(";stroke-miterlimit:").append(fmt(pen.miterLimit()));
+        if (pen.miterLimit() > 0 && says(pen.miterLimit(), 10)) css.append(";stroke-miterlimit:").append(fmt(pen.miterLimit()));
         if (pen.hasDash()) {
             css.append(";stroke-dasharray:");
             double[] dash = pen.dash();
             for (int i = 0; i < dash.length; i++) { if (i > 0) css.append(','); css.append(fmt(dash[i] / k)); }
-            if (pen.dashPhase() > 0) css.append(";stroke-dashoffset:").append(fmt(pen.dashPhase() / k));
+            if (says(pen.dashPhase() / k, 0)) css.append(";stroke-dashoffset:").append(fmt(pen.dashPhase() / k));
         }
         float sa = new JxColor(argb).alpha();
         if (sa < 1f) css.append(";stroke-opacity:").append(fmt(sa));
@@ -182,7 +185,7 @@ public final class SvgPaint {
 
     private static String imgTail(OCDImage im) {
         var s = new StringBuilder();
-        if (im.alpha() < 1f) s.append(" opacity=\"").append(fmt(im.alpha())).append('"');
+        if (says(im.alpha(), 1)) s.append(" opacity=\"").append(fmt(im.alpha())).append('"');
         if (im.hasBlend() && !im.blend().equalsIgnoreCase("Normal"))
             s.append(" style=\"mix-blend-mode:").append(cssBlend(im.blend())).append('"');
         return s.toString();

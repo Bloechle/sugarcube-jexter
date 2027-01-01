@@ -36,6 +36,8 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 - **Content that vanished**: after a clip with no path (`W n` alone), which every engine ignores, the words and pictures that followed were lost.
 - A JPEG is kept without the colour profile and the orientation its own file states: a PDF ignores them, a browser does not.
 - **The strings of a PDF 2.0** (title, bookmarks, layers, descriptions) are read when they are in UTF-8.
+- A container read and written again is the same file, also when a pen or an opacity is a default but for its last figure, and when hard
+  spaces are drawn twice.
 - **Words**: a short word set wide (« S P O R T ») is one word. The letters of a font of drawings are read by words, where each was a
   paragraph of its own.
 - **Paragraphs**: one that opens on words in bold is not cut after its first line, and a text set looser than the small type of its page is no

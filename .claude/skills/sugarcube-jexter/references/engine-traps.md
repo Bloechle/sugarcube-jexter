@@ -138,6 +138,7 @@ Model and format (`ocd.model`, `ocd.io`)
 - **The format states, it never infers**: `data-size` (a size recovered from `√|det|` is wrong under
   `Tz`), `data-fill` when the render mode drops a real colour (an OCR layer made visible must not come
   back colourless).
+- **A default is judged as it is WRITTEN** (`SvgPaint.says`): a miter limit of 10.00001 was written « 10 », read as unsaid, and not written again.
 - **Paths are DOUBLE everywhere**: float returns `164.007` as `164.0069` and breaks `write(read(x)) == x`.
   Never transform stored geometry to save a wrapper.
 - A clip has ONE id (`SvgPaint.clipRef`, the model's) and a native carrier; nothing is clipped by a

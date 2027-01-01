@@ -10,6 +10,8 @@ The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, pub
   documents. A tenth « lost » 2.3 % of its letters: the reference counted those of the next page, up to two sizes past the edge. One letter was lost, not 933.
 - **No measure, no defect**: seven loops said that all was well of the page a browser shows and of where words are cut. Nothing looked. The first look found
   six defects in an evening.
+- **Before and after are measured by the SAME script**: a branch with the old engine and the new script, or a change of the measure passes for the engine's.
+- **An explanation that finds nothing must say so**: one that compared attributes alone hid a drift of style sheets for two hours.
 - **A reader that disagrees may be the one in error**: a face that names its letters falsely reads as rubbish in PDFBox, whose « letters » we then « lose ».
 - **A fresh reader breaks what its author thought of**: one that had not written the code broke six of nine corrections in seven minutes, every gate green (« A B C D » read
   « ABCD », a palette taken for a text, 7 MB out of 2 KB). Have it done before a merge, and make each proof a fixture.
@@ -34,12 +36,15 @@ The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, pub
 | a container, against its PDF, mean | 145 % | 131 % |
 | 48 photographs seen through masks | 95 MB | 3.7 MB |
 | a scanned book of 277 pages, written as PDF | 162 MB | 36 MB |
+| words cut or glued, mean: 1000 of the base | 1.72 % | 1.26 % |
+| words cut, two newspapers of the base | 85 %, 71 % | 0.1 %, 1.3 % |
+| a brochure never seen before, words read in its Markdown | 176 | 6518 |
 
 ## Left
 
 - A face with false widths (one for all its letters, each then set back): its words run together, in PDFBox and poppler too. Tried: the line's usual seam as
   zero, then the letters' ink. Each was green on a fixture and cut the document it was made for letter by letter (94 %, 97 % of its words). Left alone.
-
+- Arabic in visual order; labels of a diagram read as headings; two tables one above the other read as one, or one in halves.
 - A glow under white discs in a soft mask: poppler shows the discs, the model hides them, PDFBox shows nothing.
 - JPEG 2000 scans of 50 colour pages at 600 dpi, near the time limit. Two books of drawings whose containers are too large to read back in 2 GB.
 - A capitals-only font whose « a » and « A » are one glyph reads one case for both.

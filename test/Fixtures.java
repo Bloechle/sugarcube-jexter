@@ -1068,7 +1068,13 @@ final class Fixtures {
         for (int i = 0; i < dashes.length; i++) {
             cs.saveGraphicsState();
             cs.setLineWidth(4);
-            cs.setLineDashPattern(dashes[i], 0);
+            cs.setLineDashPattern(dashes[i], i == 3 ? 0.00001f : 0);           // with the two after it, a default but for the last figure,
+            if (i == 3) {                                                      // as Corel states its own: written, it is the default
+                cs.setMiterLimit(10.00001f);
+                var full = new PDExtendedGraphicsState();
+                full.setStrokingAlphaConstant(0.999999f);
+                cs.setGraphicsStateParameters(full);
+            }
             cs.setLineCapStyle(caps[i]);
             cs.setLineJoinStyle(i % 3);
             cs.moveTo(20 * MM, y);
