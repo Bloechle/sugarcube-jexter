@@ -1507,6 +1507,10 @@ public final class Gates {
         String names = utf8.meta().title() + " / " + utf8.outline().getFirst().title() + " / " + utf8.layers().values().iterator().next().name();
         if (!names.equals("Éléphant 表 Ÿ / Première partie ✓ / Brouillon œ")) bad.add("strings in UTF-8 are read as " + names);
 
+        long alone = PdfImporter.convert(CORPUS.resolve("text_type3.pdf").toFile()).page(0).texts()    // letters painted by drawings are words all the same
+                .filter(t -> t.isInvisible() && t.glyphs().stream().filter(g -> !g.isBlank()).count() == 1).count();
+        if (alone > 0) bad.add(alone + " runs of one letter: the drawings of a word part it");
+
         byte[] swatches = Files.readAllBytes(CORPUS.resolve("image_coarse.pdf"));             // large pixels: square, unless the source asks otherwise
         for (String target : List.of("ocd", "epub")) {
             String page = member(Conversion.convert(swatches, target, Map.<String, String>of()).bytes(), "page-001.xhtml");

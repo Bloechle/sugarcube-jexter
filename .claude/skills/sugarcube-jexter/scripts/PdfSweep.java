@@ -544,8 +544,14 @@ public class PdfSweep {
 
     static String words(OCDDocument doc, int page) {
         StringBuilder b = new StringBuilder();
-        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).forEach(p -> b.append(OCDIndex.text(p)).append(' '));
+        for (String p : paragraphs(doc, page)) b.append(p).append(' ');
         return b.toString();
+    }
+    /** What a page's paragraphs say, the fragments of one (§B3, data-flow) together. */
+    static List<String> paragraphs(OCDDocument doc, int page) {
+        Map<String, StringBuilder> all = new LinkedHashMap<>();
+        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.flow() == null ? p.id() : "flow " + p.flow(), k -> new StringBuilder()).append(OCDIndex.text(p)));
+        return all.values().stream().map(StringBuilder::toString).toList();
     }
 
     static String count(String s, String regex) { return String.valueOf(java.util.regex.Pattern.compile(regex).matcher(s).results().count()); }
@@ -602,8 +608,8 @@ public class PdfSweep {
                 if (known.size() < 20) continue;
                 Segment s = new Segment(i, 0, 0, new ArrayList<>(), new ArrayList<>(), null);
                 int nw = 0, np = 0;
-                for (var n : doc.page(i).nodes().filter(OCDParagraph.class::isInstance).toList()) {
-                    List<String> w = tokens(OCDIndex.text(n));
+                for (String said : paragraphs(doc, i)) {
+                    List<String> w = tokens(said);
                     for (int k = 0; k < w.size(); k++) {
                         nw++;
                         boolean here = known.contains(w.get(k));

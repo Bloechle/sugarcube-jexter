@@ -134,6 +134,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
                                    List<org.apache.pdfbox.cos.COSBase> operands) throws IOException {
         sugarcube.jexter.core.JxProgress.checkpoint();
         String op = operator.getName();
+        if (!drawnLetters.isEmpty() && !inGlyph && ENDS_LETTERS.contains(op)) placeLetters();
         if ("BDC".equals(op) || "BMC".equals(op)) {
             flushText();                       // commit the run under its current MCID before the context changes
             int id = mcidOf(operands);
@@ -624,7 +625,8 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
      *  ({@link Type3Glyphs}: Chrome writes whole documents so). Any other — a bitmap, its own colours, a pattern or a soft
      *  mask painted through it — goes through THIS engine: its path and image operators fire under the glyph's
      *  matrix and land in the model as vector content, the exact ink; the character it stands for follows as a run with no
-     *  ink of its own, as a scan's words do: dropped, the page looked the same and read as nothing. */
+     *  ink of its own, as a scan's words do: dropped, the page looked the same and read as nothing. It follows once the whole
+     *  text object is drawn ({@link #placeLetters}). */
     @Override protected void showType3Glyph(Matrix trm, PDType3Font font, int code, Vector displacement) throws IOException {
         PDGraphicsState gs = getGraphicsState();
         String uni = sugarcube.jexter.core.JxText.sanitize(GlyphNames.unicode(font, code));
@@ -638,8 +640,26 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         var proc = font.getCharProc(code);
         if (proc == null) return;
         flushText();                                       // marks interleave with runs: keep z order
-        processType3Stream(proc, trm);
-        if (uni != null && !uni.isBlank() && at.getDeterminant() != 0) place(fonts.capture(font, code, uni), fonts.gid(font, code), uni, 3, at);
+        boolean nested = inGlyph;
+        inGlyph = true;
+        try { processType3Stream(proc, trm); } finally { inGlyph = nested; }
+        if (uni != null && !uni.isBlank() && at.getDeterminant() != 0) drawnLetters.add(new DrawnLetter(fonts.capture(font, code, uni), fonts.gid(font, code), uni, at, fillArgb(), fillCmyk()));
+    }
+
+    /** A letter painted by its own little stream, its character still to be put on the page. */
+    private record DrawnLetter(String fontId, int gid, String uni, AffineTransform at, int fill, sugarcube.jexter.core.JxCmyk cmyk) {}
+    private final List<DrawnLetter> drawnLetters = new ArrayList<>();
+    private boolean inGlyph;
+    /** What ends a text object, or changes what its letters belong to: a mark, a clip, another object. */
+    private static final java.util.Set<String> ENDS_LETTERS = java.util.Set.of("ET", "BDC", "BMC", "EMC", "Do", "BI", "q", "Q", "W", "W*", "cm");
+
+    /** The characters of the letters drawn so far, together. They paint nothing, so their place in the paint order is free; and one put after
+     *  each drawing was a run alone between two drawings, hence a paragraph alone: a newspaper's page held 3,400 of them, one a letter. */
+    private void placeLetters() {
+        List<DrawnLetter> letters = List.copyOf(drawnLetters);
+        drawnLetters.clear();
+        for (DrawnLetter l : letters) place(l.fontId, l.gid, l.uni, 3, l.at, l.fill, l.cmyk);
+        flushText();
     }
 
     @Override protected void showGlyph(Matrix trm, PDFont font, int code, Vector displacement) throws IOException {
@@ -671,8 +691,8 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
     }
 
     /** A glyph into the current run, or a new one: {@code at} its em frame on the page. */
-    private void place(String fontId, int code, String uni, int mode, AffineTransform at) {
-        int fill = fillArgb();
+    private void place(String fontId, int code, String uni, int mode, AffineTransform at) { place(fontId, code, uni, mode, at, fillArgb(), fillCmyk()); }
+    private void place(String fontId, int code, String uni, int mode, AffineTransform at, int fill, sugarcube.jexter.core.JxCmyk fk) {
         // Stroke paint is run state, but only in stroking modes (Tr 1/2/5/6): two stroked runs differing
         // only in stroke colour/width/style must split, else the run captures the first glyph's stroke for
         // all. In fill-only modes the stroke is unused, so it stays out of the key (no spurious split).
@@ -682,7 +702,6 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         // only — Normal/unmapped is null, so the key is unchanged for the overwhelming fill+Normal case.
         String blend = blendName(getGraphicsState().getBlendMode());
         // The source CMYK is run state as well: two CMYK colours may land on one sRGB value.
-        sugarcube.jexter.core.JxCmyk fk = fillCmyk();
         String key = fontId + "|" + fill + "|" + mode + "|" + sig(at)
                 + strokeSig + (blend != null ? "|bm:" + blend : "") + (fk != null ? "|k:" + fk.toData() : "");
         // A clip no larger than one glyph cell is a per-glyph self-clip (some generators clip
@@ -706,7 +725,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
             if (Math.abs(o[1]) > 0.01) cont = false;
             else localX = o[0];
         }
-        if (!cont) startRun(fontId, fill, mode, at, key, cid);
+        if (!cont) startRun(fontId, fill, fk, mode, at, key, cid);
 
         double curX = localX * runSize;
 
@@ -715,7 +734,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         run.add(code, curX, uni);
     }
 
-    private void startRun(String fontId, int fill, int mode, AffineTransform at, String key, String cid) {
+    private void startRun(String fontId, int fill, sugarcube.jexter.core.JxCmyk fk, int mode, AffineTransform at, String key, String cid) {
         flushText();
         double fs = Math.hypot(at.getShearX(), at.getScaleY());   // effective em height = point size
         if (fs < 1e-6) fs = 1;
@@ -730,7 +749,7 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         runClippedOut = clippedOut();
         try { runInverse = at.createInverse(); } catch (Exception e) { runInverse = new AffineTransform(); }
         run = new OCDText(fontId, fs).fill(fill).renderMode(mode);
-        run.fillCmyk(fillCmyk());
+        run.fillCmyk(fk);
         if (run.hasStroke()) {
             run.stroke(strokeArgb()).pen(pen());                    // the same pen a path gets
             run.strokeCmyk(strokeCmyk());
