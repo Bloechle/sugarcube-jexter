@@ -8,6 +8,9 @@ The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, pub
   reads no JPEG 2000 there, so « model » and « shared » are high together and « blind » alone speaks.
 - **A better measure can look like a worse engine.** « model » once read pages after an EPUB had reduced their pictures, which flattered them: some 0.3 % « worse » was that error ending, proved on nine
   documents. A tenth « lost » 2.3 % of its letters: the reference counted those of the next page, up to two sizes past the edge. One letter was lost, not 933.
+- **No measure, no defect**: seven loops said that all was well of the page a browser shows and of where words are cut. Nothing looked. The first look found
+  six defects in an evening.
+- **A reader that disagrees may be the one in error**: a face that names its letters falsely reads as rubbish in PDFBox, whose « letters » we then « lose ».
 - **Green on its fixture is not fixed on the document.** The first rule against doubled text ran before the fonts were one, and did nothing where it was needed. Measure again on the document it was made
   for.
 - **A guess is measured before it is written.** Slow four-ink pictures were blamed on one loop of PDFBox; on the first document they came from its colour profile. On documents without a profile the

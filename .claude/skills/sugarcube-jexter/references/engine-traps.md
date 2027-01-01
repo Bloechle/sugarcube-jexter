@@ -35,6 +35,11 @@ Import (`pdfimport`)
 - `TrueTypeRepair` must never take the `post` NAMES away: on a TrueType with no `cmap` they ARE the code
   → glyph map; a downgraded `post` loads, maps everything to `.notdef` and paints nothing while every
   text gate stays green. `FontProbe.java` counts empty outlines per face, with and without the repair.
+- **What follows a drawing parts it from the next one.** A Type 3 letter with no outline is paint, then an unseen run: one
+  run after each drawing was a paragraph a letter (3,400 on a newspaper's page, the container twice its PDF), while the text read
+  right, a flow's fragments being joined at read-out. Unseen runs wait for the end of their text object (`placeLetters`).
+- PDFBox reads no UTF-8 string (PDF 2.0): `Utf8Strings` rewrites them before anything is read. The bytes are needed: some are lost
+  in what `getString` gives.
 - Type3: any `showGlyph` override re-dispatches to `showType3Glyph` first, or every Type3 glyph vanishes.
 - Non-embedded fonts are width-stretched at capture like `PageDrawer.drawGlyph` (only when non-embedded,
   non-vertical, non-standard-14, `/Widths` declares the code, both widths non-zero). Symptom when missing:
@@ -163,6 +168,8 @@ Rendering (`ocd.render`)
   `getRGB` or `getScaledInstance` (Java's grey is linear).
 
 Writers (`write`)
+- **A browser knows nothing of our viewers' rules**: what only `OCDDocument.hides` or the renderer knew (a layer switched off, square pixels) was shown
+  wrong in a book opened elsewhere, every gate green. `web` and `fixed` of the sweep are the only measures that see it.
 - **Never write `W n` with no current path**: Acrobat refuses the page, five other engines say nothing.
 - A path that paints nothing is not written: it survives `Q` as the current path and the next `S`
   strokes it.

@@ -314,6 +314,9 @@ The mask is a grey picture whose value is the opacity, as PDF's `/SMask`. It is 
 one mask serves every picture seen through it. The two need not have the same size. The `<image>` in a mask has no id: it is paint, not a
 node. A picture that was never lossy, or whose colours are mixed with its mask (`/Matte`), stays one PNG with alpha.
 
+A picture drawn so large that each of its pixels covers two points or more, each way, carries `image-rendering="pixelated"`, unless it is a JPEG: PDF paints
+such pixels as squares. This is paint too: it is worked out when the page is written, and not read.
+
 ## B4. Text runs
 
 ```xml
@@ -339,7 +342,8 @@ others, and the end of the text is cut.
 ## B4b. Layers
 
 A layer is a stratum of the whole page: `<g id data-ocd="layer" data-layer="ID">`, a direct child of the `<svg>`. What is outside any layer is the
-source. Name, visibility and order are stated once, in `meta.json`.
+source. Name, visibility and order are stated once, in `meta.json`. A layer switched off also carries `display="none"`: paint, so that a
+browser shows what the page shows. A reader takes the state from `meta.json`.
 
 **Recognised text is a layer over its picture.**
 

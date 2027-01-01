@@ -73,7 +73,8 @@ The only package that reads PDFs.
 
 - `PdfImporter` is the door. `unlock` opens a protected file and gives back one without a password.
 - `PdfStreamEngine` follows a page's instructions and makes nodes. `PdfColors` converts colours, through the document's output intent when it has one.
-- `PdfCatalog` reads what is outside the pages: metadata, bookmarks, links, layers, annotations, forms, page boxes.
+- `PdfCatalog` reads what is outside the pages: metadata, bookmarks, links, layers, annotations, forms, page boxes. `Utf8Strings` first says PDF 2.0's strings in
+  an encoding PDFBox reads.
 - **Fonts.** `FontExtractor` turns them into outlines. `FontCache` loads each once. `TrueTypeRepair` mends what cannot be parsed. `SubsetMerger` joins the subsets
   of one face when no character is drawn two ways. `Type3Glyphs` makes text of a drawn font when its glyphs are plain outlines. `GlyphNames` reads glyphs named by
   TeX or by number.
