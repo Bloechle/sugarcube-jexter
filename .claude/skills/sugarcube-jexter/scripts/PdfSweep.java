@@ -35,6 +35,7 @@
  *                 twice), 100 when a page reads other words
  *   drift         members that differ when what was read is written again: write(read(x)) = x says 0
  *   cut           % of our words that neither PDFBox nor poppler reads on that page: two glued, or one cut
+ *                 (two readers that disagree with each other say little: --explain tells how much they do)
  *   mixed         % of the pairs of words that follow each other in one of our paragraphs, and in neither of the two: lines of two
  *                 columns read as one, a line in the wrong place. Both empty without pdftotext, and where letters are few
  *   web           the container's page in a real browser against the model's render: what a viewer shows and our own reader
@@ -325,11 +326,14 @@ public class PdfSweep {
             for (int i = 0; i < doc.pageCount(); i++) mine.append(words(doc, i));
             try { letters(new OnPage(true).getText(src), new OnPage(false).getText(src), mine.toString(), v); } catch (OutOfMemoryError e) { v.put("error", "reference text: OutOfMemoryError"); }
             step = "segments";
-            segments(pdf, src, doc, v, null);
+            try { segments(pdf, src, doc, v, null); } catch (Exception | OutOfMemoryError e) { v.merge("error", "segments: " + e.getClass().getSimpleName(), (x, y) -> x + "; " + y); }
             step = "pixels";
             pixels(pdf, src, doc, written, v);
             step = "browser";
-            if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) browser(doc, book, v, null);
+            if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) try { browser(doc, book, v, null); } catch (Exception | OutOfMemoryError e) {
+                Browser.leave();                                               // the next document gets another
+                v.merge("error", "browser: " + e.getClass().getSimpleName(), (x, y) -> x + "; " + y);
+            }
         } catch (InvalidPasswordException e) {
             v.put("status", "locked");
         } catch (Throwable e) {
@@ -412,10 +416,12 @@ public class PdfSweep {
         int calls;
 
         static Browser get() {
-            if (one != null && one.process.isAlive()) return one;
+            if (one != null && one.process.isAlive() && !one.socket.isOutputClosed()) return one;
+            leave();
             if (none) return null;
             try { return one = new Browser(); } catch (Exception e) { none = true; return null; }
         }
+        static void leave() { if (one != null) { end(one.process); one.server.stop(0); one = null; } }
         static String program() {
             List<String> at = new ArrayList<>();
             if (System.getenv("JEXTER_BROWSER") instanceof String s) at.add(s);
@@ -574,7 +580,7 @@ public class PdfSweep {
         v.put("lost", percent(100.0 * lost / all));
         v.put("added", percent(100.0 * added / all));
     }
-    record Segment(int page, int words, int pairs, List<String> cut, List<String> mixed) {}
+    record Segment(int page, int words, int pairs, List<String> cut, List<String> mixed, int[] theirs) {}
     /** Words and their neighbours, page by page, against two readers that do not know each other: what neither says is ours alone. */
     static List<Segment> segments(File pdf, PDDocument src, OCDDocument doc, Map<String, String> v, List<Segment> out) throws Exception {
         if (out == null) out = new ArrayList<>();
@@ -594,7 +600,7 @@ public class PdfSweep {
                     for (int k = 0; k < w.size(); k++) { known.add(w.get(k)); if (k > 0) next.add(w.get(k - 1) + " " + w.get(k)); }
                 }
                 if (known.size() < 20) continue;
-                Segment s = new Segment(i, 0, 0, new ArrayList<>(), new ArrayList<>());
+                Segment s = new Segment(i, 0, 0, new ArrayList<>(), new ArrayList<>(), null);
                 int nw = 0, np = 0;
                 for (var n : doc.page(i).nodes().filter(OCDParagraph.class::isInstance).toList()) {
                     List<String> w = tokens(OCDIndex.text(n));
@@ -607,13 +613,23 @@ public class PdfSweep {
                         if (!next.contains(w.get(k - 1) + " " + w.get(k))) s.mixed().add(w.get(k - 1) + " " + w.get(k));
                     }
                 }
-                out.add(new Segment(i, nw, np, s.cut(), s.mixed()));
+                List<String> a = tokens(theirs[i]), b = tokens(st.getText(src));
+                long same = a.stream().filter(new HashSet<>(b)::contains).count();
+                out.add(new Segment(i, nw, np, s.cut(), s.mixed(), new int[] { a.size(), b.size(), (int) same }));
                 words += nw; pairs += np; cut += s.cut().size(); mixed += s.mixed().size();
             }
             if (words >= 50) { v.put("cut", percent(100.0 * cut / words)); v.put("mixed", percent(100.0 * mixed / Math.max(1, pairs))); }
         } catch (IOException e) { /* no pdftotext here */ }
         finally { Files.deleteIfExists(at); }
         return out;
+    }
+    /** What is wrong with the words that are ours alone, without one of them: letters each, and how many hold several capitals or digits inside. */
+    static String shape(List<Segment> all) {
+        List<String> w = all.stream().flatMap(s -> s.cut().stream()).toList();
+        if (w.isEmpty()) return "none";
+        double mean = w.stream().mapToInt(String::length).average().orElse(0);
+        return String.format(Locale.ROOT, "%d, %.1f characters each; of one character %d, over 20 %d, a sign within %d, outside Latin %d", w.size(), mean, w.stream().filter(x -> x.length() == 1).count(),
+                w.stream().filter(x -> x.length() > 20).count(), w.stream().filter(x -> x.matches(".*[^\\p{L}\\p{N}].*")).count(), w.stream().filter(x -> x.codePoints().anyMatch(c -> c > 0x24F && Character.isLetter(c))).count());
     }
     /** The words of a text, without the signs round them. */
     static List<String> tokens(String s) {
@@ -727,7 +743,8 @@ public class PdfSweep {
             pixels(pdf, src, doc, Conversion.convert(doc, "pdf", Map.<String, String>of()).bytes(), v);
             List<Segment> cuts = segments(pdf, src, doc, v, null);
             for (String k : List.of("cut", "mixed")) System.out.println(k + ", pages: " + cuts.stream().filter(s -> !(k.equals("cut") ? s.cut() : s.mixed()).isEmpty())
-                    .sorted(Comparator.comparingInt((Segment s) -> -(k.equals("cut") ? s.cut() : s.mixed()).size())).limit(8).map(s -> (s.page() + 1) + " (" + (k.equals("cut") ? s.cut() : s.mixed()).size() + " of " + s.words() + ")").toList());
+                    .sorted(Comparator.comparingInt((Segment s) -> -(k.equals("cut") ? s.cut() : s.mixed()).size())).limit(8).map(s -> (s.page() + 1) + " (" + (k.equals("cut") ? s.cut() : s.mixed()).size() + " of " + s.words() + "; poppler " + s.theirs()[0] + ", PDFBox " + s.theirs()[1] + ", the same " + s.theirs()[2] + ")").toList());
+            System.out.println("words of ours alone: " + shape(cuts));
             if (arg("keep", null) instanceof String to) Files.write(Path.of(to, id + "-words.txt"), cuts.stream().map(s -> "page " + (s.page() + 1) + "\n  cut " + s.cut() + "\n  mixed " + s.mixed()).toList());
             browser(doc, Conversion.convert(doc, "epub", Map.<String, String>of()).bytes(), v, System.out);
             System.out.println("as the sweep measures: " + v);
