@@ -984,6 +984,11 @@ public class PdfSweep {
                 names.addAll(q.keySet());
                 for (String n : names) if (!Objects.equals(p.get(n), q.get(n)))
                     moved.merge(kind + " " + x[i].split("[ >]")[0] + " " + n + ": " + shape(p.get(n), q.get(n)), 1, Integer::sum);
+                if (p.equals(q)) {                                               // not in the tag: in what follows it. A style sheet quotes nothing
+                    int c = 0;
+                    while (c < Math.min(x[i].length(), y[i].length()) && x[i].charAt(c) == y[i].charAt(c)) c++;
+                    moved.merge(kind + " " + x[i].split("[ >]")[0] + " content: " + (x[i].startsWith("<style") ? "« " + cssAt(x[i], c) + " » then « " + cssAt(y[i], c) + " »" : shape(x[i], y[i])), 1, Integer::sum);
+                }
                 if (x.length != y.length) break;                                 // what follows is only shifted
             }
         }
@@ -995,6 +1000,7 @@ public class PdfSweep {
         while (f.find()) m.put(f.group(1), f.group(2));
         return m;
     }
+    static String cssAt(String s, int c) { return s.substring(Math.max(0, c - 50), Math.min(s.length(), c + 60)).replaceAll("\\s+", " "); }
     /** What differs, as figures: numbers as they are, characters as code points. */
     static String shape(String a, String b) {
         if (a == null || b == null) return a == null ? "none, then one" : "one, then none";
