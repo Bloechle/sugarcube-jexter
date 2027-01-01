@@ -67,7 +67,7 @@ final class Fixtures {
         FEATURES.put("text_ligature", (Page) Fixtures::ligature);
         FEATURES.put("text_tex_names", (Page) Fixtures::texNames);
         FEATURES.put("text_press", (Page) Fixtures::press);
-        FEATURES.put("text_set_apart", (Page) Fixtures::setApart);
+        FEATURES.put("text_set_wide", (Page) Fixtures::setWide);
         FEATURES.put("text_tex_bold", (Page) Fixtures::texBold);
         FEATURES.put("text_inline_marks", (Page) Fixtures::inlineMarks);
         FEATURES.put("doc_lists", (Whole) Fixtures::lists);
@@ -340,37 +340,10 @@ final class Fixtures {
         return line;
     }
 
-    /** Words whose letters are not where their widths say: a short one set wide, and a line of a face that gives every letter one width, too large,
-     *  each then set where its drawing ends. */
-    private static void setApart(Doc d, PDPageContentStream cs) throws IOException {
-        PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
-        String line = "one width for all these letters";
-        OCDFont f = new OCDFont("FixtureOneWidth").ascent(0.8).descent(0.2);
-        f.add(new OCDGlyph(0, null, new JxPath(), 1));
-        int gid = 0;
-        for (int cp : line.chars().filter(c -> c != ' ').distinct().toArray()) {
-            double w = drawn(cp);
-            f.add(new OCDGlyph(++gid, Character.toString(cp), new JxPath().move(0.05, 0).line(0.05 + w, 0).line(0.05 + w, 0.6).line(0.05, 0.6).close(), 1));
-            f.map(cp, gid);
-        }
-        f.add(new OCDGlyph(++gid, " ", new JxPath(), 0.25));
-        f.map(' ', gid);
-        PDFont one = PDType0Font.load(d.pdf, new ByteArrayInputStream(JxFont.toOtf(f)));
-        cs.beginText();
-        cs.setFont(one, 12);
-        float x = 20 * MM;
-        for (char c : line.toCharArray()) {
-            if (c == ' ') { x += 12 * 0.25f; continue; }
-            cs.setTextMatrix(org.apache.pdfbox.util.Matrix.getTranslateInstance(x, H - 80 * MM));
-            cs.showText(String.valueOf(c));
-            x += 12 * (float) (drawn(c) + 0.06);
-        }
-        cs.endText();
-        WORDS.put("text_set_apart", List.of(tj(cs, bold, 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100), line));
+    /** A short word set wide: too few letters for a line's own valley, and each was a word. */
+    private static void setWide(Doc d, PDPageContentStream cs) throws IOException {
+        WORDS.put("text_set_wide", List.of(tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100)));
     }
-
-    /** How wide a letter of that face is drawn, in em: an « l » is no « w ». */
-    private static double drawn(int c) { return "fijlrt".indexOf(c) >= 0 ? 0.15 : "mw".indexOf(c) >= 0 ? 0.65 : 0.4; }
 
     /** A font for scripts Liberation lacks: one box glyph per character, compiled by the engine. */
     private static PDType0Font boxes(PDDocument pdf, String chars, double advance) throws IOException {

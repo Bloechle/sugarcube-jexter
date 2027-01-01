@@ -34,8 +34,11 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 - **A page of the container looks the same in any browser**: a layer switched off is not displayed, and a picture of a few large pixels
   keeps them square, in the EPUB and the SVG too. One whose source asks for a smooth enlargement is smooth everywhere.
 - **The strings of a PDF 2.0** (title, bookmarks, layers, descriptions) are read when they are in UTF-8.
-- **Words**: a short word set wide (« S P O R T ») is one word, and a line whose font overstates its widths no longer runs its words
-  together. The letters of a font of drawings are read by words, where each was a paragraph of its own.
+- **Words**: a short word set wide (« S P O R T ») is one word. The letters of a font of drawings are read by words, where each was a
+  paragraph of its own.
+- **Paragraphs**: one that opens on words in bold is not cut after its first line, and a text set looser than the small type of its page is no
+  longer a paragraph a line. A figure ends at the frame its picture is seen through, and finds its caption under labels of several lines, or
+  when the caption has four lines or more.
 - **Redaction** also removes what quotes the redacted words: bookmarks (the ones under them are kept), the description of a figure, the
   MathML of a formula, and each field of the metadata (title, subject, an author, a keyword). `redactMeta` still clears all of it. In a container open in
   Prism, the package forgets them too.

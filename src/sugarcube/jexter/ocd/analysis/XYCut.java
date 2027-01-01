@@ -215,6 +215,8 @@ public final class XYCut {
 
     /** How far apart, as a share, two whites between a text's lines may be. */
     private static final double EVEN = 0.35;
+    /** As a share: how far apart the heights of a text's lines may be. */
+    private static final double ALIKE = 0.15;
     /** × a line's height: no text leaves more white than this between its lines; a contents page does, between its entries. */
     private static final double LOOSEST = 1.0;
     /** × the text's line: the narrowest measure of running text, and how near its edges its lines start and end. */
@@ -234,8 +236,9 @@ public final class XYCut {
         boolean[] leading = new boolean[n - 1];
         for (int i = 0, j; i < n - 1; i = Math.max(j, i + 1)) {
             j = i;
-            while (j < n - 1 && white[j] > 0 && Math.abs(white[j] - white[i]) <= EVEN * white[i] && Math.abs(by.get(j + 1).b.x() - by.get(i + 1).b.x()) <= EDGE * m.line) j++;
-            if (j - i < 3 || white[i] < m.minHGap || white[i] > LOOSEST * by.get(i).b.height()) continue;
+            double tall = by.get(i).b.height();
+            while (j < n - 1 && white[j] > 0 && Math.abs(by.get(j + 1).b.height() - tall) <= ALIKE * tall && Math.abs(white[j] - white[i]) <= EVEN * white[i] && Math.abs(by.get(j + 1).b.x() - by.get(i + 1).b.x()) <= EDGE * m.line) j++;
+            if (j - i < 3 || white[i] < m.minHGap || white[i] > LOOSEST * tall) continue;
             JxRect run = bbox(by.subList(i, j + 1));
             long full = by.subList(i, j + 1).stream().filter(it -> it.b.right() >= run.right() - EDGE * m.line).count();
             if (run.width() >= MEASURE * m.line && 3 * full >= 2 * (j - i + 1)) java.util.Arrays.fill(leading, i, j, true);

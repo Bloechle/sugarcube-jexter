@@ -35,6 +35,9 @@ The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, pub
 
 ## Left
 
+- A face with false widths (one for all its letters, each then set back): its words run together, in PDFBox and poppler too. Tried: the line's usual seam as
+  zero, then the letters' ink. Each was green on a fixture and cut the document it was made for letter by letter (94 %, 97 % of its words). Left alone.
+
 - A glow under white discs in a soft mask: poppler shows the discs, the model hides them, PDFBox shows nothing.
 - JPEG 2000 scans of 50 colour pages at 600 dpi, near the time limit. Two books of drawings whose containers are too large to read back in 2 GB.
 - A capitals-only font whose « a » and « A » are one glyph reads one case for both.
