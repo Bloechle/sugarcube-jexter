@@ -368,11 +368,23 @@ public class PdfSweep {
                 worst = Math.max(worst, d);
                 if (said != null) {
                     said.println(kind + " page " + (i + 1) + "  " + percent(d) + " %  " + cells(ours, shot));
+                    if (d > 1) said.println("  the page paints with " + paints(new String(members.get(String.format("OEBPS/pages/page-%03d.xhtml", i + 1)), StandardCharsets.UTF_8)));
                     if (arg("keep", null) instanceof String at) { ImageIO.write(ours, "png", new File(at, "p" + (i + 1) + "-model.png")); ImageIO.write(shot, "png", new File(at, "p" + (i + 1) + "-" + kind + ".png")); }
                 }
             }
             v.put(kind, percent(worst));
         }
+    }
+    /** What a page asks of the browser beyond plain shapes, each with its count: blends, opacities, masks, clips, gradients, and what nests in what. */
+    static Map<String, Integer> paints(String page) {
+        Map<String, Integer> n = new TreeMap<>();
+        var m = java.util.regex.Pattern.compile("<(\\w+)[^>]*?(mix-blend-mode:[\\w-]+|isolation:\\w+|data-blending=\"\\w+\"|\\bopacity[:=]\"?[\\d.]+|mask=\"|clip-path=\"|image-rendering|data-ocd=\"(?:group|graphic|layer)\")").matcher(page);
+        while (m.find()) n.merge(m.group(1) + " " + m.group(2).replaceAll("[\"=]+$", ""), 1, Integer::sum);
+        for (String css : page.split("\n")) if (css.startsWith(".s") && css.contains("{")) for (String d : css.replaceAll(".*\\{|\\}", "").split(";"))
+            if (d.matches("(mix-blend-mode|opacity|fill-opacity|stroke-opacity):.*")) n.merge("class " + d, 1, Integer::sum);
+        for (String e : List.of("linearGradient", "radialGradient", "image", "path", "use", "pattern", "filter")) n.merge("<" + e + ">", page.split("<" + e + "[ >]", -1).length - 1, Integer::sum);
+        n.values().removeIf(v -> v == 0);
+        return n;
     }
     /** A quarter turn, clockwise. */
     static BufferedImage quarter(BufferedImage a) {
@@ -790,6 +802,7 @@ public class PdfSweep {
             System.out.println("as the sweep measures: " + v);
             Set<Integer> worst = new LinkedHashSet<>();
             text.stream().limit(2).forEach(p -> worst.add(p.page()));
+            if (Double.parseDouble(v.getOrDefault("web", "0")) > 1) worst.add(0);   // most often the cover
             cuts.stream().filter(c -> c.cut().size() > 2).max(Comparator.comparingInt(c -> c.cut().size())).ifPresent(c -> { worst.add(c.page()); seams(doc, c); });
             ink.stream().filter(q -> q.value() > 2).limit(2).forEach(p -> worst.add(p.page()));
             for (int i : worst) page(src, doc, r, i, st, pdf);
