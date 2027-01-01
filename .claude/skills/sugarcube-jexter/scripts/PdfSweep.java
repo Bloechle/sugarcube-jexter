@@ -384,22 +384,31 @@ public class PdfSweep {
             if (g.unicode() != null && !g.unicode().isBlank()) held.computeIfAbsent(Math.round(at.x()) * 100_000L + Math.round(at.y()), k -> new ArrayList<>()).add(g.unicode().codePointAt(0));
         } });
         Map<String, Integer> how = new TreeMap<>();
-        new PDFTextStripper() {
-            @Override protected void processTextPosition(org.apache.pdfbox.text.TextPosition t) {
-                String u = Objects.requireNonNullElse(t.getUnicode(), "");
-                if (u.isBlank() || !Character.isLetterOrDigit(u.codePointAt(0))) return;
-                double x = t.getTextMatrix().getTranslateX() + origin.getLowerLeftX(), y = t.getTextMatrix().getTranslateY() + origin.getLowerLeftY();
-                for (int dx = -2; dx <= 2; dx++) for (int dy = -2; dy <= 2; dy++)
-                    if (held.containsKey((Math.round(x) + dx) * 100_000L + Math.round(y) + dy)) return;
-                var gs = getGraphicsState();
-                var clip = gs.getCurrentClippingPath();
-                var shown = clip == null ? null : clip.getBounds2D();
-                how.merge(String.format(Locale.ROOT, "mode %d, alpha %.2f, soft mask %b, clip %s, %s of %.0f pt", gs.getTextState().getRenderingMode().intValue(), gs.getNonStrokeAlphaConstant(), gs.getSoftMask() != null,
-                        clip == null ? "none" : clip.isEmpty() ? "EMPTY" : clip.contains(x + 1, y + 1) ? "round it" : String.format(Locale.ROOT, "elsewhere (%.0f x %.0f)", shown.getWidth(), shown.getHeight()),
-                        t.getFont().getSubType(), t.getFontSizeInPt()), 1, Integer::sum);
+        int[] objects = new int[2];
+        new PDFRenderer(src) {
+            @Override protected org.apache.pdfbox.rendering.PageDrawer createPageDrawer(org.apache.pdfbox.rendering.PageDrawerParameters with) throws IOException {
+                return new org.apache.pdfbox.rendering.PageDrawer(with) {           // the one that knows the clip
+                    @Override public void showForm(org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject f) throws IOException { objects[0]++; super.showForm(f); }
+                    @Override public void showTransparencyGroup(org.apache.pdfbox.pdmodel.graphics.form.PDTransparencyGroup g) throws IOException { objects[1]++; super.showTransparencyGroup(g); }
+                    @Override protected void showFontGlyph(org.apache.pdfbox.util.Matrix m, org.apache.pdfbox.pdmodel.font.PDFont f, int code, org.apache.pdfbox.util.Vector v) throws IOException {
+                        super.showFontGlyph(m, f, code, v);
+                        String u = Objects.requireNonNullElse(f.toUnicode(code), "");
+                        if (u.isBlank() || !Character.isLetterOrDigit(u.codePointAt(0))) return;
+                        double x = m.getTranslateX(), y = m.getTranslateY();
+                        for (int dx = -2; dx <= 2; dx++) for (int dy = -2; dy <= 2; dy++)
+                            if (held.containsKey((Math.round(x) + dx) * 100_000L + Math.round(y) + dy)) return;
+                        var gs = getGraphicsState();
+                        var clip = gs.getCurrentClippingPath();
+                        var box = clip.getBounds2D();
+                        double em = m.getScalingFactorY();
+                        boolean off = x < origin.getLowerLeftX() - em || x > origin.getUpperRightX() || y < origin.getLowerLeftY() - em || y > origin.getUpperRightY();
+                        how.merge(String.format(Locale.ROOT, "mode %d, alpha %.2f, soft mask %b, %s, clip %s", gs.getTextState().getRenderingMode().intValue(), gs.getNonStrokeAlphaConstant(), gs.getSoftMask() != null,
+                                off ? "off the page" : "on the page", clip.isEmpty() ? "EMPTY" : clip.intersects(x, y, em / 3, em / 3) ? "shows it" : "elsewhere") + String.format(Locale.ROOT, " %.0f x %.0f", box.getWidth(), box.getHeight()), 1, Integer::sum);
+                    }
+                };
             }
-            { setStartPage(page + 1); setEndPage(page + 1); }
-        }.getText(src);
+        }.renderImage(page, 0.5f);
+        System.out.println("forms " + objects[0] + ", transparency groups " + objects[1]);
         how.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(8).forEach(e -> System.out.println("not in the model: " + e.getValue() + " letters, " + e.getKey()));
     }
     /** What a page asks of the browser beyond plain shapes, each with its count: blends, opacities, masks, clips, gradients, and what nests in what. */

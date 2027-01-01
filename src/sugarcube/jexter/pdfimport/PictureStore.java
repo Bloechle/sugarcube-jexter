@@ -285,11 +285,30 @@ final class PictureStore implements AutoCloseable {
             byte[] raw;                      // a chain like [FlateDecode, DCTDecode] holds the JPEG once its outer filters ran
             try (var in = xo.getStream().createInputStream(java.util.List.of(COSName.DCT_DECODE.getName()))) { raw = in.readAllBytes(); }
             if (raw.length < 4 || (raw[0] & 0xFF) != 0xFF || (raw[1] & 0xFF) != 0xD8) return null;
-            return raw;
+            return bare(raw);
         } catch (Exception e) {
             return null;   // anything unexpected → decode it, the slow path is always correct
         }
     }
+    /** A JPEG without what a PDF takes no notice of and a browser obeys: a colour profile of its own (APP2), a camera's orientation (APP1). The
+     *  page's word on a picture is its dictionary's. A cover in DeviceRGB came out dark, its file holding another space. */
+    private static byte[] bare(byte[] jpeg) {
+        var out = new java.io.ByteArrayOutputStream(jpeg.length);
+        out.write(jpeg, 0, 2);
+        int at = 2;
+        while (at + 4 <= jpeg.length && (jpeg[at] & 0xFF) == 0xFF) {
+            int marker = jpeg[at + 1] & 0xFF;
+            if (marker == 0xFF) { at++; continue; }                                  // a fill byte
+            if (marker == 0xDA) break;                                               // the picture itself
+            int end = at + 2 + ((jpeg[at + 2] & 0xFF) << 8 | jpeg[at + 3] & 0xFF);
+            if (marker < 0xC0 || end > jpeg.length || end < at + 4) return jpeg;       // no file to take apart
+            if (marker != 0xE1 && marker != 0xE2) out.write(jpeg, at, end - at);
+            at = end;
+        }
+        out.write(jpeg, at, jpeg.length - at);
+        return out.size() == jpeg.length ? jpeg : out.toByteArray();
+    }
+
     private static boolean travels(PDImageXObject xo) {
         try {
             if (xo.isStencil() || xo.getDecode() != null) return false;
