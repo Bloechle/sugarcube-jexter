@@ -375,6 +375,33 @@ public class PdfSweep {
             v.put(kind, percent(worst));
         }
     }
+    /** The letters PDFBox reads that no glyph of the model stands for where they are, by how they were set. */
+    static void lost(PDDocument src, OCDDocument doc, int page) throws IOException {
+        Map<Long, List<Integer>> held = new HashMap<>();
+        var origin = src.getPage(page).getCropBox();
+        doc.page(page).texts().forEach(t -> { for (var g : t.glyphs()) {
+            var at = t.transform().apply(g.x(), 0);
+            if (g.unicode() != null && !g.unicode().isBlank()) held.computeIfAbsent(Math.round(at.x()) * 100_000L + Math.round(at.y()), k -> new ArrayList<>()).add(g.unicode().codePointAt(0));
+        } });
+        Map<String, Integer> how = new TreeMap<>();
+        new PDFTextStripper() {
+            @Override protected void processTextPosition(org.apache.pdfbox.text.TextPosition t) {
+                String u = Objects.requireNonNullElse(t.getUnicode(), "");
+                if (u.isBlank() || !Character.isLetterOrDigit(u.codePointAt(0))) return;
+                double x = t.getTextMatrix().getTranslateX() + origin.getLowerLeftX(), y = t.getTextMatrix().getTranslateY() + origin.getLowerLeftY();
+                for (int dx = -2; dx <= 2; dx++) for (int dy = -2; dy <= 2; dy++)
+                    if (held.containsKey((Math.round(x) + dx) * 100_000L + Math.round(y) + dy)) return;
+                var gs = getGraphicsState();
+                var clip = gs.getCurrentClippingPath();
+                var shown = clip == null ? null : clip.getBounds2D();
+                how.merge(String.format(Locale.ROOT, "mode %d, alpha %.2f, soft mask %b, clip %s, %s of %.0f pt", gs.getTextState().getRenderingMode().intValue(), gs.getNonStrokeAlphaConstant(), gs.getSoftMask() != null,
+                        clip == null ? "none" : clip.isEmpty() ? "EMPTY" : clip.contains(x + 1, y + 1) ? "round it" : String.format(Locale.ROOT, "elsewhere (%.0f x %.0f)", shown.getWidth(), shown.getHeight()),
+                        t.getFont().getSubType(), t.getFontSizeInPt()), 1, Integer::sum);
+            }
+            { setStartPage(page + 1); setEndPage(page + 1); }
+        }.getText(src);
+        how.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(8).forEach(e -> System.out.println("not in the model: " + e.getValue() + " letters, " + e.getKey()));
+    }
     /** What a page asks of the browser beyond plain shapes, each with its count: blends, opacities, masks, clips, gradients, and what nests in what. */
     static Map<String, Integer> paints(String page) {
         Map<String, Integer> n = new TreeMap<>();
@@ -527,7 +554,7 @@ public class PdfSweep {
             v.put("size", percent(100.0 * once.length / Math.max(1, pdf.length())));
             double worst = doc.pageCount() == back.pageCount() ? 0 : 100;
             int n = Math.min(doc.pageCount(), back.pageCount()), k = Math.min(n, number("pages", 3));
-            for (int i = 0; i < n; i++) if (!words(doc, i).equals(words(back, i))) worst = 100;
+            for (int i = 0; i < n; i++) if (!stored(doc, i).equals(stored(back, i))) worst = 100;
             for (int j = 0; j < k; j++) {
                 int i = k == 1 ? 0 : (int) Math.round(j * (n - 1) / (double) (k - 1));
                 worst = Math.max(worst, differs(OCDRenderer.render(doc.page(i), doc, 72, false), OCDRenderer.render(back.page(i), back, 72, false), 8));
@@ -554,6 +581,12 @@ public class PdfSweep {
         return at;
     }
 
+    /** What a page's paragraphs hold, as they hold it: what a container must give back. */
+    static String stored(OCDDocument doc, int page) {
+        StringBuilder b = new StringBuilder();
+        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).forEach(p -> b.append(OCDIndex.text(p)).append(' '));
+        return b.toString();
+    }
     static String words(OCDDocument doc, int page) {
         StringBuilder b = new StringBuilder();
         for (String p : paragraphs(doc, page)) b.append(p).append(' ');
@@ -1021,6 +1054,7 @@ public class PdfSweep {
         StringBuilder runs = new StringBuilder(), read = new StringBuilder();
         doc.page(i).nodes().flatMap(n -> n.stream()).distinct().filter(sugarcube.jexter.ocd.model.OCDText.class::isInstance).forEach(n -> runs.append(OCDIndex.text(n)));
         read.append(words(doc, i));
+        lost(src, doc, i);
         System.out.printf("letters: PDFBox %d (outside the crop box %d, invisible %d) · the model's runs %d · its paragraphs %d%n", at[0], at[1], at[2], letters(runs), letters(read));
         BufferedImage a = r.renderImage(i, 1f), b = OCDRenderer.render(doc.page(i), doc, 72, false), c = poppler(pdf, i + 1);
         if (c != null) System.out.printf("pixels: model-PDFBox %s, model-poppler %s, PDFBox-poppler %s%n", percent(differs(a, b)), percent(differs(b, c)), percent(differs(a, c)));
