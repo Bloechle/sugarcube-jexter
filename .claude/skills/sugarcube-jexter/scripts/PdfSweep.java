@@ -948,6 +948,7 @@ public class PdfSweep {
 
     /** The container by kind of member, and where writing it again says something else: attributes and figures, never text. */
     static void container(OCDDocument doc, File pdf) throws Exception {
+        Conversion.convert(doc, "md", Map.<String, String>of());               // as the measure does: a conversion must not move the next one
         byte[] once = Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes();
         Map<String, long[]> kinds = new TreeMap<>();
         Map<String, String> a = texts(once, kinds);
