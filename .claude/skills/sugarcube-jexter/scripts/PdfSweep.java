@@ -549,9 +549,9 @@ public class PdfSweep {
     }
     /** What a page's paragraphs say, the fragments of one (§B3, data-flow) together. */
     static List<String> paragraphs(OCDDocument doc, int page) {
-        Map<String, StringBuilder> all = new LinkedHashMap<>();
-        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.isFragment() ? "flow " + p.flow() : String.valueOf(all.size()), k -> new StringBuilder()).append(OCDIndex.text(p)));
-        return all.values().stream().map(StringBuilder::toString).toList();
+        Map<Integer, List<OCDParagraph>> all = new LinkedHashMap<>();
+        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.isFragment() ? p.flow() : -1 - all.size(), k -> new ArrayList<>()).add(p));
+        return all.values().stream().map(f -> f.size() == 1 ? OCDIndex.text(f.getFirst()) : sugarcube.jexter.ocd.analysis.Segmenter.fromParagraphs(doc, f, page).text()).toList();
     }
 
     static String count(String s, String regex) { return String.valueOf(java.util.regex.Pattern.compile(regex).matcher(s).results().count()); }
@@ -1123,11 +1123,13 @@ public class PdfSweep {
     static Map<String, Map<String, String>> read(Path csv) throws IOException {
         Map<String, Map<String, String>> out = new LinkedHashMap<>();
         if (!Files.exists(csv)) return out;
+        List<String> columns = COLUMNS;                                        // its own: a run of an older sweep measured less
         for (String l : Files.readAllLines(csv, StandardCharsets.UTF_8)) {
             List<String> c = split(l);
-            if (c.size() != COLUMNS.size() || c.get(0).equals("id")) continue;
+            if (c.get(0).equals("id")) columns = c;
+            if (c.size() != columns.size() || c.get(0).equals("id")) continue;
             Map<String, String> r = new HashMap<>();
-            for (int i = 0; i < c.size(); i++) r.put(COLUMNS.get(i), c.get(i));
+            for (int i = 0; i < c.size(); i++) r.put(columns.get(i), c.get(i));
             out.put(c.get(0), r);
         }
         return out;

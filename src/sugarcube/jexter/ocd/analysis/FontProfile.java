@@ -84,6 +84,9 @@ public final class FontProfile {
         return isLarger(s) || s.bold() && !body.bold() && Math.abs(s.size() - body.size()) <= SIZE_TOL;
     }
 
+    /** The size most of the text is set in; 0 for a document without text. */
+    double bodySize() { return body == null ? 0 : body.size(); }
+
     /** The heading level {@code s} ranks at among the levels: one under every level set larger. */
     public int rank(Style s) {
         return 1 + (int) level.entrySet().stream().filter(e -> e.getKey().size() > s.size() + SIZE_TOL)

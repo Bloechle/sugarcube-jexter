@@ -172,8 +172,8 @@ loose one (1.2) sit further apart than a letter gap and a space.
   pair of letters between the two is not a space (« Symb ol »).
 - A line with no valley gets no space rather than a guess. A line with too few seams uses the default, but for letters alone, all
   as far from one another and nearer than words are: a short word set wide (« S P O R T »).
-- A font may state one width, too large, for all its letters, each then set back. The line's usual seam is taken for its zero when it
-  is more than a space under it.
+- A font may state one width, too large, for all its letters, each then set back. When a line's usual seam is more than a space under
+  zero, its gaps are measured between the letters' ink.
 - Beside a Chinese or Japanese character no gap is a space. A Hebrew or Arabic line is left as its producer ordered it.
 - Each line ends on a space, unless it ends on a hyphen. The hyphen stays painted and is resolved when the text is
   read out: it is kept when the document writes the compound whole elsewhere (`allers-retours`), dropped when it writes

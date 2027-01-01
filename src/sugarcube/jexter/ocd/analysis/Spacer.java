@@ -142,7 +142,7 @@ public final class Spacer {
      *  per-line tuning and is robust whatever the line holds: one glyph (no seam), one word (every slack tight),
      *  two words or a tab (the space/tab clears the style, kerning never does). */
     private static void spaceLine(OCDDocument doc, List<OCDText> runs) {
-        record G(OCDText run, int idx, double x, double size, double adv, double sw) {}
+        record G(OCDText run, int idx, double x, double size, double adv, double sw, java.awt.geom.Rectangle2D ink) {}
         List<G> gl = new ArrayList<>();
         for (OCDText t : runs) {
             OCDFont f = doc.findFont(t.fontId());
@@ -169,7 +169,7 @@ public final class Spacer {
                 int at = runs.indexOf(t);
                 if (isAccent(g) && (i + 1 < gs.size() ? over(doc, t, i, t, i + 1) : at + 1 < runs.size() && over(doc, t, i, runs.get(at + 1), 0))) continue;   // over its letter: no seam
                 OCDGlyph og = f.glyph(g.gid());
-                gl.add(new G(t, i, t.glyphPageX(g), sz, og == null ? 0 : og.advance(), sw));
+                gl.add(new G(t, i, t.glyphPageX(g), sz, og == null ? 0 : og.advance(), sw, og == null || og.outline() == null ? null : og.outline().getBounds2D()));
             }
         }
         if (gl.size() < 2) return;                                 // one glyph (or none): no seam, no space
@@ -187,9 +187,13 @@ public final class Spacer {
             none[k] = JxText.isSpaceless(a.run().glyphs().get(a.idx()).unicode()) || JxText.isSpaceless(b.run().glyphs().get(b.idx()).unicode());
         }
         double[] read = java.util.stream.IntStream.range(0, ratio.length).filter(k -> !none[k]).mapToDouble(k -> ratio[k]).toArray();
-        double off = overstated(read);
-        for (int k = 0; k < read.length; k++) read[k] -= off;
-        for (int k = 0; k < ratio.length; k++) ratio[k] -= off;
+        if (overstated(read) && gl.stream().allMatch(g -> g.ink() != null)) {       // by the letters' ink then, not by what their face says of them
+            for (int k = 0; k < ratio.length; k++) {
+                G a = gl.get(k), b = gl.get(k + 1);
+                ratio[k] = ((b.x() - a.x()) / a.size() + b.ink().getMinX() - a.ink().getMaxX()) / a.sw();
+            }
+            read = java.util.stream.IntStream.range(0, ratio.length).filter(k -> !none[k]).mapToDouble(k -> ratio[k]).toArray();
+        }
         boolean letters = gl.stream().allMatch(g -> { String u = g.run().glyphs().get(g.idx()).unicode(); return u != null && !u.isEmpty() && Character.isLetter(u.codePointAt(0)); });
         double gate = letters && spelled(read) ? Double.POSITIVE_INFINITY : gate(read);
 
@@ -213,14 +217,13 @@ public final class Spacer {
         });
     }
 
-    /** What a face says too much of every width, as its seams show it, or 0: a program that writes one width for all its letters, then places
-     *  each, sets them some two spaces into one another by that width, and the spaces with them. Where they are is then the line's to say. */
-    private static double overstated(double[] ratio) {
-        if (ratio.length < MIN_SEAMS) return 0;
+    /** Whether a face's widths are false, its seams show it: a program that writes one width for all its letters, then places each, sets them
+     *  some two spaces into one another by that width, and the spaces with them. */
+    private static boolean overstated(double[] ratio) {
+        if (ratio.length < MIN_SEAMS) return false;
         double[] s = ratio.clone();
         java.util.Arrays.sort(s);
-        double usual = median(s, 0, s.length);
-        return usual < -OVERSTATED ? usual : 0;
+        return median(s, 0, s.length) < -OVERSTATED;
     }
     /** × the font space width. Kerned or tight setting never gets there. */
     private static final double OVERSTATED = 1.0;

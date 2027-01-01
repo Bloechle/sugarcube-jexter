@@ -52,6 +52,9 @@ public final class Segmenter {
     /** × line height: a baseline gap wider than the region's body leading by this much is a paragraph
      *  break — the "interline" cut (a kink in otherwise-even leading) that holds same-style paragraphs apart. */
     private static final double INTERLINE_JUMP = 0.35;
+    /** × the line's size: no leading is wider (a typescript's double spacing). A gap alone is its own measure, and a folio far under a one-line caption
+     *  was its second line. */
+    private static final double LOOSEST = 2.4;
     /** × the line's size: the widest baseline gap a display title set over several lines keeps (set solid is 1). */
     private static final double DISPLAY_LEADING = 1.5;
     /** A lead marker's gap must be at least this × the line's own median word space to read as an enumerator. */
@@ -74,6 +77,7 @@ public final class Segmenter {
         public final double boldFrac; // char-weighted bold fraction (heading-vs-body weight signal)
         public final JxRect bounds;          // as its reader sees it: Liner.upright, its block's on the sheet
         final int axis;
+        boolean boldStart, boldEnd;      // the weight its first and its last words are set in
         public final List<String> nodeIds;
         public final boolean enumLead;   // a short lead token followed by a gap ≫ the line's median space (a., Art. 5)
         public final boolean raisedLead; // the first glyph is a superscript above the baseline (¹²³ alinéa/footnote nº)
@@ -199,7 +203,7 @@ public final class Segmenter {
             boolean hard = seg == null
                     || axis(ln) != axis(prev)                        // a different baseline direction is a different block
                     || (lo > 0 && hi / lo >= SIZE_JUMP)               // size change (heading/body boundary)
-                    || (prev != null && prev.bold() != ln.bold())    // weight change (bold heading ↔ body)
+                    || prev.bold() != ln.bold() && !runsOn(prev, ln)   // weight change (bold heading ↔ body), not within a sentence
                     || ln.enumLead                                   // ① short lead + gap ≫ the line's median space (a., Art. 5)
                     || ln.raisedLead                                 // ② superscript lead number (¹²³), NOT centred inline code
                     || item;                                         // ③ a list item opens (Lists: a marker, set off or indented)
@@ -298,6 +302,7 @@ public final class Segmenter {
         for (int i = 0; i < n - 1; i++) { gaps[i] = lines.get(i).yc - lines.get(i + 1).yc; if (gaps[i] > gaps[imax]) imax = i; }
         double sz  = Math.max(lines.get(imax).size, lines.get(imax + 1).size);
         double ref = JxNum.medianExcept(gaps, imax, bodySize > 0 ? leafLeading * Math.max(1, sz / bodySize) : leafLeading);
+        ref = Math.min(ref, LOOSEST * sz);
         if (gaps[imax] - ref <= INTERLINE_JUMP * sz) return List.of(lines);   // homogeneous rhythm → keep whole
         List<List<Line>> r = new ArrayList<>();
         r.addAll(interlineSplit(new ArrayList<>(lines.subList(0, imax + 1)), leafLeading, bodySize));
@@ -389,10 +394,23 @@ public final class Segmenter {
         }
         double[] st = runStyle(doc, runs);                    // [dominant size, bold fraction]
         double[] hs = headSignal(doc, runs);                  // [enumLead, raisedLead]
-        return new Line(new ArrayList<>(runs), JxText.collapse(sb.toString()),
+        Line l = new Line(new ArrayList<>(runs), JxText.collapse(sb.toString()),
                 yc / Math.max(1, runs.size()),
                 st[0], st[1], bounds, axis, ids,
                 hs[0] > 0, hs[1] > 0);
+        List<OCDText> words = runs.stream().filter(t -> t.strippedLength() > 0).toList();
+        if (!words.isEmpty()) { l.boldStart = bold(doc, words.getFirst()); l.boldEnd = bold(doc, words.getLast()); }
+        return l;
+    }
+
+    private static boolean bold(OCDDocument doc, OCDText t) { OCDFont f = doc.findFont(t.fontId()); return f != null && f.isBold(); }
+
+    /** Two lines of one size, one mostly bold and one not, that are one paragraph all the same: the change of weight falls INSIDE a line. A
+     *  paragraph opens on words in bold (« <b>Structure.</b> The model… ») that fill most of its first line, or run over into its second; a
+     *  phrase in bold fills most of a line in its middle. A heading ends bold, and the text under it starts regular. */
+    private static boolean runsOn(Line a, Line b) {
+        if (a.bold()) return a.boldEnd == b.boldStart && (!a.boldEnd || a.bounds.right() >= b.bounds.right() - 2 * b.size);
+        return a.boldEnd == b.boldStart && !(b.boldStart && b.boldFrac > 0.99);
     }
 
     /** Two geometric lead signals for {@link #splitLeaf}, read off the frozen line's glyphs:

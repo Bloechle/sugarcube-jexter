@@ -110,6 +110,7 @@ final class Fixtures {
         FEATURES.put("doc_outline_links", (Whole) Fixtures::outlineLinks);
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
         FEATURES.put("doc_utf8", (Whole) Fixtures::utf8);
+        FEATURES.put("doc_run_in", (Whole) Fixtures::runIn);
         FEATURES.put("doc_secret", (Whole) Fixtures::secret);
         FEATURES.put("doc_covered", (Whole) Fixtures::covered);
         FEATURES.put("doc_traits", (Whole) Fixtures::traits);
@@ -340,13 +341,36 @@ final class Fixtures {
     }
 
     /** Words whose letters are not where their widths say: a short one set wide, and a line of a face that gives every letter one width, too large,
-     *  each then set back by more than half of it. */
+     *  each then set where its drawing ends. */
     private static void setApart(Doc d, PDPageContentStream cs) throws IOException {
         PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
         String line = "one width for all these letters";
-        WORDS.put("text_set_apart", List.of(tj(cs, bold, 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100),
-                tj(cs, boxes(d.pdf, line, 1.0), 12, 20 * MM, H - 80 * MM, line, new int[]{ 350, 350, 350, 350, 350 }, -6.6f, 100)));
+        OCDFont f = new OCDFont("FixtureOneWidth").ascent(0.8).descent(0.2);
+        f.add(new OCDGlyph(0, null, new JxPath(), 1));
+        int gid = 0;
+        for (int cp : line.chars().filter(c -> c != ' ').distinct().toArray()) {
+            double w = drawn(cp);
+            f.add(new OCDGlyph(++gid, Character.toString(cp), new JxPath().move(0.05, 0).line(0.05 + w, 0).line(0.05 + w, 0.6).line(0.05, 0.6).close(), 1));
+            f.map(cp, gid);
+        }
+        f.add(new OCDGlyph(++gid, " ", new JxPath(), 0.25));
+        f.map(' ', gid);
+        PDFont one = PDType0Font.load(d.pdf, new ByteArrayInputStream(JxFont.toOtf(f)));
+        cs.beginText();
+        cs.setFont(one, 12);
+        float x = 20 * MM;
+        for (char c : line.toCharArray()) {
+            if (c == ' ') { x += 12 * 0.25f; continue; }
+            cs.setTextMatrix(org.apache.pdfbox.util.Matrix.getTranslateInstance(x, H - 80 * MM));
+            cs.showText(String.valueOf(c));
+            x += 12 * (float) (drawn(c) + 0.06);
+        }
+        cs.endText();
+        WORDS.put("text_set_apart", List.of(tj(cs, bold, 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100), line));
     }
+
+    /** How wide a letter of that face is drawn, in em: an « l » is no « w ». */
+    private static double drawn(int c) { return "fijlrt".indexOf(c) >= 0 ? 0.15 : "mw".indexOf(c) >= 0 ? 0.65 : 0.4; }
 
     /** A font for scripts Liberation lacks: one box glyph per character, compiled by the engine. */
     private static PDType0Font boxes(PDDocument pdf, String chars, double advance) throws IOException {
@@ -578,6 +602,37 @@ final class Fixtures {
             cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(200, 120), 0.88f), x + 40, y - 90, 150, 90);
             y -= 120;
             text(cs, f, 11, x, y, "The ledger is kept in the lighthouse to this day, and visitors may read it on Sundays."); y -= 14;
+        }
+    }
+
+    /**
+     * What holds a paragraph together: one that opens on words in bold filling most of its first line; one set looser than the page's
+     * small type is tall, so that its leading passed for a break. And a picture larger than the frame it is seen through, with a
+     * caption of five lines in smaller type under it, which the picture's hidden half lies over.
+     */
+    private static void runIn(Doc d) throws IOException {
+        PDFont f = d.sans(), b = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
+        float x = 20 * MM, y = H - 30 * MM, col = 120 * MM;
+        try (var cs = d.page(A4)) {
+            runIn(cs, y, b, "The lamp room, its stair and its keeper.", f, "  Nobody"); y -= 14;
+            text(cs, f, 11, x, y, "climbs there after dark but the keeper himself, who counts"); y -= 14;
+            text(cs, f, 11, x, y, "every step aloud."); y -= 40;
+            for (String l : new String[] { "The loose page was typed on an old machine whose lines", "stand so far apart that a reader may write between two of",
+                    "them, and the keeper did so every evening of the long winter", "until no white was left on it and the last words ran down", "along the margin." }) {
+                if (l.startsWith("along")) text(cs, f, 11, x, y, l); else justified(cs, f, 11, x, y, l, col);
+                y -= 21;
+            }
+            y -= 20;
+            cs.saveGraphicsState();
+            cs.addRect(x + 40, y - 110, 176, 110);
+            cs.clip();
+            cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(256, 320), 0.88f), x + 40, y - 220, 176, 220);
+            cs.restoreGraphicsState();
+            y -= 124;
+            for (String l : new String[] { "The stair in the year of the storm, drawn by the", "second keeper from memory, with the door that", "was walled up later, the lamp still unlit, the two",
+                    "dogs asleep on the landing and, far below, the", "boat that never came back." }) { text(cs, f, 8, x + 40, y, l); y -= 9.5f; }
+            y -= 40;
+            for (int i = 0; i < 6; i++) { text(cs, f, 7, x, y, (i + 1) + ") A note of the keeper, number " + "one two three four five six".split(" ")[i] + "."); y -= 12; }
         }
     }
 

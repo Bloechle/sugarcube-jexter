@@ -2088,6 +2088,11 @@ public final class Gates {
             String md = new String(to(src, "md"), StandardCharsets.UTF_8);
             for (String w : List.of("Keeper", "Bruno", "1988", "15")) if (!md.contains(w)) { bad.add("the table's words are not read: " + w); break; }
         }
+        if (name.startsWith("doc_run_in")) {
+            for (String whole : List.of("keeper\\.(?:</strong>)?\\s*Nobody climbs there after dark but the keeper himself, who counts every step aloud\\.",
+                    "The loose page was typed on an old machine .* along the margin\\.", "<figcaption>The stair in the year of the storm, .* boat that never came back\\.</figcaption>"))
+                if (!java.util.regex.Pattern.compile(whole).matcher(book).find()) bad.add("not read as one: " + whole);
+        }
         if (name.startsWith("doc_captions")) {
             var figs = java.util.regex.Pattern.compile("(?s)<figure[^>]*>(.*?)</figure>").matcher(book);
             List<String> caps = new ArrayList<>();

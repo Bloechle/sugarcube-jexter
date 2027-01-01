@@ -194,6 +194,7 @@ public final class XYCut {
         Valley hV = deepestValley(screened(profile(items, region, true), region, m.screens), m.minHGap);
         Valley vV = deepestValley(profile(items, region, false), m.minVGap);
         double hd = hV != null ? hV.depth : 0, vd = vV != null ? vV.depth : 0;
+        if (hd > MIN_VALLEY_DEPTH && vd <= MIN_VALLEY_DEPTH && (hV = pastLeading(items, hV, m)) == null) { leaves.add(rows(items)); return; }
         if (hd >= vd && hd > MIN_VALLEY_DEPTH) {
             List<Item<T>> top = new ArrayList<>(), bottom = new ArrayList<>();
             for (Item<T> it : items) (it.cy > hV.cut ? top : bottom).add(it);
@@ -210,6 +211,42 @@ public final class XYCut {
         }
         if (headed(items, m, leaves)) return;
         leaves.add(rows(items));
+    }
+
+    /** How far apart, as a share, two whites between a text's lines may be. */
+    private static final double EVEN = 0.35;
+    /** × a line's height: no text leaves more white than this between its lines; a contents page does, between its entries. */
+    private static final double LOOSEST = 1.0;
+    /** × the text's line: the narrowest measure of running text, and how near its edges its lines start and end. */
+    private static final double MEASURE = 15, EDGE = 1;
+
+    /** The row cut {@code cut} of one column, or a better one where it falls on a text's leading. The least row gap is the small type's on the page (its
+     *  notes'), and a text set with more white than that between its lines fell apart, a paragraph a line. Four lines or more, the same white between
+     *  them and less than they are tall, two in three reaching the measure, are running text: what parts them is no cut. The widest gap elsewhere is,
+     *  and with none the column is one ({@code null}). */
+    private static <T> Valley pastLeading(List<Item<T>> items, Valley cut, Metrics m) {
+        int n = items.size();
+        if (n < 4) return cut;
+        List<Item<T>> by = new ArrayList<>(items);
+        by.sort(Comparator.comparingDouble((Item<T> it) -> -it.b.maxY()));
+        double[] white = new double[n - 1];
+        for (int i = 0; i + 1 < n; i++) white[i] = by.get(i).b.y() - by.get(i + 1).b.maxY();
+        boolean[] leading = new boolean[n - 1];
+        for (int i = 0, j; i < n - 1; i = Math.max(j, i + 1)) {
+            j = i;
+            while (j < n - 1 && white[j] > 0 && Math.abs(white[j] - white[i]) <= EVEN * white[i] && Math.abs(by.get(j + 1).b.x() - by.get(i + 1).b.x()) <= EDGE * m.line) j++;
+            if (j - i < 3 || white[i] < m.minHGap || white[i] > LOOSEST * by.get(i).b.height()) continue;
+            JxRect run = bbox(by.subList(i, j + 1));
+            long full = by.subList(i, j + 1).stream().filter(it -> it.b.right() >= run.right() - EDGE * m.line).count();
+            if (run.width() >= MEASURE * m.line && 3 * full >= 2 * (j - i + 1)) java.util.Arrays.fill(leading, i, j, true);
+        }
+        int at = 0, widest = -1;
+        while (at < n - 2 && by.get(at + 1).b.maxY() > cut.cut) at++;
+        if (!leading[at]) return cut;
+        for (int i = 0; i < n - 1; i++) if (!leading[i] && white[i] >= m.minHGap && (widest < 0 || white[i] > white[widest])) widest = i;
+        if (widest < 0) return null;
+        cut.cut = (by.get(widest).b.y() + by.get(widest + 1).b.maxY()) / 2;
+        return cut;
     }
 
     /** A vertical gap is no gutter when one side is ONE line that goes on a line of the other side — the same

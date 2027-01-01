@@ -78,7 +78,7 @@ public final class Figures {
     static final int    SCATTER    = 5;      // …and this many crumbs on one page are one drawing the text cut apart
 
     /** A thing on the page in reading order: a block of text, or a picture. */
-    private record Token(int page, OCDNode node, boolean picture) {}
+    private record Token(int page, OCDNode node, boolean picture, JxRect ink) {}
 
     /** Place the body's pictures as FIGUREs in the document's non-tagged structures; {@code tables} are the boxes
      *  of the tables {@link Tables} placed, per page index — their rules, bands and shading are no picture. */
@@ -115,12 +115,12 @@ public final class Figures {
             if (doc.hides(n)) continue;
             if (scanned && n instanceof OCDImage) continue;         // a piece of the page's own picture
             if (!(n instanceof OCDParagraph || n instanceof OCDText) && inTable(n, tables)) continue;
-            if (n instanceof OCDParagraph || n instanceof OCDText) add(page, n, false, tokens, where);
-            else if (n instanceof OCDGraphic g) { if (shows(p, g, repeats)) add(page, g, true, tokens, where); }
+            if (n instanceof OCDParagraph || n instanceof OCDText) add(doc, page, n, false, tokens, where);
+            else if (n instanceof OCDGraphic g) { if (shows(p, g, repeats)) add(doc, page, g, true, tokens, where); }
             else if (n instanceof OCDImage im) {
                 String c = content(doc, im);
                 boolean tiled = copies.getOrDefault(c, 0) >= REPEATS;
-                if (shows(p, im, repeats) && (!tiled || once.add(c))) add(page, im, true, tokens, where);
+                if (shows(p, im, repeats) && (!tiled || once.add(c))) add(doc, page, im, true, tokens, where);
             }
             else if (n instanceof OCDGroup g) walk(doc, page, g.children(), tokens, where, repeats, copies, once, tables);   // a wrapper: what it holds
         }
@@ -146,10 +146,17 @@ public final class Figures {
         return (b == null ? "ref:" + im.resourceRef() : b.length + ":" + java.util.Arrays.hashCode(b)) + (im.hasMask() ? " " + im.maskRef() : "");
     }
 
-    private static void add(int page, OCDNode n, boolean picture, List<Token> tokens, Map<String, Integer> where) {
+    private static void add(OCDDocument doc, int page, OCDNode n, boolean picture, List<Token> tokens, Map<String, Integer> where) {
         int at = tokens.size();
-        tokens.add(new Token(page, n, picture));
+        tokens.add(new Token(page, n, picture, shown(doc.page(page), n)));
         n.stream().forEach(d -> { if (d.id() != null) where.put(key(page, d.id()), at); });
+    }
+
+    /** What shows of a node: its ink, within its clip. A picture hung larger than its frame reached over the caption and the text around. */
+    private static JxRect shown(OCDPage page, OCDNode n) {
+        var clip = page.clip(n.clipId());
+        JxRect ink = n.ink();
+        return clip == null || clip.path() == null || ink.isEmpty() ? ink : ink.intersection(JxRect.of(clip.path().getBounds2D()));
     }
 
     /** A picture drawn within a table: its rules, bands or shading. */
@@ -214,7 +221,8 @@ public final class Figures {
         Map<OCDStructNode, Integer> leading = new IdentityHashMap<>();   // figures already put first in a container
         java.util.Set<Integer> headings = new java.util.HashSet<>();     // what the structure reads as a heading
         for (Entry e : entries) if (e.node.type() == OCDStructNode.Type.HEADING) headings.addAll(e.reads);
-        for (Region r : regions(doc, tokens, present, headings, FontProfile.of(doc))) {
+        FontProfile profile = FontProfile.of(doc);
+        for (Region r : regions(doc, tokens, present, headings, profile)) {
             java.util.SortedSet<Integer> region = r.tokens();
             int at = region.first();                                     // the first thing it holds
             int page = tokens.get(at).page();
@@ -228,7 +236,7 @@ public final class Figures {
             for (OCDNode g : r.reach()) fig.addRef(page, g.id());
             if (made == null) made = after(fig, at, entries, root, leading);
             entries.add(made);
-            caption(made, r, tokens, entries);
+            caption(made, r, tokens, entries, profile.bodySize());
         }
     }
 
@@ -249,17 +257,17 @@ public final class Figures {
      *  lines of a caption that read as several paragraphs (a formula cut out of it) go with it while each is set
      *  right under the one before. Text on both sides: the nearer one. Geometry only, no « Figure » or
      *  « Abbildung »: the words say nothing here. */
-    private static void caption(Entry fig, Region r, List<Token> tokens, List<Entry> entries) {
+    private static void caption(Entry fig, Region r, List<Token> tokens, List<Entry> entries, double body) {
         List<OCDStructNode> kids = fig.parent.children();
         int at = kids.indexOf(fig.node);
         if (at < 0) return;
         JxRect box = JxRect.EMPTY;
         int page = tokens.get(r.tokens().first()).page();
-        for (int i : r.tokens()) box = box.union(tokens.get(i).node().ink());
+        for (int i : r.tokens()) box = box.union(tokens.get(i).ink());
         for (OCDNode g : r.reach()) box = box.union(g.ink());
-        List<Entry> under = side(kids, at, 1, box, page, tokens, entries), over = side(kids, at, -1, box, page, tokens, entries);
+        List<Entry> under = side(kids, at, 1, box, page, tokens, entries, body), over = side(kids, at, -1, box, page, tokens, entries, body);
         List<Entry> took = under.isEmpty() ? over : over.isEmpty() ? under
-                : gap(under.get(0), box, 1, tokens, page) <= gap(over.get(0), box, -1, tokens, page) ? under : over;   // the nearer side
+                : gap(under.get(0), box, 1, tokens, page, body) <= gap(over.get(0), box, -1, tokens, page, body) ? under : over;   // the nearer side
         OCDStructNode caption = null;                               // ONE caption: its pieces' words joined in it
         for (Entry e : took) {
             kids.remove(e.node);
@@ -270,7 +278,7 @@ public final class Figures {
     }
 
     /** The caption on one side of the figure ({@code step} 1: read after it, under it; −1: read before it, over it). */
-    private static List<Entry> side(List<OCDStructNode> kids, int at, int step, JxRect box, int page, List<Token> tokens, List<Entry> entries) {
+    private static List<Entry> side(List<OCDStructNode> kids, int at, int step, JxRect box, int page, List<Token> tokens, List<Entry> entries, double body) {
         List<Entry> took = new ArrayList<>();
         JxRect edge = box;
         int lines = 0;
@@ -278,7 +286,8 @@ public final class Figures {
             Entry e = entryOf(kids.get(k), entries);
             if (e == null || e.node.type() != OCDStructNode.Type.PARAGRAPH || !e.node.children().isEmpty()) break;
             if (e.reads.stream().anyMatch(i -> tokens.get(i).picture())) continue;              // words drawn in a picture: its labels, past them
-            Caption c = Caption.of(e, tokens, page);
+            Caption c = Caption.of(e, tokens, page, body);
+            if (c != null && edge == box && box.contains(c.ink)) continue;                      // words within the drawing, several lines of them: past them too
             if (c != null && edge == box && c.lines == 1                                       // a label left on the drawing's edge: past it
                     && box.inflate(LABEL_EDGE * c.size, LABEL_EDGE * c.size).contains(c.ink.cx(), c.ink.cy())) continue;
             if (c == null || !c.against(edge, box, step, edge != box) || (lines += c.lines) > CAPTION_LINES) break;
@@ -289,8 +298,8 @@ public final class Figures {
         return took;
     }
 
-    private static double gap(Entry e, JxRect box, int step, List<Token> tokens, int page) {
-        Caption c = Caption.of(e, tokens, page);
+    private static double gap(Entry e, JxRect box, int step, List<Token> tokens, int page, double body) {
+        Caption c = Caption.of(e, tokens, page, body);
         return c == null ? Double.MAX_VALUE : step > 0 ? box.y() - c.ink.maxY() : c.ink.y() - box.maxY();
     }
 
@@ -301,18 +310,20 @@ public final class Figures {
 
     /** A paragraph read as a caption candidate: its ink, its text size and its line count — all on one page. */
     private record Caption(JxRect ink, double size, int lines) {
-        static Caption of(Entry e, List<Token> tokens, int page) {
+        static Caption of(Entry e, List<Token> tokens, int page, double body) {
             JxRect ink = JxRect.EMPTY;
             double size = 0;
             int lines = 0;
+            boolean copy = false;                                     // as tall as a column of copy: a caption only in a type smaller than the text's
             for (int i : e.reads) {
                 Token t = tokens.get(i);
-                if (t.page() != page || t.picture() || isCopy(t.node())) return null;
-                ink = ink.union(t.node().ink());
+                if (t.page() != page || t.picture()) return null;
+                copy |= isCopy(t.node());
+                ink = ink.union(t.ink());
                 lines += (int) t.node().stream().filter(n -> n instanceof OCDBreak).count() + 1;
                 for (OCDText x : t.node().stream().filter(OCDText.class::isInstance).map(OCDText.class::cast).toList()) size = Math.max(size, x.fontSize());
             }
-            return ink.isEmpty() || size <= 0 ? null : new Caption(ink, size, lines);
+            return ink.isEmpty() || size <= 0 || copy && size > body - 0.4 ? null : new Caption(ink, size, lines);
         }
 
         /** Set against {@code edge} (the picture, or the caption's piece above it: {@code goesOn}, then at a line's
@@ -345,14 +356,14 @@ public final class Figures {
             int page = e.getKey();
             List<OCDNode> glue = glue(doc, page, tokens);
             List<JxRect> drawn = new ArrayList<>();                       // all the page draws: pictures and loose pieces
-            for (int i : e.getValue()) drawn.add(tokens.get(i).node().ink());
+            for (int i : e.getValue()) drawn.add(tokens.get(i).ink());
             for (OCDNode g : glue) drawn.add(g.ink());
             List<JxRect> body = new ArrayList<>(), heads = new ArrayList<>();
             List<Integer> labels = new ArrayList<>();
             for (int i = 0; i < tokens.size(); i++) {
                 Token t = tokens.get(i);
                 if (t.picture() || t.page() != page) continue;
-                JxRect r = t.node().ink();
+                JxRect r = t.ink();
                 if (isCopy(t.node()) || isBody(t.node()) && !onDrawing(t.node(), drawn)) body.add(r);
                 else if (headings.contains(i) || t.node().hasRole() && t.node().role().startsWith("heading-") || display(t.node(), profile, doc)) heads.add(r);
                 else labels.add(i);
@@ -361,7 +372,7 @@ public final class Figures {
             List<List<OCDNode>> bound = new ArrayList<>();
             List<JxRect> boxes = new ArrayList<>();
             for (int i : e.getValue()) {
-                JxRect ink = tokens.get(i).node().ink();                    // behind body copy, or a heading alone: a frame
+                JxRect ink = tokens.get(i).ink();                    // behind body copy, or a heading alone: a frame
                 if (frames(ink, body) || frames(ink, heads) && !holdsLabel(ink, labels, tokens)) continue;
                 groups.add(new java.util.TreeSet<>(List.of(i))); bound.add(new ArrayList<>()); boxes.add(ink);
             }
@@ -377,7 +388,7 @@ public final class Figures {
                 }
                 for (var it = labels.iterator(); it.hasNext(); ) {         // a label touching two pieces binds them;
                     int i = it.next();                                      // touching one, it may be its caption: it stays
-                    JxRect r = tokens.get(i).node().ink();
+                    JxRect r = tokens.get(i).ink();
                     List<Integer> near = new ArrayList<>();
                     for (int k = 0; k < groups.size(); k++) if (near(boxes.get(k), r)) near.add(k);
                     if (near.size() < 2) continue;
@@ -393,7 +404,7 @@ public final class Figures {
                 grew = false;                                               // with no body text between them are one drawing —
                 List<JxRect> apart = new ArrayList<>(body);                 // nor a caption: short text on no piece, beside one
                 for (int i : labels) {
-                    JxRect r = tokens.get(i).node().ink();
+                    JxRect r = tokens.get(i).ink();
                     if (boxes.stream().noneMatch(x -> !x.intersection(r.inflate(-HUG, -HUG)).isEmpty())) apart.add(r);
                 }
                 for (int a = 0; a < groups.size() && !grew; a++)
@@ -402,18 +413,18 @@ public final class Figures {
             }
             for (var it = labels.iterator(); it.hasNext(); ) {             // a symbol or a number beside a drawing (an axis' « x »,
                 int i = it.next();                                          // a tick's « -4 ») is its label too: no caption is that short
-                JxRect r = tokens.get(i).node().ink();
+                JxRect r = tokens.get(i).ink();
                 if (!isMark(tokens.get(i).node()) || body.stream().anyMatch(b -> Math.abs(b.x() - r.x()) < MARK_FLUSH && !within(b, r, 0))) continue;
                 for (int k = 0; k < groups.size(); k++)
                     if (near(boxes.get(k), r) && clear(boxes.get(k).union(r), body)) { groups.get(k).add(i); boxes.set(k, boxes.get(k).union(r)); it.remove(); break; }
             }
             for (int k = 0; k < groups.size(); k++)                       // the short text over a region is its labels
                 for (int i : labels)
-                    if (!boxes.get(k).intersection(tokens.get(i).node().ink().inflate(-HUG, -HUG)).isEmpty()) groups.get(k).add(i);
+                    if (!boxes.get(k).intersection(tokens.get(i).ink().inflate(-HUG, -HUG)).isEmpty()) groups.get(k).add(i);
             scatter(groups, bound, boxes, tokens, doc.page(page).effectiveBox());
             for (int k = 0; k < groups.size(); k++) {
                 JxRect own = JxRect.EMPTY;
-                for (int i : groups.get(k)) own = own.union(tokens.get(i).node().ink());
+                for (int i : groups.get(k)) own = own.union(tokens.get(i).ink());
                 List<OCDNode> reach = new ArrayList<>();
                 for (OCDNode g : bound.get(k)) if (!within(own, g.ink(), 0)) { reach.add(g); own = own.union(g.ink()); }
                 out.add(new Region(groups.get(k), reach));
@@ -472,7 +483,7 @@ public final class Figures {
     }
 
     private static boolean holdsLabel(JxRect picture, List<Integer> labels, List<Token> tokens) {
-        for (int i : labels) if (within(picture, tokens.get(i).node().ink(), 0)) return true;
+        for (int i : labels) if (within(picture, tokens.get(i).ink(), 0)) return true;
         return false;
     }
 
