@@ -3,12 +3,16 @@
  * hangs, the text lost, the pixels that differ, what the structure became. One CSV line a document, then a report short
  * enough for an agent to start from, compared with the build last accepted.
  *
- *   node nimbus-jexter.cjs --run=sweep [--n=300] [--from=<library>] [--accept] [--fresh] [--base=<commit>]
+ *   node nimbus-jexter.cjs --run=sweep [--n=300] [--new=<wave>] [--from=<library>] [--accept] [--fresh] [--base=<commit>]
  *
  *
  * THE LIBRARY is a folder of PDFs in sub-folders. Without --from: JEXTER_LIBRARY, else the first drive holding
  * PDF-library/_index.csv — an external disk changes its letter, not its content. --n documents are drawn from it, the same
  * ones every time: one sub-folder after the other, so no producer fills the sample.
+ *
+ * NEW ONES: --new=1 draws the next --n documents after the base's, --new=2 those after, and so on: never seen, and the same
+ * again once the fix is written. Measure the wave BEFORE the fix, then the wave and the base after it (--base=<commit> names the run
+ * before). --keep-in-base=<id>,… adds documents that showed a defect to the base for good.
  *
  * TWO LOTS, by the hash of the document's path: « tune » is what a fix may be worked on; « held » (a third) is told as
  * totals only, never by document. A rule that helps the first and harms the second was learnt on its documents.
@@ -30,12 +34,20 @@
  *   trip          the OCD container written and read back: the worst page's % of pixels (> 8 on a channel: it is our own render
  *                 twice), 100 when a page reads other words
  *   drift         members that differ when what was read is written again: write(read(x)) = x says 0
+ *   cut           % of our words that neither PDFBox nor poppler reads on that page: two glued, or one cut
+ *   mixed         % of the pairs of words that follow each other in one of our paragraphs, and in neither of the two: lines of two
+ *                 columns read as one, a line in the wrong place. Both empty without pdftotext, and where letters are few
+ *   web           the container's page in a real browser against the model's render: what a viewer shows and our own reader
+ *                 cannot see. Both drawn at 144 dpi and halved, so that two rasterizers' edges agree
+ *   fixed         the same for the fixed-layout EPUB. Both empty without a Chromium (JEXTER_BROWSER, else Chrome or Edge where
+ *                 they install themselves), or when the document has used two thirds of its time
  *   size          the container, in % of the PDF
  *   heads, rows, items, figures, words   what the Markdown says: a move here is to be read, not a fault by itself
  *
  * --explain=<id>[,<id>] says WHERE a document of the « tune » lot fails, in facts that quote nothing: each worst page, the
  * code points lost and added with their counts, its fonts, what its stream uses, the boxes that differ and the nodes there.
  * It opens on the container: what each kind of member weighs, and what a second writing says otherwise; --container stops there.
+ * --keep=<folder> keeps the browser's pages and the model's there as pictures, for who may look at the document.
  * --profile instead says where its TIME goes: each step's seconds, and the methods found at work, ours and the innermost.
  * A step over --limit seconds is stopped at its next checkpoint.
  *
@@ -78,8 +90,8 @@ import java.util.stream.Stream;
 public class PdfSweep {
 
     static final List<String> COLUMNS = List.of("id", "lot", "group", "status", "pages", "seconds", "lost", "added", "model", "pdf", "blind", "shared",
-            "trip", "drift", "size", "heads", "rows", "items", "figures", "words", "error", "path");
-    static final List<String> SCORES = List.of("lost", "added", "model", "pdf", "blind", "trip", "drift");
+            "trip", "drift", "cut", "mixed", "web", "fixed", "size", "heads", "rows", "items", "figures", "words", "error", "path");
+    static final List<String> SCORES = List.of("lost", "added", "model", "pdf", "blind", "trip", "drift", "cut", "mixed", "web", "fixed");
     /** How much worse than the base is worse: below, it is anti-aliasing. In points of %. */
     static final double WORSE = 0.2;
 
@@ -90,7 +102,7 @@ public class PdfSweep {
     public static void main(String[] args) throws Exception {
         System.setOut(new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8));
         for (String a : args) {
-            if (!a.matches("--(n|explain|container|profile|from|accept|fresh|base|limit|pages|most|threads|lab|worker)(=.*)?")) { System.err.println("unknown: " + a); System.exit(2); }
+            if (!a.matches("--(n|new|keep-in-base|explain|keep|container|profile|from|accept|fresh|base|limit|pages|most|threads|lab|worker)(=.*)?")) { System.err.println("unknown: " + a); System.exit(2); }
             int eq = a.indexOf('=');
             ARGS.put(eq < 0 ? a.substring(2) : a.substring(2, eq), eq < 0 ? "" : a.substring(eq + 1));
         }
@@ -109,13 +121,25 @@ public class PdfSweep {
                 else if (lot(id).equals("held")) System.out.println(id + ": held out, never looked at");
                 else explain(id, library.resolve(paths.get(id)).toFile());
             }
-            return;
+            System.exit(0);                                                    // the browser's threads would hold the JVM
         }
         if (ARGS.containsKey("fresh") || unsure) Files.deleteIfExists(csv);
 
-        List<Path> sample = sample(library, number("n", 300));
+        Path kept = lab.resolve("kept.txt");                                   // ids only
+        Set<String> more = new TreeSet<>(Files.exists(kept) ? Files.readAllLines(kept) : List.of());
+        if (ARGS.containsKey("keep-in-base")) {
+            more.addAll(List.of(arg("keep-in-base", "").split(",")));
+            Files.write(kept, more);
+            System.out.println("kept in the base: " + more.size());
+            return;
+        }
+        int n = number("n", 300), wave = number("new", 0);
+        List<Path> sample = sample(library, wave > 0 ? n * (wave + 1) : more.isEmpty() ? n : Integer.MAX_VALUE);
+        if (wave > 0) sample = sample.subList(Math.min(n * wave, sample.size()), sample.size());
+        else if (sample.size() > n) { List<Path> rest = sample.subList(n, sample.size()); sample = new ArrayList<>(sample.subList(0, n)); for (Path p : rest) if (more.contains(id(library, p))) sample.add(p); }
         Map<String, Map<String, String>> done = read(csv);
-        List<Path> todo = sample.stream().filter(p -> !done.containsKey(id(library, p))).toList();
+        List<Path> drawn = sample;
+        List<Path> todo = drawn.stream().filter(p -> !done.containsKey(id(library, p))).toList();
         System.out.printf("engine %s · %d documents of the library, %d already measured%n", build, sample.size(), sample.size() - todo.size());
         if (!todo.isEmpty()) measure(library, todo, csv);
 
@@ -227,7 +251,7 @@ public class PdfSweep {
         Child() throws IOException {
             List<String> c = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx2g", "-Djava.awt.headless=true",
                     "-cp", System.getProperty("java.class.path"), SOURCE, "--worker",
-                    "--pages=" + number("pages", 3), "--most=" + number("most", 150)));
+                    "--pages=" + number("pages", 3), "--most=" + number("most", 150), "--limit=" + number("limit", 120)));
             process = new ProcessBuilder(c).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             to = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
             Thread t = new Thread(() -> {
@@ -238,7 +262,7 @@ public class PdfSweep {
             });
             t.setDaemon(true);
             t.start();
-            Runtime.getRuntime().addShutdownHook(new Thread(process::destroyForcibly));
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> end(process)));
         }
         String ask(String path, int seconds) throws Exception {
             try { to.write(path); to.newLine(); to.flush(); } catch (IOException e) { return null; }
@@ -246,7 +270,14 @@ public class PdfSweep {
             if (a != null && a.isEmpty()) process.waitFor(5, TimeUnit.SECONDS);
             return a == null ? null : a.orElse(null);
         }
-        @Override public void close() { process.destroyForcibly(); }
+        @Override public void close() { end(process); }
+    }
+
+    /** A process and those it started: a browser outlives the child that opened it. */
+    static void end(Process p) {
+        List<ProcessHandle> all = p.descendants().toList();
+        p.destroyForcibly();
+        all.forEach(ProcessHandle::destroyForcibly);
     }
 
     // ── the child ──
@@ -266,7 +297,7 @@ public class PdfSweep {
     static Map<String, String> one(File pdf) {
         Map<String, String> v = new TreeMap<>();
         String step = "open";
-        long t0 = System.nanoTime();
+        long t0 = System.nanoTime(), start = t0;
         try (PDDocument src = Loader.loadPDF(pdf)) {
             int n = src.getNumberOfPages();
             v.put("pages", String.valueOf(n));
@@ -286,15 +317,19 @@ public class PdfSweep {
             step = "ocd";
             trip(doc, pdf, v);
             step = "epub";
-            Conversion.convert(doc, "epub", Map.<String, String>of());
+            byte[] book = Conversion.convert(doc, "epub", Map.<String, String>of()).bytes();
             step = "pdf";
             byte[] written = Conversion.convert(doc, "pdf", Map.<String, String>of()).bytes();
             v.put("status", "ok");                                             // the engine did its work: what follows only measures it
             StringBuilder mine = new StringBuilder();
             for (int i = 0; i < doc.pageCount(); i++) mine.append(words(doc, i));
             try { letters(new OnPage(true).getText(src), new OnPage(false).getText(src), mine.toString(), v); } catch (OutOfMemoryError e) { v.put("error", "reference text: OutOfMemoryError"); }
+            step = "segments";
+            segments(pdf, src, doc, v, null);
             step = "pixels";
             pixels(pdf, src, doc, written, v);
+            step = "browser";
+            if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) browser(doc, book, v, null);
         } catch (InvalidPasswordException e) {
             v.put("status", "locked");
         } catch (Throwable e) {
@@ -302,6 +337,160 @@ public class PdfSweep {
             v.put("error", step + ": " + e.getClass().getSimpleName() + where(e));  // never the message: it may quote the document
         }
         return v;
+    }
+
+    /** The two books a browser shows, page by page against the model's render; with {@code said}, each page's figure and where. */
+    static void browser(OCDDocument doc, byte[] book, Map<String, String> v, PrintStream said) throws Exception {
+        Browser b = Browser.get();
+        if (b == null) return;
+        int n = doc.pageCount(), k = Math.min(n, number("pages", 3));
+        for (String kind : List.of("web", "fixed")) {
+            Map<String, byte[]> members = new HashMap<>();
+            try (var in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(kind.equals("web") ? Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes() : book))) {
+                for (java.util.zip.ZipEntry e; (e = in.getNextEntry()) != null; ) members.put(e.getName(), in.readAllBytes());
+            }
+            double worst = 0;
+            for (int j = 0; j < k; j++) {
+                int i = k == 1 ? 0 : (int) Math.round(j * (n - 1) / (double) (k - 1));
+                BufferedImage ours = half(OCDRenderer.render(doc.page(i), doc, 144, kind.equals("fixed")));      // the fixed page paints its fields
+                int turn = kind.equals("web") ? Math.floorMod(doc.page(i).rotation(), 360) / 90 : 0;            // the container states the turn, its viewer makes it
+                int w = ours.getWidth(), h = ours.getHeight();
+                if (w < 32 || h < 32) continue;                                 // under what a browser's window can be
+                BufferedImage shot = b.shot(members, String.format("OEBPS/pages/page-%03d.xhtml", i + 1), turn % 2 == 0 ? w : h, turn % 2 == 0 ? h : w);
+                if (shot == null) { v.merge("error", kind + ": no picture", (x, y) -> x + "; " + y); return; }
+                shot = half(shot);
+                for (int t = 0; t < turn; t++) shot = quarter(shot);
+                double d = differs(ours, shot);
+                worst = Math.max(worst, d);
+                if (said != null) {
+                    said.println(kind + " page " + (i + 1) + "  " + percent(d) + " %  " + cells(ours, shot));
+                    if (arg("keep", null) instanceof String at) { ImageIO.write(ours, "png", new File(at, "p" + (i + 1) + "-model.png")); ImageIO.write(shot, "png", new File(at, "p" + (i + 1) + "-" + kind + ".png")); }
+                }
+            }
+            v.put(kind, percent(worst));
+        }
+    }
+    /** A quarter turn, clockwise. */
+    static BufferedImage quarter(BufferedImage a) {
+        BufferedImage o = new BufferedImage(a.getHeight(), a.getWidth(), BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < a.getHeight(); y++) for (int x = 0; x < a.getWidth(); x++) o.setRGB(a.getHeight() - 1 - y, x, a.getRGB(x, y));
+        return o;
+    }
+    /** Where two renders differ: the page in 8 x 12 cells, with both mean colours. */
+    static String cells(BufferedImage a, BufferedImage b) {
+        int cw = Math.max(1, a.getWidth() / 8), ch = Math.max(1, a.getHeight() / 12);
+        List<String> out = new ArrayList<>();
+        for (int y = 0; y + ch <= Math.min(a.getHeight(), b.getHeight()); y += ch) for (int x = 0; x + cw <= Math.min(a.getWidth(), b.getWidth()); x += cw) {
+            double d = differs(a.getSubimage(x, y, cw, ch), b.getSubimage(x, y, cw, ch));
+            if (d > 2) out.add(String.format(Locale.ROOT, "%d,%d %.0f%% (%s -> %s)", x, y, d, mean(a, x, y, cw, ch), mean(b, x, y, cw, ch)));
+        }
+        return out.stream().limit(8).toList() + (out.size() > 8 ? " of " + out.size() : "");
+    }
+    /** Two by two into one, each channel's mean, over white. */
+    static BufferedImage half(BufferedImage a) {
+        int w = a.getWidth() / 2, h = a.getHeight() / 2;
+        BufferedImage o = new BufferedImage(Math.max(1, w), Math.max(1, h), BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int sum = 0;
+            int[] q = { a.getRGB(2 * x, 2 * y), a.getRGB(2 * x + 1, 2 * y), a.getRGB(2 * x, 2 * y + 1), a.getRGB(2 * x + 1, 2 * y + 1) };
+            for (int s = 0; s < 24; s += 8) { int c = 0; for (int p : q) { int al = p >>> 24; c += (((p >> s) & 255) * al + 255 * (255 - al)) / 255; } sum |= (c + 2) / 4 << s; }
+            o.setRGB(x, y, sum);
+        }
+        return o;
+    }
+
+    /** One Chromium a child, over its DevTools socket; a book is served from memory, since a file:// page paints no shared glyph. */
+    static final class Browser implements java.net.http.WebSocket.Listener {
+        static Browser one;
+        static boolean none;
+        final Process process;
+        final com.sun.net.httpserver.HttpServer server;
+        final java.net.http.WebSocket socket;
+        final BlockingQueue<String> said = new LinkedBlockingQueue<>();
+        final StringBuilder part = new StringBuilder();
+        volatile Map<String, byte[]> book = Map.of();
+        int calls;
+
+        static Browser get() {
+            if (one != null && one.process.isAlive()) return one;
+            if (none) return null;
+            try { return one = new Browser(); } catch (Exception e) { none = true; return null; }
+        }
+        static String program() {
+            List<String> at = new ArrayList<>();
+            if (System.getenv("JEXTER_BROWSER") instanceof String s) at.add(s);
+            for (String root : new String[] { "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA" }) if (System.getenv(root) instanceof String s)
+                at.addAll(List.of(s + "/Google/Chrome/Application/chrome.exe", s + "/Microsoft/Edge/Application/msedge.exe"));
+            at.addAll(List.of("/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"));
+            return at.stream().filter(p -> new File(p).isFile()).findFirst().orElse(null);
+        }
+        Browser() throws Exception {
+            String program = program();
+            if (program == null) throw new IOException("no browser");
+            Path home = Files.createTempDirectory("sweep-browser");
+            process = new ProcessBuilder(program, "--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + home, "--no-first-run", "--disable-extensions", "--disable-gpu",
+                    "--hide-scrollbars", "--disable-lcd-text", "--font-render-hinting=none", "--force-color-profile=srgb", "--proxy-server=direct://", "about:blank")
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> end(process)));
+            Path port = home.resolve("DevToolsActivePort");
+            for (int i = 0; i < 200 && !(Files.exists(port) && Files.size(port) > 0); i++) Thread.sleep(100);
+            String at = "127.0.0.1:" + Files.readAllLines(port).getFirst();
+            var http = java.net.http.HttpClient.newBuilder().proxy(java.net.http.HttpClient.Builder.NO_PROXY).build();
+            String tabs = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://" + at + "/json/list")).build(), java.net.http.HttpResponse.BodyHandlers.ofString()).body();
+            var m = java.util.regex.Pattern.compile("ws://[^\"]*/devtools/page/[^\"]*").matcher(tabs);
+            if (!m.find()) throw new IOException("no tab");
+            socket = http.newWebSocketBuilder().buildAsync(java.net.URI.create(m.group()), this).get(20, TimeUnit.SECONDS);
+            server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            server.setExecutor(Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }));
+            server.createContext("/", x -> {
+                String path = x.getRequestURI().getPath().replaceFirst("^/\\d+/", "");
+                byte[] b = book.get(path);
+                x.getResponseHeaders().set("Content-Type", switch (path.replaceAll(".*\\.", "")) {
+                    case "xhtml" -> "application/xhtml+xml"; case "svg" -> "image/svg+xml"; case "css" -> "text/css"; case "png" -> "image/png"; case "jpg" -> "image/jpeg"; default -> "application/octet-stream"; });
+                x.sendResponseHeaders(b == null ? 404 : 200, b == null ? -1 : b.length);
+                if (b != null) x.getResponseBody().write(b);
+                x.close();
+            });
+            server.start();
+            ask("Page.enable", "");
+        }
+        /** The page, at two pixels a point; null when the browser does not answer. */
+        BufferedImage shot(Map<String, byte[]> members, String page, int w, int h) throws Exception {
+            book = members;
+            try {
+                ask("Emulation.setDeviceMetricsOverride", "\"width\":" + w + ",\"height\":" + h + ",\"deviceScaleFactor\":2,\"mobile\":false");
+                said.clear();
+                ask("Page.navigate", "\"url\":\"http://127.0.0.1:" + server.getAddress().getPort() + "/" + ++calls + "/" + page + "\"");   // a number before it: nothing of the book before is kept
+                until("\"Page.loadEventFired\"");
+                ask("Runtime.evaluate", "\"awaitPromise\":true,\"expression\":\"document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))\"");
+                String png = ask("Page.captureScreenshot", "\"format\":\"png\"");
+                int at = png.indexOf("\"data\":\"") + 8;
+                return ImageIO.read(new java.io.ByteArrayInputStream(Base64.getDecoder().decode(png.substring(at, png.indexOf('"', at)))));
+            } catch (TimeoutException e) { end(process); return null; }
+        }
+        final Deque<String> early = new ArrayDeque<>();
+        String ask(String method, String params) throws Exception {
+            int id = ++calls;
+            socket.sendText("{\"id\":" + id + ",\"method\":\"" + method + "\",\"params\":{" + params + "}}", true).get(20, TimeUnit.SECONDS);
+            early.clear();
+            for (;;) {
+                String s = said.poll(25, TimeUnit.SECONDS);
+                if (s == null) throw new TimeoutException(method);
+                if (s.startsWith("{\"id\":" + id + ",")) return s;
+                early.add(s);                                                  // an event: it may be the one waited for next
+            }
+        }
+        void until(String event) throws Exception {
+            if (early.stream().anyMatch(s -> s.contains(event))) return;
+            for (String s; (s = said.poll(25, TimeUnit.SECONDS)) != null; ) if (s.contains(event)) return;
+            throw new TimeoutException(event);
+        }
+        @Override public CompletionStage<?> onText(java.net.http.WebSocket ws, CharSequence data, boolean last) {
+            part.append(data);
+            if (last) { said.add(part.toString()); part.setLength(0); }
+            ws.request(1);
+            return null;
+        }
     }
 
     /** The container: what it costs, what a reader gets back, and whether writing that again says the same. */
@@ -384,6 +573,56 @@ public class PdfSweep {
         if (all < 50) return;                                                  // a scan, a drawing: a share of nothing
         v.put("lost", percent(100.0 * lost / all));
         v.put("added", percent(100.0 * added / all));
+    }
+    record Segment(int page, int words, int pairs, List<String> cut, List<String> mixed) {}
+    /** Words and their neighbours, page by page, against two readers that do not know each other: what neither says is ours alone. */
+    static List<Segment> segments(File pdf, PDDocument src, OCDDocument doc, Map<String, String> v, List<Segment> out) throws Exception {
+        if (out == null) out = new ArrayList<>();
+        Path at = Files.createTempFile("sweep", ".txt");
+        try {
+            Process p = new ProcessBuilder("pdftotext", "-enc", "UTF-8", pdf.getPath(), at.toString()).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            if (!p.waitFor(60, TimeUnit.SECONDS)) { p.destroyForcibly(); return out; }
+            String[] theirs = new String(Files.readAllBytes(at), StandardCharsets.UTF_8).split("\f", -1);
+            PDFTextStripper st = new PDFTextStripper();
+            int words = 0, pairs = 0, cut = 0, mixed = 0;
+            for (int i = 0; i < doc.pageCount() && i < theirs.length; i++) {
+                st.setStartPage(i + 1);
+                st.setEndPage(i + 1);
+                Set<String> known = new HashSet<>(), next = new HashSet<>();
+                for (String text : List.of(theirs[i], st.getText(src))) for (String t : List.of(text, text.replaceAll("[-\\u00AD\\u2010\\u2011]\\s*[\\r\\n]+\\s*", ""), text.replaceAll("([-\\u2010\\u2011/])\\s*[\\r\\n]+\\s*", "$1"))) {
+                    List<String> w = tokens(t);
+                    for (int k = 0; k < w.size(); k++) { known.add(w.get(k)); if (k > 0) next.add(w.get(k - 1) + " " + w.get(k)); }
+                }
+                if (known.size() < 20) continue;
+                Segment s = new Segment(i, 0, 0, new ArrayList<>(), new ArrayList<>());
+                int nw = 0, np = 0;
+                for (var n : doc.page(i).nodes().filter(OCDParagraph.class::isInstance).toList()) {
+                    List<String> w = tokens(OCDIndex.text(n));
+                    for (int k = 0; k < w.size(); k++) {
+                        nw++;
+                        boolean here = known.contains(w.get(k));
+                        if (!here) s.cut().add(w.get(k));
+                        if (k == 0 || !here || !known.contains(w.get(k - 1))) continue;       // a word of ours alone has no neighbour to judge
+                        np++;
+                        if (!next.contains(w.get(k - 1) + " " + w.get(k))) s.mixed().add(w.get(k - 1) + " " + w.get(k));
+                    }
+                }
+                out.add(new Segment(i, nw, np, s.cut(), s.mixed()));
+                words += nw; pairs += np; cut += s.cut().size(); mixed += s.mixed().size();
+            }
+            if (words >= 50) { v.put("cut", percent(100.0 * cut / words)); v.put("mixed", percent(100.0 * mixed / Math.max(1, pairs))); }
+        } catch (IOException e) { /* no pdftotext here */ }
+        finally { Files.deleteIfExists(at); }
+        return out;
+    }
+    /** The words of a text, without the signs round them. */
+    static List<String> tokens(String s) {
+        List<String> w = new ArrayList<>();
+        for (String t : Normalizer.normalize(s, Normalizer.Form.NFKC).split("[\\s\\p{Z}\\p{Cntrl}]+")) {
+            String bare = t.replaceAll("^[^\\p{L}\\p{N}]+|[^\\p{L}\\p{N}]+$", "");
+            if (!bare.isEmpty()) w.add(bare);
+        }
+        return w;
     }
     static Map<Integer, Integer> histogram(String s) {
         Map<Integer, Integer> m = new HashMap<>();
@@ -486,6 +725,11 @@ public class PdfSweep {
             System.out.println("pages by pixels: " + ink.stream().limit(8).map(p -> (p.page() + 1) + " (" + percent(p.value()) + " %)").toList() + " of " + ink.size());
             Map<String, String> v = new TreeMap<>();                           // the sweep's own three pages: a page may differ from poppler alone
             pixels(pdf, src, doc, Conversion.convert(doc, "pdf", Map.<String, String>of()).bytes(), v);
+            List<Segment> cuts = segments(pdf, src, doc, v, null);
+            for (String k : List.of("cut", "mixed")) System.out.println(k + ", pages: " + cuts.stream().filter(s -> !(k.equals("cut") ? s.cut() : s.mixed()).isEmpty())
+                    .sorted(Comparator.comparingInt((Segment s) -> -(k.equals("cut") ? s.cut() : s.mixed()).size())).limit(8).map(s -> (s.page() + 1) + " (" + (k.equals("cut") ? s.cut() : s.mixed()).size() + " of " + s.words() + ")").toList());
+            if (arg("keep", null) instanceof String to) Files.write(Path.of(to, id + "-words.txt"), cuts.stream().map(s -> "page " + (s.page() + 1) + "\n  cut " + s.cut() + "\n  mixed " + s.mixed()).toList());
+            browser(doc, Conversion.convert(doc, "epub", Map.<String, String>of()).bytes(), v, System.out);
             System.out.println("as the sweep measures: " + v);
             Set<Integer> worst = new LinkedHashSet<>();
             text.stream().limit(2).forEach(p -> worst.add(p.page()));
@@ -756,7 +1000,7 @@ public class PdfSweep {
             Map<String, Long> status = new TreeMap<>();
             rows.forEach(r -> status.merge(r.get("status"), 1L, Long::sum));
             b.append("\n## ").append(lot.equals("tune") ? "Tune" : "Held out (totals only)").append(": ").append(rows.size()).append(" documents, ").append(status).append("\n");
-            for (String k : List.of("seconds", "lost", "added", "model", "pdf", "blind", "shared", "trip", "drift", "size")) {
+            for (String k : List.of("seconds", "lost", "added", "model", "pdf", "blind", "shared", "trip", "drift", "cut", "mixed", "web", "fixed", "size")) {
                 double[] s = rows.stream().filter(r -> "ok".equals(r.get("status"))).mapToDouble(r -> score(r, k)).filter(d -> !Double.isNaN(d)).sorted().toArray();
                 if (s.length > 0) b.append(String.format(Locale.ROOT, "%-8s mean %.2f  median %.2f  p90 %.2f  max %.2f  (%d)%n", k, Arrays.stream(s).average().orElse(0), s[s.length / 2], s[(int) (s.length * 0.9)], s[s.length - 1], s.length));
             }
@@ -787,7 +1031,7 @@ public class PdfSweep {
             rows.stream().filter(r -> r.getOrDefault("error", "").startsWith("drift")).forEach(r -> drifts.computeIfAbsent(r.get("error"), k -> new ArrayList<>()).add(r.get("id")));
             list(b, "Written again otherwise, by member", drifts.entrySet().stream().sorted((x, y) -> y.getValue().size() - x.getValue().size()).map(e -> e.getValue().size() + " x " + e.getKey() + "  " + e.getValue().stream().limit(5).toList()).toList());
             list(b, "Highest trip", rows.stream().filter(r -> score(r, "trip") > 0.05).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "trip"))).limit(8).map(r -> r.get("id") + "  " + r.get("trip") + " %  " + r.get("pages") + " p").toList());
-            for (String k : List.of("lost", "added", "model", "pdf", "blind", "shared"))
+            for (String k : List.of("lost", "added", "model", "pdf", "blind", "shared", "cut", "mixed", "web", "fixed"))
                 list(b, "Highest " + k, rows.stream().filter(r -> score(r, k) > 1 && !(List.of("model", "pdf").contains(k) && score(r, "blind") <= 1)).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, k))).limit(8).map(r -> r.get("id") + "  " + r.get(k) + " %  " + r.get("pages") + " p").toList());
             list(b, "Heaviest container", rows.stream().filter(r -> score(r, "size") > 300).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "size"))).limit(8).map(r -> r.get("id") + "  " + r.get("size") + " %  " + r.get("pages") + " p").toList());
             list(b, "Slowest", rows.stream().filter(r -> score(r, "seconds") > 60).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "seconds"))).limit(8).map(r -> r.get("id") + "  " + r.get("seconds") + " s  " + r.get("pages") + " p").toList());
