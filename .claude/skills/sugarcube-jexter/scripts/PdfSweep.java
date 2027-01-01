@@ -356,6 +356,7 @@ public class PdfSweep {
             double worst = 0;
             for (int j = 0; j < k; j++) {
                 int i = k == 1 ? 0 : (int) Math.round(j * (n - 1) / (double) (k - 1));
+                if (doc.page(i).effectiveBox().width() * doc.page(i).effectiveBox().height() > 4_000_000) continue;   // drawn at twice its size, it is past the model's canvas and the browser's
                 BufferedImage ours = half(OCDRenderer.render(doc.page(i), doc, 144, kind.equals("fixed")));      // the fixed page paints its fields
                 int turn = kind.equals("web") ? Math.floorMod(doc.page(i).rotation(), 360) / 90 : 0;            // the container states the turn, its viewer makes it
                 int w = ours.getWidth(), h = ours.getHeight();

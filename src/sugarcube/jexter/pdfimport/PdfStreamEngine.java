@@ -869,9 +869,11 @@ public abstract class PdfStreamEngine extends PDFGraphicsStreamEngine {
         return live != null && live.isEmpty();
     }
 
-    /** Intersect the just-built path into the graphics-state clip (deferred from W). */
+    /** Intersect the just-built path into the graphics-state clip (deferred from W). With no path, W says nothing, to PDFBox (PDFBOX-4949) as to
+     *  poppler: taken for a clip with no area, it hid the rest of the page, words and pictures. */
     private void applyPendingClip() {
         if (pendingClipRule == -1) return;
+        if (path.getPathIterator(null).isDone()) { pendingClipRule = -1; return; }
         path.setWindingRule(pendingClipRule);
         getGraphicsState().intersectClippingPath(new Area(path));
         pendingClipRule = -1;

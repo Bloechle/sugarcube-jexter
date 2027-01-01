@@ -97,6 +97,8 @@ final class Fixtures {
         FEATURES.put("image_1bit", (Page) Fixtures::bilevel);
         FEATURES.put("image_reduced", (Page) Fixtures::reduced);
         FEATURES.put("image_pictures", (Page) Fixtures::pictures);
+        FEATURES.put("image_jpeg_marked", (Page) Fixtures::jpegMarked);
+        FEATURES.put("vector_clip_nothing", (Page) Fixtures::clipNothing);
         FEATURES.put("image_coarse", (Page) Fixtures::coarse);
         FEATURES.put("image_shared", (Whole) Fixtures::sharedImages);
         FEATURES.put("image_masked", (Whole) Fixtures::masked);
@@ -1455,6 +1457,35 @@ final class Fixtures {
             for (int y = 0; y < 1200; y += 37) g.fillRect(0, y, 1800, 2);
         } finally { g.dispose(); }
         cs.drawImage(LosslessFactory.createFromImage(d.pdf, img), 20 * MM, H - 120 * MM, 108 * MM, 72 * MM);
+    }
+
+    /** A clip with no path: no engine clips, and what follows shows. */
+    private static void clipNothing(Doc d, PDPageContentStream cs) throws IOException {
+        cs.saveGraphicsState();
+        cs.clip();                                                              // « W n »
+        cs.setNonStrokingColor(new Color(0x2060A0));
+        cs.addRect(20 * MM, H - 90 * MM, 60 * MM, 30 * MM);
+        cs.fill();
+        text(cs, d.sans(), 14, 20 * MM, H - 50 * MM, "Words after an empty clip are on the page");
+        cs.restoreGraphicsState();
+        WORDS.put("vector_clip_nothing", List.of("Words after an empty clip are on the page"));
+    }
+
+    /** A JPEG that holds what a PDF takes no notice of and a browser obeys: a camera's « turn me » and a profile of its own. */
+    private static void jpegMarked(Doc d, PDPageContentStream cs) throws IOException {
+        byte[] jpeg = jpeg(photo(160, 100, 7)), turned = { (byte) 0xFF, (byte) 0xE1, 0, 34, 'E', 'x', 'i', 'f', 0, 0, 'M', 'M', 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0 };
+        byte[] icc = java.awt.color.ICC_Profile.getInstance(java.awt.color.ColorSpace.CS_sRGB).getData();          // PDFBox too obeys it, poppler does not: one that changes nothing
+        var b = new ByteArrayOutputStream();
+        b.write(jpeg, 0, 2);
+        b.write(turned);
+        b.write(new byte[] { (byte) 0xFF, (byte) 0xE2, (byte) (icc.length + 16 >> 8), (byte) (icc.length + 16) });
+        b.write("ICC_PROFILE\0".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        b.write(1);
+        b.write(1);
+        b.write(icc);
+        b.write(jpeg, 2, jpeg.length - 2);
+        PDImageXObject im = new PDImageXObject(d.pdf, new ByteArrayInputStream(b.toByteArray()), COSName.DCT_DECODE, 160, 100, 8, org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB.INSTANCE);
+        cs.drawImage(im, 20 * MM, H - 95 * MM, 80 * MM, 50 * MM);
     }
 
     /** Eight swatches of one pixel each, drawn 12 mm wide: square as PDF paints them, then melted, as the second asks. */

@@ -1513,6 +1513,10 @@ public final class Gates {
 
         if (new String(Conversion.convert(Files.readAllBytes(CORPUS.resolve("text_type3_alone.pdf")), "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8).contains("<!--"))
             bad.add("a line of painted letters is a picture");
+        PdfImporter.convert(CORPUS.resolve("image_jpeg_marked.pdf").toFile()).images().forEach((ref, b) -> {     // the page's word on a picture is its dictionary's
+            String said = new String(b, 0, Math.min(b.length, 4000), StandardCharsets.ISO_8859_1);
+            if (said.contains("Exif") || said.contains("ICC_PROFILE")) bad.add("a JPEG keeps what only a browser obeys: " + ref);
+        });
         byte[] swatches = Files.readAllBytes(CORPUS.resolve("image_coarse.pdf"));             // large pixels: square, unless the source asks otherwise
         for (String target : List.of("ocd", "epub")) {
             String page = member(Conversion.convert(swatches, target, Map.<String, String>of()).bytes(), "page-001.xhtml");

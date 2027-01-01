@@ -40,6 +40,9 @@ Import (`pdfimport`)
   right, a flow's fragments being joined at read-out. Unseen runs wait for the end of their text object (`placeLetters`), or for a letter of
   another kind (an emoji in a sentence). Once together, the drawings looked like ONE drawing and the line became a picture, its words the labels: a path under an
   unseen run is a letter (`GraphicClusterer.letters`). A stream may end inside its text object: `flushText` places what is left.
+- `W n` with no path clips nothing (PDFBOX-4949, poppler too). Here it clipped everything until the next `Q`: 424 letters and a picture of one page,
+  with « lost » as the only sign. When letters are missing, `--explain` says what clip they were drawn under.
+- A JPEG that travels as it is carries orders only a browser obeys: an ICC profile (PDFBox obeys it too: poppler is right), an EXIF orientation. `bare` drops them.
 - PDFBox reads no UTF-8 string (PDF 2.0): `Utf8Strings` rewrites them before anything is read. The bytes are needed: some are lost
   in what `getString` gives.
 - Type3: any `showGlyph` override re-dispatches to `showType3Glyph` first, or every Type3 glyph vanishes.

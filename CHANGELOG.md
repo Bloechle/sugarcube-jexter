@@ -33,6 +33,8 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
 - **A page of the container looks the same in any browser**: a layer switched off is not displayed, and a picture of a few large pixels
   keeps them square, in the EPUB and the SVG too. One whose source asks for a smooth enlargement is smooth everywhere.
+- **Content that vanished**: after a clip with no path (`W n` alone), which every engine ignores, the words and pictures that followed were lost.
+- A JPEG is kept without the colour profile and the orientation its own file states: a PDF ignores them, a browser does not.
 - **The strings of a PDF 2.0** (title, bookmarks, layers, descriptions) are read when they are in UTF-8.
 - **Words**: a short word set wide (« S P O R T ») is one word. The letters of a font of drawings are read by words, where each was a
   paragraph of its own.
