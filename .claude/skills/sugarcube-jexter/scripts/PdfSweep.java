@@ -217,7 +217,7 @@ public class PdfSweep {
                     for (Path p; (p = queue.poll()) != null; ) {
                         if (child == null) child = new Child();
                         long at = System.nanoTime();
-                        String said = child.ask(p.toString(), limit);
+                        String said = child.ask(p.toString(), limit * 3 / 2);   // its measures have their own time
                         Map<String, String> v = new HashMap<>();
                         if (said == null) {                                     // silent: hung, or gone
                             v.put("status", child.process.isAlive() ? "timeout" : "died");
@@ -299,7 +299,9 @@ public class PdfSweep {
         Map<String, String> v = new TreeMap<>();
         String step = "open";
         long t0 = System.nanoTime(), start = t0;
+        Path book = null;
         try (PDDocument src = Loader.loadPDF(pdf)) {
+            book = Files.createTempFile("sweep", ".epub");
             int n = src.getNumberOfPages();
             v.put("pages", String.valueOf(n));
             if (n > number("most", 150)) { v.put("status", "skipped"); return v; }
@@ -318,10 +320,11 @@ public class PdfSweep {
             step = "ocd";
             trip(doc, pdf, v);
             step = "epub";
-            byte[] book = Conversion.convert(doc, "epub", Map.<String, String>of()).bytes();
+            Files.write(book, Conversion.convert(doc, "epub", Map.<String, String>of()).bytes());   // on disk: what follows needs the memory
             step = "pdf";
             byte[] written = Conversion.convert(doc, "pdf", Map.<String, String>of()).bytes();
-            v.put("status", "ok");                                             // the engine did its work: what follows only measures it
+            boolean late = System.nanoTime() - start > number("limit", 120) * 1_000_000_000L;
+            v.put("status", late ? "timeout" : "ok");                          // the engine did its work: what follows only measures it
             StringBuilder mine = new StringBuilder();
             for (int i = 0; i < doc.pageCount(); i++) mine.append(words(doc, i));
             try { letters(new OnPage(true).getText(src), new OnPage(false).getText(src), mine.toString(), v); } catch (OutOfMemoryError e) { v.put("error", "reference text: OutOfMemoryError"); }
@@ -330,7 +333,7 @@ public class PdfSweep {
             step = "pixels";
             pixels(pdf, src, doc, written, v);
             step = "browser";
-            if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) try { browser(doc, book, v, null); } catch (Exception | OutOfMemoryError e) {
+            if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) try { browser(doc, Files.readAllBytes(book), v, null); } catch (Exception | OutOfMemoryError e) {
                 Browser.leave();                                               // the next document gets another
                 v.merge("error", "browser: " + e.getClass().getSimpleName(), (x, y) -> x + "; " + y);
             }
@@ -339,7 +342,7 @@ public class PdfSweep {
         } catch (Throwable e) {
             v.put("status", step.equals("open") ? "unreadable" : "error");      // PDFBox cannot open it: not ours to fix
             v.put("error", step + ": " + e.getClass().getSimpleName() + where(e));  // never the message: it may quote the document
-        }
+        } finally { if (book != null) try { Files.deleteIfExists(book); } catch (IOException ignored) {} }
         return v;
     }
 
@@ -1136,6 +1139,7 @@ public class PdfSweep {
             worse += down.size();
             if (!base.isEmpty()) {
                 b.append("\nAgainst the base, ").append(compared).append(" compared: ").append(down.size()).append(" worse, ").append(up.size()).append(" better, ").append(moved.size()).append(" read differently\n");
+                if (lot.equals("held")) list(b, "Worse, in what", down.stream().map(d -> d.substring(d.indexOf("  ")).strip()).toList());    // what moved, not where
                 if (lot.equals("tune")) { list(b, "Worse", down); list(b, "Better", up); list(b, "Read differently", moved); }
             }
             if (lot.equals("held")) continue;
