@@ -415,6 +415,18 @@ public class PdfSweep {
         System.out.println("forms " + objects[0] + ", transparency groups " + objects[1]);
         how.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(8).forEach(e -> System.out.println("not in the model: " + e.getValue() + " letters, " + e.getKey()));
     }
+    /** The headings, by what follows them: one whose text goes on in small letters, or that ends on a hyphen, is a sentence cut in two. */
+    static void headings(String md) {
+        List<String> l = md.lines().filter(x -> !x.isBlank()).toList();
+        int all = 0, cut = 0, pairs = 0;
+        for (int i = 0; i < l.size(); i++) if (l.get(i).matches("#{1,6} .*")) {
+            all++;
+            String next = i + 1 < l.size() ? l.get(i + 1) : "";
+            if (l.get(i).endsWith("-") || !next.isEmpty() && Character.isLowerCase(next.codePointAt(0))) cut++;
+            if (next.startsWith("#")) pairs++;
+        }
+        System.out.println("headings " + all + ", followed by a small letter or ending on a hyphen " + cut + ", by another heading " + pairs);
+    }
     /** What a page asks of the browser beyond plain shapes, each with its count: blends, opacities, masks, clips, gradients, and what nests in what. */
     static Map<String, Integer> paints(String page) {
         Map<String, Integer> n = new TreeMap<>();
@@ -811,6 +823,7 @@ public class PdfSweep {
             var info = src.getDocumentInformation();
             System.out.printf("%d pages, %d KB, PDF %.1f, producer « %s », tagged %b%n", src.getNumberOfPages(), pdf.length() / 1024, src.getVersion(), info.getProducer(), src.getDocumentCatalog().getStructureTreeRoot() != null);
             OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions());
+            headings(new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8));
             container(doc, pdf);
             if (ARGS.containsKey("container")) return;
             List<PageScore> text = new ArrayList<>(), ink = new ArrayList<>();
