@@ -217,7 +217,7 @@ public class PdfSweep {
                     for (Path p; (p = queue.poll()) != null; ) {
                         if (child == null) child = new Child();
                         long at = System.nanoTime();
-                        String said = child.ask(p.toString(), limit);
+                        String said = child.ask(p.toString(), limit * 3 / 2);   // its measures have their own time
                         Map<String, String> v = new HashMap<>();
                         if (said == null) {                                     // silent: hung, or gone
                             v.put("status", child.process.isAlive() ? "timeout" : "died");
@@ -299,7 +299,9 @@ public class PdfSweep {
         Map<String, String> v = new TreeMap<>();
         String step = "open";
         long t0 = System.nanoTime(), start = t0;
+        Path book = null;
         try (PDDocument src = Loader.loadPDF(pdf)) {
+            book = Files.createTempFile("sweep", ".epub");
             int n = src.getNumberOfPages();
             v.put("pages", String.valueOf(n));
             if (n > number("most", 150)) { v.put("status", "skipped"); return v; }
@@ -318,10 +320,11 @@ public class PdfSweep {
             step = "ocd";
             trip(doc, pdf, v);
             step = "epub";
-            byte[] book = Conversion.convert(doc, "epub", Map.<String, String>of()).bytes();
+            Files.write(book, Conversion.convert(doc, "epub", Map.<String, String>of()).bytes());   // on disk: what follows needs the memory
             step = "pdf";
             byte[] written = Conversion.convert(doc, "pdf", Map.<String, String>of()).bytes();
-            v.put("status", "ok");                                             // the engine did its work: what follows only measures it
+            boolean late = System.nanoTime() - start > number("limit", 120) * 1_000_000_000L;
+            v.put("status", late ? "timeout" : "ok");                          // the engine did its work: what follows only measures it
             StringBuilder mine = new StringBuilder();
             for (int i = 0; i < doc.pageCount(); i++) mine.append(words(doc, i));
             try { letters(new OnPage(true).getText(src), new OnPage(false).getText(src), mine.toString(), v); } catch (OutOfMemoryError e) { v.put("error", "reference text: OutOfMemoryError"); }
@@ -330,7 +333,7 @@ public class PdfSweep {
             step = "pixels";
             pixels(pdf, src, doc, written, v);
             step = "browser";
-            if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) try { browser(doc, book, v, null); } catch (Exception | OutOfMemoryError e) {
+            if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) try { browser(doc, Files.readAllBytes(book), v, null); } catch (Exception | OutOfMemoryError e) {
                 Browser.leave();                                               // the next document gets another
                 v.merge("error", "browser: " + e.getClass().getSimpleName(), (x, y) -> x + "; " + y);
             }
@@ -339,7 +342,7 @@ public class PdfSweep {
         } catch (Throwable e) {
             v.put("status", step.equals("open") ? "unreadable" : "error");      // PDFBox cannot open it: not ours to fix
             v.put("error", step + ": " + e.getClass().getSimpleName() + where(e));  // never the message: it may quote the document
-        }
+        } finally { if (book != null) try { Files.deleteIfExists(book); } catch (IOException ignored) {} }
         return v;
     }
 
@@ -356,6 +359,7 @@ public class PdfSweep {
             double worst = 0;
             for (int j = 0; j < k; j++) {
                 int i = k == 1 ? 0 : (int) Math.round(j * (n - 1) / (double) (k - 1));
+                if (doc.page(i).effectiveBox().width() * doc.page(i).effectiveBox().height() > 4_000_000) continue;   // drawn at twice its size, it is past the model's canvas and the browser's
                 BufferedImage ours = half(OCDRenderer.render(doc.page(i), doc, 144, kind.equals("fixed")));      // the fixed page paints its fields
                 int turn = kind.equals("web") ? Math.floorMod(doc.page(i).rotation(), 360) / 90 : 0;            // the container states the turn, its viewer makes it
                 int w = ours.getWidth(), h = ours.getHeight();
@@ -368,11 +372,71 @@ public class PdfSweep {
                 worst = Math.max(worst, d);
                 if (said != null) {
                     said.println(kind + " page " + (i + 1) + "  " + percent(d) + " %  " + cells(ours, shot));
+                    if (d > 1) said.println("  the page paints with " + paints(new String(members.get(String.format("OEBPS/pages/page-%03d.xhtml", i + 1)), StandardCharsets.UTF_8)));
                     if (arg("keep", null) instanceof String at) { ImageIO.write(ours, "png", new File(at, "p" + (i + 1) + "-model.png")); ImageIO.write(shot, "png", new File(at, "p" + (i + 1) + "-" + kind + ".png")); }
                 }
             }
             v.put(kind, percent(worst));
         }
+    }
+    /** The letters PDFBox reads that no glyph of the model stands for where they are, by how they were set. */
+    static void lost(PDDocument src, OCDDocument doc, int page) throws IOException {
+        Map<Long, List<Integer>> held = new HashMap<>();
+        var origin = src.getPage(page).getCropBox();
+        doc.page(page).texts().forEach(t -> { for (var g : t.glyphs()) {
+            var at = t.transform().apply(g.x(), 0);
+            if (g.unicode() != null && !g.unicode().isBlank()) held.computeIfAbsent(Math.round(at.x()) * 100_000L + Math.round(at.y()), k -> new ArrayList<>()).add(g.unicode().codePointAt(0));
+        } });
+        Map<String, Integer> how = new TreeMap<>();
+        int[] objects = new int[2];
+        new PDFRenderer(src) {
+            @Override protected org.apache.pdfbox.rendering.PageDrawer createPageDrawer(org.apache.pdfbox.rendering.PageDrawerParameters with) throws IOException {
+                return new org.apache.pdfbox.rendering.PageDrawer(with) {           // the one that knows the clip
+                    @Override public void showForm(org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject f) throws IOException { objects[0]++; super.showForm(f); }
+                    @Override public void showTransparencyGroup(org.apache.pdfbox.pdmodel.graphics.form.PDTransparencyGroup g) throws IOException { objects[1]++; super.showTransparencyGroup(g); }
+                    @Override protected void showFontGlyph(org.apache.pdfbox.util.Matrix m, org.apache.pdfbox.pdmodel.font.PDFont f, int code, org.apache.pdfbox.util.Vector v) throws IOException {
+                        super.showFontGlyph(m, f, code, v);
+                        String u = Objects.requireNonNullElse(f.toUnicode(code), "");
+                        if (u.isBlank() || !Character.isLetterOrDigit(u.codePointAt(0))) return;
+                        double x = m.getTranslateX(), y = m.getTranslateY();
+                        for (int dx = -2; dx <= 2; dx++) for (int dy = -2; dy <= 2; dy++)
+                            if (held.containsKey((Math.round(x) + dx) * 100_000L + Math.round(y) + dy)) return;
+                        var gs = getGraphicsState();
+                        var clip = gs.getCurrentClippingPath();
+                        var box = clip.getBounds2D();
+                        double em = m.getScalingFactorY();
+                        boolean off = x < origin.getLowerLeftX() - em || x > origin.getUpperRightX() || y < origin.getLowerLeftY() - em || y > origin.getUpperRightY();
+                        how.merge(String.format(Locale.ROOT, "mode %d, alpha %.2f, soft mask %b, %s, clip %s", gs.getTextState().getRenderingMode().intValue(), gs.getNonStrokeAlphaConstant(), gs.getSoftMask() != null,
+                                off ? "off the page" : "on the page", clip.isEmpty() ? "EMPTY" : clip.intersects(x, y, em / 3, em / 3) ? "shows it" : "elsewhere") + String.format(Locale.ROOT, " %.0f x %.0f", box.getWidth(), box.getHeight()), 1, Integer::sum);
+                    }
+                };
+            }
+        }.renderImage(page, 0.5f);
+        System.out.println("forms " + objects[0] + ", transparency groups " + objects[1]);
+        how.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(8).forEach(e -> System.out.println("not in the model: " + e.getValue() + " letters, " + e.getKey()));
+    }
+    /** The headings, by what follows them: one whose text goes on in small letters, or that ends on a hyphen, is a sentence cut in two. */
+    static void headings(String md) {
+        List<String> l = md.lines().filter(x -> !x.isBlank()).toList();
+        int all = 0, cut = 0, pairs = 0;
+        for (int i = 0; i < l.size(); i++) if (l.get(i).matches("#{1,6} .*")) {
+            all++;
+            String next = i + 1 < l.size() ? l.get(i + 1) : "";
+            if (l.get(i).endsWith("-") || !next.isEmpty() && Character.isLowerCase(next.codePointAt(0))) cut++;
+            if (next.startsWith("#")) pairs++;
+        }
+        System.out.println("headings " + all + ", followed by a small letter or ending on a hyphen " + cut + ", by another heading " + pairs);
+    }
+    /** What a page asks of the browser beyond plain shapes, each with its count: blends, opacities, masks, clips, gradients, and what nests in what. */
+    static Map<String, Integer> paints(String page) {
+        Map<String, Integer> n = new TreeMap<>();
+        var m = java.util.regex.Pattern.compile("<(\\w+)[^>]*?(mix-blend-mode:[\\w-]+|isolation:\\w+|data-blending=\"\\w+\"|\\bopacity[:=]\"?[\\d.]+|mask=\"|clip-path=\"|image-rendering|data-ocd=\"(?:group|graphic|layer)\")").matcher(page);
+        while (m.find()) n.merge(m.group(1) + " " + m.group(2).replaceAll("[\"=]+$", ""), 1, Integer::sum);
+        for (String css : page.split("\n")) if (css.startsWith(".s") && css.contains("{")) for (String d : css.replaceAll(".*\\{|\\}", "").split(";"))
+            if (d.matches("(mix-blend-mode|opacity|fill-opacity|stroke-opacity):.*")) n.merge("class " + d, 1, Integer::sum);
+        for (String e : List.of("linearGradient", "radialGradient", "image", "path", "use", "pattern", "filter")) n.merge("<" + e + ">", page.split("<" + e + "[ >]", -1).length - 1, Integer::sum);
+        n.values().removeIf(v -> v == 0);
+        return n;
     }
     /** A quarter turn, clockwise. */
     static BufferedImage quarter(BufferedImage a) {
@@ -515,7 +579,7 @@ public class PdfSweep {
             v.put("size", percent(100.0 * once.length / Math.max(1, pdf.length())));
             double worst = doc.pageCount() == back.pageCount() ? 0 : 100;
             int n = Math.min(doc.pageCount(), back.pageCount()), k = Math.min(n, number("pages", 3));
-            for (int i = 0; i < n; i++) if (!words(doc, i).equals(words(back, i))) worst = 100;
+            for (int i = 0; i < n; i++) if (!stored(doc, i).equals(stored(back, i))) worst = 100;
             for (int j = 0; j < k; j++) {
                 int i = k == 1 ? 0 : (int) Math.round(j * (n - 1) / (double) (k - 1));
                 worst = Math.max(worst, differs(OCDRenderer.render(doc.page(i), doc, 72, false), OCDRenderer.render(back.page(i), back, 72, false), 8));
@@ -542,6 +606,12 @@ public class PdfSweep {
         return at;
     }
 
+    /** What a page's paragraphs hold, as they hold it: what a container must give back. */
+    static String stored(OCDDocument doc, int page) {
+        StringBuilder b = new StringBuilder();
+        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).forEach(p -> b.append(OCDIndex.text(p)).append(' '));
+        return b.toString();
+    }
     static String words(OCDDocument doc, int page) {
         StringBuilder b = new StringBuilder();
         for (String p : paragraphs(doc, page)) b.append(p).append(' ');
@@ -549,9 +619,9 @@ public class PdfSweep {
     }
     /** What a page's paragraphs say, the fragments of one (§B3, data-flow) together. */
     static List<String> paragraphs(OCDDocument doc, int page) {
-        Map<String, StringBuilder> all = new LinkedHashMap<>();
-        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.isFragment() ? "flow " + p.flow() : String.valueOf(all.size()), k -> new StringBuilder()).append(OCDIndex.text(p)));
-        return all.values().stream().map(StringBuilder::toString).toList();
+        Map<Integer, List<OCDParagraph>> all = new LinkedHashMap<>();
+        doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.isFragment() ? p.flow() : -1 - all.size(), k -> new ArrayList<>()).add(p));
+        return all.values().stream().map(f -> f.size() == 1 ? OCDIndex.text(f.getFirst()) : sugarcube.jexter.ocd.analysis.Segmenter.fromParagraphs(doc, f, page).text()).toList();
     }
 
     static String count(String s, String regex) { return String.valueOf(java.util.regex.Pattern.compile(regex).matcher(s).results().count()); }
@@ -753,6 +823,7 @@ public class PdfSweep {
             var info = src.getDocumentInformation();
             System.out.printf("%d pages, %d KB, PDF %.1f, producer « %s », tagged %b%n", src.getNumberOfPages(), pdf.length() / 1024, src.getVersion(), info.getProducer(), src.getDocumentCatalog().getStructureTreeRoot() != null);
             OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions());
+            headings(new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8));
             container(doc, pdf);
             if (ARGS.containsKey("container")) return;
             List<PageScore> text = new ArrayList<>(), ink = new ArrayList<>();
@@ -790,6 +861,7 @@ public class PdfSweep {
             System.out.println("as the sweep measures: " + v);
             Set<Integer> worst = new LinkedHashSet<>();
             text.stream().limit(2).forEach(p -> worst.add(p.page()));
+            if (Double.parseDouble(v.getOrDefault("web", "0")) > 1) worst.add(0);   // most often the cover
             cuts.stream().filter(c -> c.cut().size() > 2).max(Comparator.comparingInt(c -> c.cut().size())).ifPresent(c -> { worst.add(c.page()); seams(doc, c); });
             ink.stream().filter(q -> q.value() > 2).limit(2).forEach(p -> worst.add(p.page()));
             for (int i : worst) page(src, doc, r, i, st, pdf);
@@ -1008,6 +1080,7 @@ public class PdfSweep {
         StringBuilder runs = new StringBuilder(), read = new StringBuilder();
         doc.page(i).nodes().flatMap(n -> n.stream()).distinct().filter(sugarcube.jexter.ocd.model.OCDText.class::isInstance).forEach(n -> runs.append(OCDIndex.text(n)));
         read.append(words(doc, i));
+        lost(src, doc, i);
         System.out.printf("letters: PDFBox %d (outside the crop box %d, invisible %d) · the model's runs %d · its paragraphs %d%n", at[0], at[1], at[2], letters(runs), letters(read));
         BufferedImage a = r.renderImage(i, 1f), b = OCDRenderer.render(doc.page(i), doc, 72, false), c = poppler(pdf, i + 1);
         if (c != null) System.out.printf("pixels: model-PDFBox %s, model-poppler %s, PDFBox-poppler %s%n", percent(differs(a, b)), percent(differs(b, c)), percent(differs(a, c)));
@@ -1079,6 +1152,7 @@ public class PdfSweep {
             worse += down.size();
             if (!base.isEmpty()) {
                 b.append("\nAgainst the base, ").append(compared).append(" compared: ").append(down.size()).append(" worse, ").append(up.size()).append(" better, ").append(moved.size()).append(" read differently\n");
+                if (lot.equals("held")) list(b, "Worse, in what", down.stream().map(d -> d.substring(d.indexOf("  ")).strip()).toList());    // what moved, not where
                 if (lot.equals("tune")) { list(b, "Worse", down); list(b, "Better", up); list(b, "Read differently", moved); }
             }
             if (lot.equals("held")) continue;
@@ -1123,11 +1197,13 @@ public class PdfSweep {
     static Map<String, Map<String, String>> read(Path csv) throws IOException {
         Map<String, Map<String, String>> out = new LinkedHashMap<>();
         if (!Files.exists(csv)) return out;
+        List<String> columns = COLUMNS;                                        // its own: a run of an older sweep measured less
         for (String l : Files.readAllLines(csv, StandardCharsets.UTF_8)) {
             List<String> c = split(l);
-            if (c.size() != COLUMNS.size() || c.get(0).equals("id")) continue;
+            if (c.get(0).equals("id")) columns = c;
+            if (c.size() != columns.size() || c.get(0).equals("id")) continue;
             Map<String, String> r = new HashMap<>();
-            for (int i = 0; i < c.size(); i++) r.put(COLUMNS.get(i), c.get(i));
+            for (int i = 0; i < c.size(); i++) r.put(columns.get(i), c.get(i));
             out.put(c.get(0), r);
         }
         return out;
