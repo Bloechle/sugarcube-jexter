@@ -29,7 +29,7 @@
  *   model         % of pixels where the model's render differs from PDFBox's (72 dpi, > 64 on a channel)
  *   pdf           the same for the PDF written from the model
  *   blind         % where the model differs from poppler MORE than PDFBox does: ours alone. Empty without pdftoppm;
- *                 near 0, a high « model » is PDFBox's own fault, and is not listed
+ *                 near 0, a high « model » is PDFBox's own fault: not listed, and a rise of it alone is not « worse »
  *   shared        % where PDFBox itself differs from poppler: a defect we may share, which no PDFBox gate sees
  *   trip          the OCD container written and read back: the worst page's % of pixels (> 8 on a channel: it is our own render
  *                 twice), 100 when a page reads other words
@@ -331,7 +331,7 @@ public class PdfSweep {
             step = "segments";
             try { segments(pdf, src, doc, v, null); } catch (Exception | OutOfMemoryError e) { v.merge("error", "segments: " + e.getClass().getSimpleName(), (x, y) -> x + "; " + y); }
             step = "pixels";
-            pixels(pdf, src, doc, written, v);
+            try { pixels(pdf, src, doc, written, v); } catch (OutOfMemoryError e) { v.merge("error", "pixels: OutOfMemoryError", (x, y) -> x + "; " + y); }   // four renderers side by side: not the engine's
             step = "browser";
             if (System.nanoTime() - start < number("limit", 120) * 2e9 / 3) try { browser(doc, Files.readAllBytes(book), v, null); } catch (Exception | OutOfMemoryError e) {
                 Browser.leave();                                               // the next document gets another
@@ -585,7 +585,8 @@ public class PdfSweep {
                 worst = Math.max(worst, differs(OCDRenderer.render(doc.page(i), doc, 72, false), OCDRenderer.render(back.page(i), back, 72, false), 8));
             }
             v.put("trip", percent(worst));
-            if (!moved.isEmpty()) v.put("error", "drift: " + moved.stream().map(m -> m.replaceAll("\\d+", "N")).distinct().limit(4).toList());
+            if (!moved.isEmpty()) v.put("error", "drift: " + moved.stream().map(m -> m.replaceAll("\\d+", "N")).distinct().limit(4).toList() + " "
+                    + otherwise(texts(once, new TreeMap<>()), texts(twice, new TreeMap<>())).entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(4).map(e -> e.getValue() + " x " + e.getKey()).toList());
         } finally { Files.deleteIfExists(at); }
     }
     static Map<String, String> members(byte[] zip) throws IOException {
@@ -825,6 +826,7 @@ public class PdfSweep {
             OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions());
             headings(new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8));
             container(doc, pdf);
+            if (ARGS.containsKey("container")) try (Child child = new Child()) { System.out.println("as a child measures it: " + child.ask(pdf.toString(), 400).replaceAll("\tpath=[^\t]*", "").replace('\t', ' ')); }   // its heap is the sweep's
             if (ARGS.containsKey("container")) return;
             List<PageScore> text = new ArrayList<>(), ink = new ArrayList<>();
             Map<Integer, Integer> lost = new HashMap<>(), added = new HashMap<>();
@@ -948,7 +950,6 @@ public class PdfSweep {
 
     /** The container by kind of member, and where writing it again says something else: attributes and figures, never text. */
     static void container(OCDDocument doc, File pdf) throws Exception {
-        Conversion.convert(doc, "md", Map.<String, String>of());               // as the measure does: a conversion must not move the next one
         byte[] once = Conversion.convert(doc, "ocd", Map.<String, String>of()).bytes();
         Map<String, long[]> kinds = new TreeMap<>();
         Map<String, String> a = texts(once, kinds);
@@ -959,6 +960,18 @@ public class PdfSweep {
         OCDDocument back = sugarcube.jexter.ocd.io.OCDReader.read(at.toFile());
         Files.delete(at);
         Map<String, String> b = texts(Conversion.convert(back, "ocd", Map.<String, String>of()).bytes(), new TreeMap<>());
+        Map<String, Integer> moved = otherwise(a, b);
+        if (!moved.isEmpty()) System.out.println("written again otherwise: " + moved.entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(12).map(e -> "\n  " + e.getValue() + " x " + e.getKey()).reduce("", String::concat));
+        for (int i = 0, said = 0; i < Math.min(doc.pageCount(), back.pageCount()) && said < 4; i++) {
+            String p = words(doc, i), q = words(back, i);
+            if (p.equals(q)) continue;
+            said++;
+            System.out.println("page " + (i + 1) + " read back: " + p.length() + " characters then " + q.length() + ", the same letters " + histogram(p).equals(histogram(q)) + ", paragraphs "
+                    + doc.page(i).nodes().filter(OCDParagraph.class::isInstance).count() + " then " + back.page(i).nodes().filter(OCDParagraph.class::isInstance).count());
+        }
+    }
+    /** Where two writings differ, as figures: the member's kind, the attribute, how many times. */
+    static Map<String, Integer> otherwise(Map<String, String> a, Map<String, String> b) {
         Map<String, Integer> moved = new TreeMap<>();
         for (String k : a.keySet()) {
             if (a.get(k).equals(b.getOrDefault(k, ""))) continue;
@@ -974,14 +987,7 @@ public class PdfSweep {
                 if (x.length != y.length) break;                                 // what follows is only shifted
             }
         }
-        if (!moved.isEmpty()) System.out.println("written again otherwise: " + moved.entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(12).map(e -> "\n  " + e.getValue() + " x " + e.getKey()).reduce("", String::concat));
-        for (int i = 0, said = 0; i < Math.min(doc.pageCount(), back.pageCount()) && said < 4; i++) {
-            String p = words(doc, i), q = words(back, i);
-            if (p.equals(q)) continue;
-            said++;
-            System.out.println("page " + (i + 1) + " read back: " + p.length() + " characters then " + q.length() + ", the same letters " + histogram(p).equals(histogram(q)) + ", paragraphs "
-                    + doc.page(i).nodes().filter(OCDParagraph.class::isInstance).count() + " then " + back.page(i).nodes().filter(OCDParagraph.class::isInstance).count());
-        }
+        return moved;
     }
     static Map<String, String> attributes(String tag) {
         Map<String, String> m = new TreeMap<>();
@@ -1144,7 +1150,7 @@ public class PdfSweep {
                 compared++;
                 StringJoiner bad = new StringJoiner(", "), good = new StringJoiner(", "), other = new StringJoiner(", ");
                 if (failed(r) != failed(was)) (failed(r) ? bad : good).add(was.get("status") + " -> " + r.get("status"));
-                for (String k : SCORES) { double d = score(r, k) - score(was, k); if (d > WORSE) bad.add(k + " " + was.get(k) + " -> " + r.get(k)); else if (d < -WORSE) good.add(k + " " + was.get(k) + " -> " + r.get(k)); }
+                for (String k : SCORES) { double d = score(r, k) - score(was, k); if (d > WORSE && !(List.of("model", "pdf").contains(k) && score(r, "blind") - score(was, "blind") <= WORSE)) bad.add(k + " " + was.get(k) + " -> " + r.get(k)); else if (d < -WORSE) good.add(k + " " + was.get(k) + " -> " + r.get(k)); }
                 for (String k : List.of("heads", "rows", "items", "figures", "words")) if (!failed(r) && !failed(was) && !Objects.equals(r.get(k), was.get(k))) other.add(k + " " + was.get(k) + " -> " + r.get(k));
                 if (bad.length() > 0) down.add(r.get("id") + "  " + bad);
                 if (good.length() > 0) up.add(r.get("id") + "  " + good);
@@ -1156,7 +1162,10 @@ public class PdfSweep {
                 if (lot.equals("held")) list(b, "Worse, in what", down.stream().map(d -> d.substring(d.indexOf("  ")).strip()).toList());    // what moved, not where
                 if (lot.equals("tune")) { list(b, "Worse", down); list(b, "Better", up); list(b, "Read differently", moved); }
             }
-            if (lot.equals("held")) continue;
+            if (lot.equals("held")) {                                           // the step alone: where, never on which
+                list(b, "Failures, by step", rows.stream().filter(r -> "error".equals(r.get("status"))).map(r -> r.getOrDefault("error", "").split(" at ")[0]).sorted().toList());
+                continue;
+            }
             Map<String, List<String>> families = new HashMap<>();
             rows.stream().filter(PdfSweep::failed).forEach(r -> families.computeIfAbsent(r.get("status").equals("error") ? r.get("error") : r.get("status"), k -> new ArrayList<>()).add(r.get("id")));
             list(b, "Failures, by where", families.entrySet().stream().sorted((x, y) -> y.getValue().size() - x.getValue().size()).map(e -> e.getValue().size() + " x " + e.getKey() + "  " + e.getValue().stream().limit(5).toList()).toList());
