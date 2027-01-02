@@ -39,7 +39,7 @@
  *   mixed         % of the pairs of words that follow each other in one of our paragraphs, and in neither of the two: lines of two
  *                 columns read as one, a line in the wrong place. Both empty without pdftotext, and where letters are few
  *   split         % of the paragraphs, headings and items a tagged PDF names that we cut (on one page), its tags hidden from us
- *   joined        % of our paragraphs that hold two of them
+ *   joined        % of them that we run into the one before
  *   hmiss, hfalse % of its headings that are none of ours, and of ours that are none of its. Tags are their author's word and not always
  *                 right: figures to compare between two engines, and to read where they are high. Empty without a good tag tree
  *   marks         % of the bookmarks whose title stands on their page and is no heading of ours, the bookmarks hidden from us
@@ -691,15 +691,20 @@ public class PdfSweep {
 
     /** The pages read with the tags and the bookmarks hidden, then judged by them. With {@code said}, each fault as its geometry. */
     static void structure(File pdf, Map<String, String> v, PrintStream said) throws Exception {
-        OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions().set(ConvertOptions.STRUCTURE, false).set(ConvertOptions.GRAPHICS, false));
+        OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions().set(ConvertOptions.GRAPHICS, false));
         List<OCDOutline> marks = new ArrayList<>();
         titles(doc.outline(), marks);
         var tree = doc.structureById("pdf");
         if (tree == null && marks.isEmpty()) return;
         Map<String, Tag> of = new HashMap<>();
         if (tree != null) tags(tree.root(), null, false, of);
+        try (PDDocument src = Loader.loadPDF(pdf)) {                            // a page no tag names had its text given to the tree by us (TagGaps)
+            int i = 0;
+            for (var page : src.getPages()) { String at = i++ + "/"; if (page.getStructParents() < 0) of.keySet().removeIf(k -> k.startsWith(at)); }
+        }
         doc.outline().clear();
         doc.structures().clear();
+        for (int i = 0; i < doc.pageCount(); i++) doc.page(i).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> p.role(null));
         Analysis.run(doc, new ConvertOptions());
         Set<String> heads = new HashSet<>();
         if (doc.structureById("heuristic") != null) headingRuns(doc.structureById("heuristic").root(), heads);
@@ -743,7 +748,7 @@ public class PdfSweep {
             in.keySet().removeIf(g -> g.aside);
             if (in.isEmpty()) continue;
             held++;
-            if (in.size() > 1) { joined++; if (said != null) seamsIn(o, of, said); }
+            if (in.size() > 1) { joined += in.size() - 1; if (said != null) seamsIn(o, of, said); }
         }
         int cut = 0, want = 0, missed = 0;
         for (Element e : elements.values()) {
@@ -756,10 +761,10 @@ public class PdfSweep {
             want++;
             if (2 * e.ink()[1] <= e.ink()[0]) { missed++; if (said != null) said.println("hmiss p" + (in.getFirst().page() + 1) + ": " + style(doc, in.getFirst().block())); }
         }
-        if (said != null) said.println("tags: " + elements.size() + " elements, " + cut + " cut; ours " + held + ", " + joined + " joined; headings tagged " + want + ", " + missed + " missed; ours " + mine + ", " + wrong + " false");
+        if (said != null) said.println("tags: " + elements.size() + " elements, " + cut + " cut, " + joined + " joined to another; ours " + held + "; headings tagged " + want + ", " + missed + " missed; ours " + mine + ", " + wrong + " false");
         if (elements.size() < 20) return;
         v.put("split", percent(100.0 * cut / elements.size()));
-        v.put("joined", percent(100.0 * joined / held));
+        v.put("joined", percent(100.0 * joined / elements.size()));
         if (want < 3) return;                                                  // tags that name no heading say nothing of ours
         v.put("hmiss", percent(100.0 * missed / want));
         if (mine > 0) v.put("hfalse", percent(100.0 * wrong / mine));
