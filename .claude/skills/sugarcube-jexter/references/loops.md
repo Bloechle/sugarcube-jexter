@@ -44,8 +44,15 @@ The procedure is in SKILL.md, § 4. This is what eight loops (December 2026 and 
 | words cut or glued, mean: 1000 of the base | 1.72 % | 1.26 % |
 | words cut, two newspapers of the base | 85 %, 71 % | 0.1 %, 1.3 % |
 | a brochure never seen before, words read in its Markdown | 176 | 6518 |
+| tagged paragraphs we run into the one before, median of the held-out lot | 9.6 % | 4.7 % |
+| tagged headings missed, median: tune lot, held-out lot | 20 %, 10 % | 4.3 %, 0 % |
+| bookmarks that are no heading of ours, median of the tune lot | 14.3 % | 3.4 % |
+| documents whose paragraphs and headings got better, or worse, of 1005 | | 175, 38 |
 
 ## Left
+
+- Headings in bold in the cells of a layout table, over their own text: read as headings, which is what they look like, but the figure `hfalse` counts them.
+- Two lines alone, narrower than their column, are cut: nothing says whether they are one paragraph or two.
 
 - A face with false widths (one for all its letters, each then set back): its words run together, in PDFBox and poppler too. Tried: the line's usual seam as
   zero, then the letters' ink. Each was green on a fixture and cut the document it was made for letter by letter (94 %, 97 % of its words). Left alone.
