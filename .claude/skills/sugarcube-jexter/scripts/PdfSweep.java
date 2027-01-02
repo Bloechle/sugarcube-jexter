@@ -54,7 +54,7 @@
  * code points lost and added with their counts, its fonts, what its stream uses, the boxes that differ and the nodes there.
  * It opens on the container: what each kind of member weighs, and what a second writing says otherwise; --container stops there.
  * --structure tells of the paragraphs and the headings alone: each fault by its geometry. Without --explain, a run measures nothing else
- * (minutes, filed apart) and leaves the faults of the « tune » lot in target/sweep-structure.txt.
+ * (minutes, filed apart) and leaves samples of the « tune » lot's faults in target/sweep-structure-<kind>.txt.
  * --keep=<folder> keeps the browser's pages and the model's there as pictures, for who may look at the document.
  * --profile instead says where its TIME goes: each step's seconds, and the methods found at work, ours and the innermost.
  * A step over --limit seconds is stopped at its next checkpoint.
@@ -221,8 +221,8 @@ public class PdfSweep {
         boolean head = !Files.exists(csv);
         long t0 = System.nanoTime();
         int[] count = {0};
+        Map<String, StringBuilder> faults = new TreeMap<>();                    // by kind: some of each document's, as many as are read at once
         try (BufferedWriter out = Files.newBufferedWriter(csv, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-             BufferedWriter faults = Files.newBufferedWriter(Files.createDirectories(Path.of("target")).resolve("sweep-structure.txt"), StandardCharsets.UTF_8);
              ExecutorService pool = Executors.newFixedThreadPool(threads)) {
             if (head) { out.write(String.join(",", COLUMNS)); out.newLine(); }
             List<Future<?>> all = new ArrayList<>();
@@ -244,7 +244,15 @@ public class PdfSweep {
                         v.putIfAbsent("seconds", String.format(Locale.ROOT, "%.1f", (System.nanoTime() - at) / 1e9));
                         String told = v.remove("told");
                         synchronized (count) {
-                            if (told != null && lot(id).equals("tune")) for (String l : told.split("\u001e")) { faults.write(id + " " + l); faults.newLine(); }
+                            if (told != null && lot(id).equals("tune")) {
+                                Map<String, List<String>> kinds = new HashMap<>();
+                                for (String l : told.split("\u001e")) kinds.computeIfAbsent(l.split("[ :]")[0], k -> new ArrayList<>()).add(l);
+                                for (var k : kinds.entrySet()) {
+                                    var b = faults.computeIfAbsent(k.getKey(), x -> new StringBuilder());
+                                    List<String> l = k.getValue();
+                                    for (int i2 = 0, step = Math.max(1, l.size() / 4); i2 < l.size() && i2 < 4 * step && b.length() < 23000; i2 += step) b.append(id).append(' ').append(l.get(i2)).append('\n');
+                                }
+                            }
                             StringJoiner line = new StringJoiner(",");
                             for (String c : COLUMNS) line.add(quote(v.getOrDefault(c, "")));
                             out.write(line.toString()); out.newLine(); out.flush();
@@ -256,6 +264,7 @@ public class PdfSweep {
             }));
             for (Future<?> f : all) f.get();
         }
+        for (var f : faults.entrySet()) Files.writeString(Files.createDirectories(Path.of("target")).resolve("sweep-structure-" + f.getKey() + ".txt"), f.getValue());
         System.out.printf("  %d documents in %.1f min%n", todo.size(), (System.nanoTime() - t0) / 60e9);
     }
 
@@ -683,11 +692,13 @@ public class PdfSweep {
         if (n.type() == Type.HEADING) for (var r : n.refs()) in.add(r.page() + "/" + r.nodeId());
         for (var c : n.children()) headingRuns(c, in);
     }
+    static void leaves(OCDStructNode n, Map<String, OCDStructNode> of) { for (var r : n.refs()) of.put(r.page() + "/" + r.nodeId(), n); for (var c : n.children()) leaves(c, of); }
     static void titles(List<OCDOutline> l, List<OCDOutline> all) { for (var o : l) { all.add(o); titles(o.children(), all); } }
     static String bare(String s) { return Normalizer.normalize(s, Normalizer.Form.NFKC).replaceAll("[^\\p{L}\\p{N}]+", "").toLowerCase(Locale.ROOT); }
 
-    /** One of our paragraphs on a page, its fragments together, and its runs that hold ink. */
-    record Ours(int page, Segmenter.Block block, List<OCDText> runs) { String key(OCDText t) { return page + "/" + t.id(); } }
+    /** One of our paragraphs on a page, its fragments together, its runs that hold ink, and the element of our tree it is in: a paragraph goes on
+     *  from a column to the next. */
+    record Ours(int page, Segmenter.Block block, List<OCDText> runs, Object whole) { String key(OCDText t) { return page + "/" + t.id(); } }
 
     /** The pages read with the tags and the bookmarks hidden, then judged by them. With {@code said}, each fault as its geometry. */
     static void structure(File pdf, Map<String, String> v, PrintStream said) throws Exception {
@@ -708,12 +719,14 @@ public class PdfSweep {
         Analysis.run(doc, new ConvertOptions());
         Set<String> heads = new HashSet<>();
         if (doc.structureById("heuristic") != null) headingRuns(doc.structureById("heuristic").root(), heads);
+        Map<String, OCDStructNode> leaves = new HashMap<>();
+        if (doc.structureById("heuristic") != null) leaves(doc.structureById("heuristic").root(), leaves);
         List<Ours> ours = new ArrayList<>();
         for (int i = 0; i < doc.pageCount(); i++)
             for (var f : flows(doc, i)) {
                 var b = Segmenter.fromParagraphs(doc, f, i);
                 var runs = b.lines.stream().flatMap(l -> l.runs.stream()).filter(t -> t.strippedLength() > 0).toList();
-                if (!runs.isEmpty()) ours.add(new Ours(i, b, runs));
+                if (!runs.isEmpty()) ours.add(new Ours(i, b, runs, Objects.requireNonNullElse(leaves.get(i + "/" + runs.getFirst().id()), b)));
             }
         if (!of.isEmpty()) tagged(doc, ours, of, heads, v, said);
         if (!marks.isEmpty()) marked(ours, marks, heads, v, said);
@@ -753,9 +766,9 @@ public class PdfSweep {
         int cut = 0, want = 0, missed = 0;
         for (Element e : elements.values()) {
             List<Ours> in = e.in();
-            if (in.size() > 1) {
+            if (in.stream().map(Ours::whole).distinct().count() > 1) {
                 cut++;
-                if (said != null) for (int i = 1; i < in.size(); i++) said.println("split p" + (in.get(i).page() + 1) + " " + e.tag().type + ": " + seam(in.get(i - 1).block().lines, in.get(i).block().lines));
+                if (said != null) for (int i = 1; i < in.size(); i++) if (in.get(i).whole() != in.get(i - 1).whole()) said.println("split p" + (in.get(i).page() + 1) + " " + e.tag().type + ": " + seam(in.get(i - 1).block().lines, in.get(i).block().lines));
             }
             if (e.tag().type != Type.HEADING) continue;
             want++;

@@ -214,9 +214,10 @@ public final class Segmenter {
         //          cut at each first-line indent inside each piece (a book set with no space between paragraphs)
         for (List<Line> s : segments)
             for (List<Line> piece : interlineSplit(s, bodyLeading, bodySize))
-                for (List<Line> para : indentSplit(piece)) {
-                    Block b = new Block(); b.page = page; b.lines.addAll(para); finish(doc, b); out.add(b);
-                }
+                for (List<Line> para : indentSplit(piece))
+                    for (List<Line> end : endSplit(doc, para)) {
+                        Block b = new Block(); b.page = page; b.lines.addAll(end); finish(doc, b); out.add(b);
+                    }
     }
 
     /** × the size: the narrowest and the widest first-line indent (TeX's 15 pt at 10 pt is 1.5). */
@@ -284,6 +285,69 @@ public final class Segmenter {
         boolean goesOn = next != null && next.bounds.x() - margin <= EDGE * em;          // the paragraph wraps back to the margin
         if (!goesOn && Math.abs(in - (measure - ln.bounds.right())) <= em) return false; // a centred line
         return prev.bounds.y() >= ln.bounds.maxY();      // the line above reaches down beside it: a drop cap, a big operator
+    }
+
+    /** × the size: what must be left beyond the next word for a line to have been ended on purpose: a ragged text breaks a little early. */
+    private static final double ROOM = 1.5;
+
+    /** Cut a same-style run of lines where a line was ENDED: the first word of the next one had room on it. A text wraps only when a word
+     *  no longer fits, whatever its language, so a line with room to spare is a paragraph's last, and the next one opens another, though neither the leading
+     *  nor an indent says so. Two settings have it: paragraphs flush with the margin, and entries whose lines hang under their first (a
+     *  bibliography), where a line back at the margin opens an entry, full as the line above may be.
+     *  Only running text is cut, as in {@link #indentSplit}: a measure of fifteen ems, no centred line, no line beside a taller one. */
+    static List<List<Line>> endSplit(OCDDocument doc, List<Line> lines) {
+        int n = lines.size();
+        if (n < 2 || lines.getFirst().axis != 0) return List.of(lines);
+        double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE, measure = 0;
+        for (Line l : lines) { margin = Math.min(margin, l.bounds.x()); measure = Math.max(measure, l.bounds.right()); }
+        if (measure - margin < TEXT * em) return List.of(lines);
+        int flush = 0, hung = 0, broken = 0, contrary = 0;
+        double hang = Double.NaN;
+        boolean[] ended = new boolean[n];                                // the line above this one was ended
+        for (int i = 0; i < n; i++) {
+            Line l = lines.get(i);
+            double in = l.bounds.x() - margin;
+            if (i > 0) ended[i] = measure - lines.get(i - 1).bounds.right() > firstWord(doc, l) + ROOM * em;
+            if (in <= EDGE * em) {
+                flush++;
+                if (i > 0 && !ended[i] && lines.get(i - 1).bounds.x() - margin <= EDGE * em) contrary++;   // one under the other, and the text goes on
+                continue;
+            }
+            if (Double.isNaN(hang)) hang = in;
+            if (in < INDENT_MIN * em || in > HANG_MAX * em || Math.abs(in - hang) > EDGE * em) return List.of(lines);   // set some other way: centred, a verse, a form
+            hung++;
+            if (ended[i]) broken++;
+        }
+        boolean hangs = flush > 1 && hung > 0 && 4 * broken <= hung && 5 * contrary <= flush;   // what hangs goes on from a full line, what is flush never does
+        if (hung > 0 && !hangs) return List.of(lines);
+        List<List<Line>> out = new ArrayList<>();
+        List<Line> cur = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Line ln = lines.get(i);
+            boolean opens = i > 0 && (ended[i] || hangs && lines.get(i - 1).bounds.x() - margin > EDGE * em && ln.bounds.x() - margin <= EDGE * em);
+            if (opens && lines.get(i - 1).bounds.y() >= ln.bounds.y()) { out.add(cur); cur = new ArrayList<>(); }
+            cur.add(ln);
+        }
+        out.add(cur);
+        return out;
+    }
+    /** × the size: the deepest hang of a bibliography's entries. */
+    private static final double HANG_MAX = 6;
+
+    /** How far the first word of a line goes, with the space it would ask on the line above. */
+    private static double firstWord(OCDDocument doc, Line l) {
+        double from = Double.NaN, to = 0;
+        for (OCDText t : l.runs) {
+            OCDFont f = doc.findFont(t.fontId());
+            for (OCDText.Glyph g : t.glyphs()) {
+                if (g.unicode() != null && g.unicode().isBlank()) { if (Double.isNaN(from)) continue; return to - from + 0.25 * l.size; }
+                double x = t.glyphPageX(g);
+                if (Double.isNaN(from)) from = x;
+                OCDGlyph og = f == null ? null : f.glyph(g.gid());
+                to = Math.max(to, x + (og == null ? 0.5 : og.advance()) * t.fontSize());
+            }
+        }
+        return Double.isNaN(from) ? 0 : to - from + 0.25 * l.size;
     }
 
     /** Recursively split a same-style run of lines at its most abnormal vertical gap — the leading signal
