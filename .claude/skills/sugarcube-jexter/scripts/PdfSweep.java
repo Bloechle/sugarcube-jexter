@@ -71,6 +71,7 @@ import sugarcube.jexter.Conversion;
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxBuild;
 import sugarcube.jexter.ocd.analysis.Analysis;
+import sugarcube.jexter.ocd.analysis.FontProfile;
 import sugarcube.jexter.ocd.analysis.Segmenter;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDIndex;
@@ -802,16 +803,38 @@ public class PdfSweep {
             if (page.contains("|" + s + "|")) {
                 alone++;
                 if (said != null) ours.stream().filter(o -> o.page() == m.pageIndex() && bare(o.block().text()).equals(s)).findFirst().ifPresent(o -> said.println("mark p" + (o.page() + 1) + ": " + style(doc, o.block())));
-            } else if (said != null) said.println("mark p" + (m.pageIndex() + 1) + ": within a paragraph, or over several");
+            } else if (said != null) said.println("mark p" + (m.pageIndex() + 1) + ": " + astray(doc, ours.stream().filter(o -> o.page() == m.pageIndex()).toList(), s));
         }
         if (said != null) said.println("bookmarks: " + there + " on their page, " + none + " no heading of ours, " + alone + " of these a paragraph of their own");
         if (there >= 5) v.put("marks", percent(100.0 * none / there));
     }
 
+    /** Where a title that is no paragraph of ours stands: in one, among its lines; or over several. */
+    static String astray(OCDDocument doc, List<Ours> page, String title) {
+        for (Ours o : page) {
+            if (!bare(o.block().text()).contains(title)) continue;
+            var l = o.block().lines;
+            for (int i = 0; i < l.size(); i++) for (int j = i + 1; j <= l.size(); j++) if (bare(String.join(" ", l.subList(i, j).stream().map(x -> x.text).toList())).equals(title))
+                return "lines " + (i + 1) + " to " + j + " of " + l.size() + (i > 0 ? ", before: " + seam(l.subList(0, i), l.subList(i, j)) : "") + (j < l.size() ? ", after: " + seam(l.subList(i, j), l.subList(j, l.size())) : "");
+            return "a part of a line, of " + l.size() + "; " + style(doc, o.block());
+        }
+        for (int i = 0; i < page.size(); i++) {
+            StringBuilder b = new StringBuilder();
+            for (int j = i; j < page.size() && b.length() < title.length(); j++) {
+                b.append(bare(page.get(j).block().text()));
+                if (b.toString().equals(title)) return "over " + (j - i + 1) + ": " + page.subList(i, j + 1).stream().map(o -> style(doc, o.block())).toList();
+            }
+        }
+        return "over several, with other words";
+    }
+
     /** How a paragraph is set, without a word of it. */
     static String style(OCDDocument doc, Segmenter.Block b) {
-        return String.format(Locale.ROOT, "%d lines, %d letters, size %.1f, body %.1f, bold %.2f, at %.0f, %s", b.lines.size(), letters(b.text()), b.size, body(doc), b.boldFrac, b.bounds.x(), b.text().equals(b.text().toUpperCase(Locale.ROOT)) ? "capitals" : kind(b.text()));
+        return String.format(Locale.ROOT, "%d lines, %d letters, size %.1f, body %.1f, bold %.2f, at %.0f, level %d%s, %s", b.lines.size(), letters(b.text()), b.size, body(doc), b.boldFrac, b.bounds.x(), profile(doc).headingLevel(style(b, doc)), profile(doc).isElevated(style(b, doc)) ? "" : " not elevated", b.text().equals(b.text().toUpperCase(Locale.ROOT)) ? "capitals" : kind(b.text()));
     }
+    static FontProfile.Style style(Segmenter.Block b, OCDDocument doc) { return FontProfile.styleOfLine(b.lines.stream().flatMap(l -> l.runs.stream()).toList(), doc); }
+    static final Map<OCDDocument, FontProfile> PROFILES = new WeakHashMap<>();
+    static FontProfile profile(OCDDocument doc) { return PROFILES.computeIfAbsent(doc, FontProfile::of); }
     static double body(OCDDocument doc) {
         Map<Double, Long> m = new HashMap<>();
         for (int i = 0; i < doc.pageCount(); i++) doc.page(i).texts().forEach(t -> m.merge(Math.round(2 * t.fontSize()) / 2.0, (long) t.count(), Long::sum));

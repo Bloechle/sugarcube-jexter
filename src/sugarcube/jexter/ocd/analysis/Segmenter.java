@@ -322,7 +322,7 @@ public final class Segmenter {
         }
         int ends = 0;
         for (boolean e : ended) if (e) ends++;
-        if (n >= VERSE && 3 * ends > 2 * (n - 1)) return List.of(lines);   // set line by line: an index, a verse, an address, whose lines the writers keep
+        if (n >= VERSE && hung + odd > 0 && 3 * ends > 2 * (n - 1)) return List.of(lines);   // set line by line, at several edges: an index, a verse, whose lines the writers keep
         if (ODD * odd > n) return List.of(lines);                       // set some other way: centred, a verse, a form
         boolean hangs = flush > 1 && hung > 0 && 4 * broken <= hung && 5 * contrary <= flush;   // what hangs goes on from a full line, what is flush never does
         if (hung > 0 && !hangs) return List.of(lines);
