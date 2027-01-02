@@ -325,7 +325,6 @@ public final class Segmenter {
         if (n < 2 || lines.getFirst().axis != 0 || !paintedInTurn(lines)) return List.of(lines);
         double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE;
         for (Line l : lines) margin = Math.min(margin, l.bounds.x());
-        if (lines.stream().allMatch(l -> fixedPitch(doc, l))) return List.of(lines);      // code: its lines are its own
         double measure = lines.stream().filter(l -> !holed(l) && !oneWord(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);    // a long address runs past it
         if (measure == 0) measure = lines.stream().filter(l -> !holed(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);
         // two or three lines say little of how far they might go: what is set over and under them does, unless they are set in from it, as a quotation is
@@ -358,6 +357,7 @@ public final class Segmenter {
         }
         int ends = 0;
         for (boolean e : ended) if (e) ends++;
+        if (3 * ends > 2 * (n - 1) && lines.stream().allMatch(l -> fixedPitch(doc, l))) return List.of(lines);      // code, whose lines are its own: a typed letter goes on from line to line
         if (n >= VERSE && hung + odd > 0 && 3 * ends > 2 * (n - 1)) return List.of(lines);   // set line by line, at several edges: an index, a verse, whose lines the writers keep
         if (ODD * odd > n) return List.of(lines);                       // set some other way: centred, a verse, a form
         boolean hangs = flush > 1 && hung > 0 && 4 * broken <= hung && 5 * contrary <= flush;   // what hangs goes on from a full line, what is flush never does
