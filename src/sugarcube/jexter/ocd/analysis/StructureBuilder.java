@@ -497,7 +497,12 @@ public final class StructureBuilder {
         while (lo < hi) { int mid = (lo + hi) >>> 1; if (page.get(mid).bounds.maxY() > b.bounds.y() + 1) lo = mid + 1; else hi = mid; }
         for (int k = lo; k < page.size() && b.bounds.y() - page.get(k).bounds.maxY() <= Math.max(1, b.size); k++) {
             Block o = page.get(k);
-            if (o.lines.size() > 1 && !o.bold() && Math.abs(o.bounds.x() - b.bounds.x()) <= 1) return true;
+            if (o.lines.size() < 2 || o.bold() || Math.abs(o.bounds.x() - b.bounds.x()) > 1) continue;
+            for (int n = k + 1; n < page.size() && o.bounds.y() - page.get(n).bounds.maxY() <= ROW_GAP * Math.max(1, b.size); n++) {
+                Block on = page.get(n);
+                if (!on.bold() && Math.abs(on.bounds.x() - o.bounds.x()) <= 1 && on.bounds.maxY() <= o.bounds.y() + 1) return false;     // the head of a column of cells
+            }
+            return true;
         }
         return false;
     }

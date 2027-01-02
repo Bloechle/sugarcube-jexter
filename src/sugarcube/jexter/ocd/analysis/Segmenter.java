@@ -351,11 +351,11 @@ public final class Segmenter {
             hung++;
             if (ended[i]) broken++;
         }
-        for (int i = 2; i < n; i++)                                      // three lines and more, each a little further than the one above: the text goes round a picture
-            if (ended[i - 1] && round(lines.get(i - 2), lines.get(i - 1), margin, measure, em) && round(lines.get(i - 1), lines.get(i), margin, measure, em)) {
-                ended[i - 1] = false;
-                ended[i] = false;
-            }
+        for (int i = 0, j; i + 1 < n; i = j) {                           // lines in a row, each a little further than the one above, or a little less far: the text goes round a picture
+            double way = lines.get(i + 1).bounds.right() - lines.get(i).bounds.right();
+            for (j = i + 1; j < n && way * (lines.get(j).bounds.right() - lines.get(j - 1).bounds.right()) > 0 && round(lines.get(j - 1), lines.get(j), margin, measure, em); j++) { }
+            if (j - i >= CONTOUR) for (int k = i + 1; k <= Math.min(j, n - 1); k++) ended[k] = false;
+        }
         int ends = 0;
         for (boolean e : ended) if (e) ends++;
         if (n >= VERSE && hung + odd > 0 && 3 * ends > 2 * (n - 1)) return List.of(lines);   // set line by line, at several edges: an index, a verse, whose lines the writers keep
@@ -373,6 +373,8 @@ public final class Segmenter {
         out.add(cur);
         return out;
     }
+    /** So many lines stepping one way are no chance. */
+    private static final int CONTOUR = 4;
     /** So many lines, most of them ended, are no paragraphs of one line each. */
     private static final int VERSE = 5;
     /** One line in so many may stand elsewhere: a quotation, an item of an inner list. */
