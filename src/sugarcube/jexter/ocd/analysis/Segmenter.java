@@ -329,7 +329,7 @@ public final class Segmenter {
         if (measure - margin < TEXT * em) measure = lines.stream().filter(l -> !holed(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);
         // two or three lines say little of how far they might go: what is set over and under them does, unless they are set in from it, as a quotation is
         // and unless the first two of three wrapped alike: they have a measure of their own
-        boolean own = n == 3 && measure - lines.get(0).bounds.right() <= firstWord(doc, lines.get(1)) + ROOM * em && measure - lines.get(1).bounds.right() <= firstWord(doc, lines.get(2)) + ROOM * em;
+        boolean own = n == 3 && measure - margin >= TEXT * em && measure - lines.get(0).bounds.right() <= firstWord(doc, lines.get(1)) + ROOM * em && measure - lines.get(1).bounds.right() <= firstWord(doc, lines.get(2)) + ROOM * em;
         if (n <= 3 && !own && column - measure > 0.25 * (column - margin)) measure = column;
         if (measure - margin < NARROW * em) return List.of(lines);
         if (bodySize > 0 && em >= SIZE_JUMP * bodySize || n <= 3 && lines.stream().allMatch(Line::bold)) return List.of(lines);   // a title breaks where it reads well
