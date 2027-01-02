@@ -325,8 +325,8 @@ public final class Segmenter {
         if (n < 2 || lines.getFirst().axis != 0 || !paintedInTurn(lines)) return List.of(lines);
         double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE;
         for (Line l : lines) margin = Math.min(margin, l.bounds.x());
-        double measure = lines.stream().filter(l -> !holed(l) && !oneWord(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);    // a long address runs past it
-        if (measure == 0) measure = lines.stream().filter(l -> !holed(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);
+        double measure = lines.stream().filter(l -> !holed(l) && !oneWord(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);    // a long address runs past a text; in a list of words, each says how far they go
+        if (measure - margin < TEXT * em) measure = lines.stream().filter(l -> !holed(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);
         // two or three lines say little of how far they might go: what is set over and under them does, unless they are set in from it, as a quotation is
         // and unless the first two of three wrapped alike: they have a measure of their own
         boolean own = n == 3 && measure - lines.get(0).bounds.right() <= firstWord(doc, lines.get(1)) + ROOM * em && measure - lines.get(1).bounds.right() <= firstWord(doc, lines.get(2)) + ROOM * em;
