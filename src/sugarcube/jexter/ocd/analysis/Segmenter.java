@@ -228,7 +228,7 @@ public final class Segmenter {
             boolean hard = seg == null
                     || axis(ln) != axis(prev)                        // a different baseline direction is a different block
                     || (lo > 0 && hi / lo >= SIZE_JUMP)               // size change (heading/body boundary)
-                    || prev.bold() != ln.bold() && !runsOn(prev, ln) && !wraps(doc, prev, ln, right, bodyLeading)   // weight change (bold heading ↔ body), not within a sentence
+                    || prev.bold() != ln.bold() && !runsOn(prev, ln) && !wraps(doc, prev, ln, right, bodyLeading) && !within(doc, leaf, i, right, bodyLeading)   // weight change (bold heading ↔ body), not within a sentence
                     || ln.enumLead                                   // ① short lead + gap ≫ the line's median space (a., Art. 5)
                     || ln.raisedLead                                 // ② superscript lead number (¹²³), NOT centred inline code
                     || item;                                         // ③ a list item opens (Lists: a marker, set off or indented)
@@ -557,6 +557,22 @@ public final class Segmenter {
     private static boolean wraps(OCDDocument doc, Line a, Line b, double right, double leading) {
         return a.boldEnd == b.boldStart && right - a.bounds.right() <= firstWord(doc, b) + 0.5 * a.size && leading > 0 && a.yc - b.yc <= 1.1 * leading
                 && right - a.bounds.x() >= TEXT * a.size;
+    }
+
+    /** The weight changes at line {@code i}, where lines wholly in bold start or end, and they stand within a sentence: the line before them is full, their last
+     *  one is full, and the text's own leading is kept above and below. A heading has room somewhere. */
+    private static boolean within(OCDDocument doc, List<Line> leaf, int i, double right, double leading) {
+        int from = leaf.get(i).bold() ? i : i - 1, to = from;
+        while (from > 0 && leaf.get(from - 1).bold()) from--;
+        while (to + 1 < leaf.size() && leaf.get(to + 1).bold()) to++;
+        if (from == 0 || to + 1 == leaf.size() || leading <= 0) return false;
+        for (int k = from; k <= to + 1; k++) {
+            Line a = leaf.get(k - 1), b = leaf.get(k);
+            double em = Math.max(1, a.size), step = a.yc - b.yc;
+            if (Math.abs(a.size - b.size) > 0.05 * em || a.axis != b.axis || step <= 0 || step > 1.1 * leading || Math.abs(a.bounds.x() - b.bounds.x()) > INDENT_MAX * em) return false;
+            if (right - a.bounds.right() > firstWord(doc, b) + 0.5 * em || right - a.bounds.x() < TEXT * em) return false;
+        }
+        return true;
     }
 
     /** Two geometric lead signals for {@link #splitLeaf}, read off the frozen line's glyphs:

@@ -113,6 +113,8 @@ final class Fixtures {
         FEATURES.put("doc_metadata", (Whole) Fixtures::metadata);
         FEATURES.put("doc_utf8", (Whole) Fixtures::utf8);
         FEATURES.put("doc_run_in", (Whole) Fixtures::runIn);
+        FEATURES.put("doc_paragraph_ends", (Whole) Fixtures::paragraphEnds);
+        FEATURES.put("doc_bold_no_heading", (Whole) Fixtures::boldNoHeading);
         FEATURES.put("doc_secret", (Whole) Fixtures::secret);
         FEATURES.put("doc_covered", (Whole) Fixtures::covered);
         FEATURES.put("doc_traits", (Whole) Fixtures::traits);
@@ -613,6 +615,78 @@ final class Fixtures {
                     "dogs asleep on the landing and, far below, the", "boat that never came back." }) { text(cs, f, 8, x + 40, y, l); y -= 9.5f; }
             y -= 40;
             for (int i = 0; i < 6; i++) { text(cs, f, 7, x, y, (i + 1) + ") A note of the keeper, number " + "one two three four five six".split(" ")[i] + "."); y -= 12; }
+        }
+    }
+
+    /**
+     * Paragraphs whose only sign is that a line was ended: no white between them and no indent. Page 1: a title over three lines, then a text flush with its
+     * margin, its paragraphs ending short; a list whose numbers stand in a column of their own, smaller than the words. Page 2: entries whose lines hang,
+     * one of them ending full; a text that goes round a picture, each line a little longer. Three headings in italic, at the text's own size and weight.
+     */
+    private static void paragraphEnds(Doc d) throws IOException {
+        PDFont f = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), b = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD), it = new PDType1Font(Standard14Fonts.FontName.TIMES_ITALIC);
+        float x = 25 * MM, y = H - 30 * MM;
+        try (var cs = d.page(A4)) {
+            for (String l : new String[] { "An account", "of the harbour", "and its keepers" }) { text(cs, b, 26, x, y, l); y -= 42; }
+            y -= 10;
+            text(cs, it, 11, x, y, "1.1 The first winter"); y -= 18;
+            for (String l : new String[] { "The harbour was built before the village, and the village before the road that", "leads to it, so nobody came by land.",
+                    "Boats came in the morning with the tide and left before the evening, whatever the", "weather was and whoever had asked them to stay.",
+                    "The keeper wrote the name of each in a book that was kept under the stair, beside", "the oil." }) { text(cs, f, 11, x, y, l); y -= 13.5f; }
+            y -= 12;
+            text(cs, it, 11, x, y, "1.2 What the keeper counted"); y -= 18;
+            for (String l : new String[] { "He counted what he could see from the window, and in the winter that was little, for", "the glass was white until noon and dark again by four." }) { text(cs, f, 11, x, y, l); y -= 13.5f; }
+            y -= 12;
+            String[] items = { "the boats that came in with the morning tide", "the boats that left again before the lamp was lit", "the days without a boat, which were the most" };
+            for (int i = 0; i < 3; i++) text(cs, f, 7, x, y - i * 13.5f, (i + 1) + ".");
+            for (int i = 0; i < 3; i++) text(cs, f, 11, x + 26, y - i * 13.5f, items[i]);
+            y -= 60;
+            text(cs, it, 11, x, y, "1.3 What he did not"); y -= 18;
+            for (String l : new String[] { "He never wrote of the sea itself, as if it had been a neighbour one does not speak of,", "and the book says so on its last page." }) { text(cs, f, 11, x, y, l); y -= 13.5f; }
+        }
+        try (var cs = d.page(A4)) {
+            y = H - 30 * MM;
+            for (String l : new String[] { "Adams, J. The lights of the northern coast, their builders and their keepers, from the", ">first towers to the last. Harbour Press, 1931.",
+                    "Brown, M. On the counting of boats. Journal of Small Ports, volume 12, pages 31 to 58,", ">with a table of the tides and a map of the bay as it was before the storm and the wall.",
+                    "Clark, R. A book under the stair: the keeper's own words, gathered and set in order by", ">his daughter. Privately printed, 1954." }) {
+                boolean hung = l.startsWith(">");
+                text(cs, f, 11, x + (hung ? 18 : 0), y, hung ? l.substring(1) : l);
+                y -= 13.5f;
+            }
+            y -= 30;
+            cs.drawImage(JPEGFactory.createFromImage(d.pdf, gradient(160, 160), 0.88f), x + 330, y - 60, 90, 90);
+            String[] round = { "The picture shows the tower in the year of the storm,", "seen from the jetty, its lamp unlit and its door open,", "with the wall behind it that was built the next spring",
+                    "by the same hands that had carried the stones away, and", "which still stands, though no one remembers what it was", "meant to hold back, now that the sea has gone so far from",
+                    "the door of the house and that the boats come no more to" };
+            float[] wide = { 236, 242, 249, 257, 266, 276, 287 };
+            for (int i = 0; i < round.length; i++) { justified(cs, f, 11, x, y, round[i], wide[i]); y -= 13.5f; }
+            text(cs, f, 11, x, y, "the jetty.");
+        }
+    }
+
+    /**
+     * What stands out and heads nothing: the name of the journal is larger than the paper's title, which is a heading all the same; three bold labels side by
+     * side over their values, five bold names one under the other, and a bold line in the middle of a sentence are none.
+     */
+    private static void boldNoHeading(Doc d) throws IOException {
+        PDFont f = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), b = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD);
+        float x = 25 * MM, y = H - 30 * MM;
+        try (var cs = d.page(A4)) {
+            text(cs, f, 24, x, y, "Harbour Studies"); y -= 50;
+            text(cs, f, 17, x, y, "On the keeping of lamps in small ports"); y -= 40;
+            String[] prose = { "The lamp of a small port is kept by one person, who is seldom thanked and never replaced, and", "whose book is the only record of the boats that came. We read nine such books and set what they",
+                    "say beside the accounts of the towns, which say less and say it later than the keepers did." };
+            for (String l : prose) { justified(cs, f, 11, x, y, l, 440); y -= 13.5f; }
+            y -= 26;
+            String[] labels = { "Port", "Keeper", "Boats" }, values = { "Northern bay", "M. Brown", "three hundred" };
+            for (int i = 0; i < 3; i++) { text(cs, b, 11, x + i * 150, y, labels[i]); text(cs, f, 11, x + i * 150, y - 16, values[i]); }
+            y -= 60;
+            for (String l : new String[] { "Anna Adams", "Mark Brown", "Rose Clark", "Paul Dunn", "Lena Ellis" }) { text(cs, b, 11, x, y, l); y -= 22; }
+            y -= 20;
+            justified(cs, f, 11, x, y, "The books agree on one thing, which the towns never wrote down: on the longest night of the year", 440); y -= 13.5f;
+            justified(cs, b, 11, x, y, "the lamp was lit before noon and was not put out until the noon of the day that came", 440); y -= 13.5f;
+            justified(cs, f, 11, x, y, "after it, whatever the oil had cost that winter and whoever was there to see the light of it from", 440); y -= 13.5f;
+            text(cs, f, 11, x, y, "the sea.");
         }
     }
 

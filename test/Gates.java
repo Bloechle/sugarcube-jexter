@@ -2102,6 +2102,23 @@ public final class Gates {
                 if (!java.util.regex.Pattern.compile(whole).matcher(book).find()) bad.add("not read as one: " + whole);
             if (book.replaceAll("<[^>]+>", "").contains("typed It was found")) bad.add("a short bold line is one with the text under it");
         }
+        if (name.startsWith("doc_paragraph_ends")) {
+            String md = new String(to(src, "md"), StandardCharsets.UTF_8).replace("\\", "");
+            List<String> blocks = List.of(md.split("\\R+"));
+            for (String t : List.of("An account of the harbour and its keepers", "1.1 The first winter", "1.2 What the keeper counted", "1.3 What he did not"))
+                if (blocks.stream().noneMatch(l -> l.matches("#+ .*") && l.replaceFirst("#+ ", "").equals(t))) bad.add("no heading: " + t);
+            for (String p : List.of("The harbour was built before .* nobody came by land\\.", "Boats came in the morning .* asked them to stay\\.", "The keeper wrote .* beside the oil\\.",
+                    "1\\. the boats that came in with the morning tide", "2\\. the boats that left again .*", "3\\. the days without .*",
+                    "Adams, J\\. .* Harbour Press, 1931\\.", "Brown, M\\. .* the storm and the wall\\.", "Clark, R\\. .* Privately printed, 1954\\.", "The picture shows the tower .* no more to the jetty\\."))
+                if (blocks.stream().noneMatch(l -> l.matches(p))) bad.add("no paragraph of its own, whole: " + p);
+        }
+        if (name.startsWith("doc_bold_no_heading")) {
+            String md = new String(to(src, "md"), StandardCharsets.UTF_8).replace("\\", "").replace("**", "");
+            if (!java.util.regex.Pattern.compile("(?m)^#+ On the keeping of lamps in small ports$").matcher(md).find()) bad.add("the paper's title, under a larger name, is no heading");
+            for (String w : List.of("Port", "Keeper", "Boats", "Anna Adams", "Rose Clark", "Lena Ellis", "the lamp was lit"))
+                if (java.util.regex.Pattern.compile("(?m)^#+ .*" + w).matcher(md).find()) bad.add("a heading that heads nothing: " + w);
+            if (!java.util.regex.Pattern.compile("(?m)^The books agree .* from the sea\\.$").matcher(md).find()) bad.add("a bold line within a sentence cuts it");
+        }
         if (name.startsWith("doc_captions")) {
             var figs = java.util.regex.Pattern.compile("(?s)<figure[^>]*>(.*?)</figure>").matcher(book);
             List<String> caps = new ArrayList<>();
