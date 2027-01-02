@@ -799,6 +799,8 @@ public class PdfSweep {
             if (!page.replace("|", "").contains(s)) continue;
             there++;
             if (title.replace("|", "").contains(s)) continue;
+            List<Ours> parts = over(ours.stream().filter(o -> o.page() == m.pageIndex()).toList(), s);     // « Chapter 3 » over its title: the larger part is enough
+            if (2 * parts.stream().filter(o -> o.runs().stream().anyMatch(t -> heads.contains(o.key(t)))).mapToLong(o -> bare(o.block().text()).length()).sum() > s.length()) continue;
             none++;
             if (page.contains("|" + s + "|")) {
                 alone++;
@@ -818,14 +820,18 @@ public class PdfSweep {
                 return "lines " + (i + 1) + " to " + j + " of " + l.size() + (i > 0 ? ", before: " + seam(l.subList(0, i), l.subList(i, j)) : "") + (j < l.size() ? ", after: " + seam(l.subList(i, j), l.subList(j, l.size())) : "");
             return "a part of a line, of " + l.size() + "; " + style(doc, o.block());
         }
+        List<Ours> parts = over(page, title);
+        return parts.isEmpty() ? "over several, with other words" : "over " + parts.size() + ": " + parts.stream().map(o -> style(doc, o.block())).toList();
+    }
+    static List<Ours> over(List<Ours> page, String title) {
         for (int i = 0; i < page.size(); i++) {
             StringBuilder b = new StringBuilder();
             for (int j = i; j < page.size() && b.length() < title.length(); j++) {
                 b.append(bare(page.get(j).block().text()));
-                if (b.toString().equals(title)) return "over " + (j - i + 1) + ": " + page.subList(i, j + 1).stream().map(o -> style(doc, o.block())).toList();
+                if (b.toString().equals(title)) return page.subList(i, j + 1);
             }
         }
-        return "over several, with other words";
+        return List.of();
     }
 
     /** How a paragraph is set, without a word of it. */

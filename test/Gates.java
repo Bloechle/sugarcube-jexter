@@ -1940,7 +1940,7 @@ public final class Gates {
                 if (!nav.contains(t)) bad.add("the contents miss the article \"" + t + "\": a title in a size of its own is a title still");
         if (name.startsWith("doc_two_text_styles") && (nav.contains("so the two lines") || !nav.contains("A feature set larger")))
             bad.add("the contents hold two lines of an article set larger than the report, or miss its title");
-        if (name.startsWith("doc_magazine") && (!nav.contains("The archive at night") || nav.contains("Every minute")))
+        if (name.startsWith("doc_magazine") && (!nav.contains("The archive at night") || nav.contains("MAG_p1")))
             bad.add("the contents are not the text's headings: bookmarks that name nothing in it stood in for them");
         if (name.startsWith("doc_chapters")) {                  // the book under one title: cut at its parts, details nested
             if (files.size() != 3) bad.add(files.size() + " chapters, not 3 (the parts, the stub joined to the last)");

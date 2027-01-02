@@ -93,6 +93,11 @@ public final class FontProfile {
                                     .mapToInt(Map.Entry::getValue).distinct().count();
     }
 
+    /** The level of a heading set no larger than {@code size} and in no heading style of its own: under every level at least as large. */
+    int under(double size) {
+        return 1 + level.entrySet().stream().filter(e -> e.getKey().size() >= size - SIZE_TOL).mapToInt(Map.Entry::getValue).max().orElse(0);
+    }
+
     /** Whether {@code s} is the document title's style (the one elevated style exempt from recurrence). */
     public boolean isTitle(Style s) { return title != null && title.equals(s); }
 

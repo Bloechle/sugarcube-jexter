@@ -61,8 +61,18 @@ public final class StructureBuilder {
         Paragraphs paragraphs = new Paragraphs(blocks);
         java.util.Set<Block> cells = cells(blocks);
         java.util.Set<Block> stacked = stacked(blocks, fp, doc);
+        java.util.Set<Block> apart = apart(blocks, cells, fp, doc), opening = opening(blocks, cells, fp, doc);
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
+            int lines = titleLines(blocks, i, fp, doc);
+            if (lines > 1 && blocks.subList(i, i + lines).stream().allMatch(l -> rules.role(l, doc) == null)) {
+                List<String> ids = new ArrayList<>();
+                for (Block l : blocks.subList(i, i + lines)) ids.addAll(headingIds(l));
+                addHeading(b.page, isHeading(b, fp, doc) ? level(b, fp, doc) : 1, ids, headings, root);
+                paragraphs.interrupt(blocks.get(i + lines - 1));
+                i += lines - 1;
+                continue;
+            }
             OCDStructNode container = headings.isEmpty() ? root : headings.peek();
             String role = rules.role(b, doc);                      // the caller's word on the style, before any guess
             if ("skip".equals(role)) continue;
@@ -73,9 +83,11 @@ public final class StructureBuilder {
             }
             if (isFurniture(b)) continue;                          // running heads and folios are no part of the text
             Block next = i + 1 < blocks.size() ? blocks.get(i + 1) : null;
-            boolean label = role == null && !stacked.contains(b) && !(cells.contains(b) && !fp.isLarger(styleOf(b, doc)));
+            boolean label = role == null && !(stacked.contains(b) || cells.contains(b)) || role == null && fp.isLarger(styleOf(b, doc));
             if (label && isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else if (label && isLoneLabel(b, next, fp, doc)) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            else if (role == null && opening.contains(b)) { addHeading(b.page, b.page == blocks.getFirst().page ? 1 : OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            else if (label && apart.contains(b)) { addHeading(b.page, OCDStructNode.headingLevel(fp.under(b.size) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else                  paragraphs.add(container, b);
         }
         doc.structures().removeIf(st -> "heuristic".equals(st.id()));     // idempotent re-run / generate-outline
@@ -306,6 +318,107 @@ public final class StructureBuilder {
     private static final double INDENT       = 0.5;    // × the text size: a first line further in is an indented new paragraph
     private static final double SIZE_TOL     = 0.5;    // points: two blocks this close in size are set in one text size
 
+    /** How a block is set beyond its size and weight: in italic, in another face, in another colour. */
+    private record Dress(double size, boolean bold, boolean italic, String face, int fill) {}
+    private static Dress dress(Block b, OCDDocument doc, double share) {
+        Map<Dress, Integer> ink = new HashMap<>();
+        int all = 0;
+        for (Segmenter.Line l : b.lines) for (OCDText t : l.runs) {
+            if (t.strippedLength() == 0) continue;
+            var f = doc.findFont(t.fontId());
+            ink.merge(new Dress(Math.round(2 * t.fontSize()) / 2.0, f != null && f.isBold(), f != null && f.isItalic(), f == null ? "" : face(t.fontId()), t.fill()), t.count(), Integer::sum);
+            all += t.count();
+        }
+        var most = ink.entrySet().stream().max(Map.Entry.comparingByValue()).orElse(null);
+        return most == null || most.getValue() < share * all ? null : most.getKey();
+    }
+    /** The family of a face: its name without its subset's tag and its style. */
+    private static String face(String id) { return id == null ? "" : id.replaceFirst("^[A-Z]{6}\\+", "").replaceFirst("[-,_].*$", "").toLowerCase(java.util.Locale.ROOT); }
+    private static final double WHOLE = 0.9;           // of a label's letters in one dress
+
+    /** The headings set at the text's own size and weight, in a dress of their own: in italic, in another face or colour (« 2.1. <i>Methods</i> »). The profile
+     *  knows sizes and weights alone. A dress is a heading's when a third of what wears it stands as one, three times at least (others open on a figure, or on a heading): a line or two, more white above
+     *  than under, and the text's own dress right under, at its left edge. */
+    private static java.util.Set<Block> apart(List<Block> blocks, java.util.Set<Block> cells, FontProfile fp, OCDDocument doc) {
+        java.util.Set<Block> in = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Map<Dress, Long> ink = new HashMap<>();
+        Map<Block, Dress> of = new java.util.IdentityHashMap<>();
+        for (Block b : blocks) {
+            if (isFurniture(b)) continue;
+            Dress d = dress(b, doc, b.lines.size() > HEADING_MAX_LINES ? 0.5 : WHOLE);   // a text holds links and emphasis, a label is of one dress
+            if (d == null) continue;
+            of.put(b, d);
+            ink.merge(d, (long) b.text().length(), Long::sum);
+        }
+        Dress body = ink.entrySet().stream().filter(e -> Math.abs(e.getKey().size() - fp.bodySize()) <= 0.5).max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+        if (body == null) return in;
+        Map<Dress, List<Block>> labels = new HashMap<>();                       // what may be one, and what is seen to be
+        Map<Dress, Integer> stand = new HashMap<>();
+        Map<Dress, Integer> worn = new HashMap<>();
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            Dress d = of.get(b);
+            if (d == null || d.equals(body) || d.size() < body.size() - 0.5 || isHeading(b, fp, doc)) continue;
+            worn.merge(d, 1, Integer::sum);
+            Block next = i + 1 < blocks.size() ? blocks.get(i + 1) : null, prev = i > 0 ? blocks.get(i - 1) : null;
+            if (b.lines.size() > HEADING_MAX_LINES || b.text().length() > HEADING_MAX_CHARS || cells.contains(b) || isTurned(b, doc) || !hasAlphaWord(b.text())) continue;
+            labels.computeIfAbsent(d, k -> new ArrayList<>()).add(b);
+            if (next == null || next.page != b.page || next.lines.size() < 2 || !body.equals(dress(next, doc, 0.5))) continue;
+            double under = b.bounds.y() - next.bounds.maxY(), em = Math.max(1, b.size);
+            if (under < -0.5 * em || under > 2 * em || Math.abs(next.bounds.x() - b.bounds.x()) > 2 * em) continue;
+            boolean top = prev == null || prev.page != b.page || prev.bounds.y() < b.bounds.maxY();                   // it opens a page or a column
+            if (!top && prev.bounds.y() - b.bounds.maxY() < under + 0.2 * em) continue;
+            stand.merge(d, 1, Integer::sum);
+        }
+        for (var e : stand.entrySet()) if (e.getValue() >= STACK && 3 * e.getValue() >= worn.get(e.getKey())) in.addAll(labels.get(e.getKey()));
+        return in;
+    }
+
+    /** What is set as a title on the document's first page of text, in a size used nowhere else: a paper's own title, under the larger name of its journal. */
+    private static java.util.Set<Block> opening(List<Block> blocks, java.util.Set<Block> cells, FontProfile fp, OCDDocument doc) {
+        java.util.Set<Block> in = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        int page = blocks.getFirst().page;
+        double largest = 0;
+        for (Block b : blocks) if (b.page == page && !isTurned(b, doc)) largest = Math.max(largest, b.size);
+        for (Block b : blocks) {
+            if (b.page != page || b.size < TITLE_RATIO * fp.bodySize() || b.size < 0.6 * largest || b.lines.size() > DISPLAY_MAX_LINES || cells.contains(b) || isRunning(b) || isTurned(b, doc)) continue;
+            String s = b.text();
+            if (s.length() <= HEADING_MAX_CHARS && s.codePoints().filter(Character::isLetter).count() >= 15 && s.strip().split("\\s+").length >= 3) in.add(b);
+        }
+        // further on, what is set much larger than the text and is the largest of its page: a title in a size no other shares
+        Map<Integer, Double> top = new HashMap<>();
+        for (Block b : blocks) if (!isRunning(b) && !isTurned(b, doc) && hasAlphaWord(b.text())) top.merge(b.page, b.size, Math::max);
+        java.util.Set<Block> display = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Block b : blocks) if (b.page != page && b.size >= DISPLAY_RATIO * fp.bodySize() && b.size >= top.getOrDefault(b.page, 0.0) - 0.5 && b.lines.size() <= DISPLAY_MAX_LINES && b.text().length() <= HEADING_MAX_CHARS
+                && hasAlphaWord(b.text()) && !cells.contains(b) && !isRunning(b) && !isTurned(b, doc)) display.add(b);
+        double most = in.stream().mapToDouble(b -> b.size).max().orElse(0);
+        in.removeIf(b -> b.size < 0.85 * most);                          // its authors, its date
+        in.addAll(display);
+        return in;
+    }
+    private static final double TITLE_RATIO = 1.25, DISPLAY_RATIO = 1.5;    // × the text's size
+
+    /** How many blocks from {@code i} are the lines of ONE title: set much larger than the text, in one style, at one edge or about one middle, one under the
+     *  other at a title's leading, however loose. A cover's title was four headings. */
+    private static int titleLines(List<Block> blocks, int i, FontProfile fp, OCDDocument doc) {
+        Block a = blocks.get(i);
+        if (a.size < DISPLAY_RATIO * fp.bodySize() || isRunning(a) || isTurned(a, doc) || a.lines.size() > HEADING_MAX_LINES || a.text().isBlank()) return 1;
+        FontProfile.Style s = styleOf(a, doc);
+        int n = 1, letters = a.text().length();
+        boolean word = hasAlphaWord(a.text());
+        for (Block up = a; i + n < blocks.size(); n++) {
+            Block b = blocks.get(i + n);
+            letters += b.text().length();
+            double gap = up.bounds.y() - b.bounds.maxY();
+            if (b.page != a.page || letters > HEADING_MAX_CHARS || b.lines.size() > HEADING_MAX_LINES || !styleOf(b, doc).equals(s) || gap < -0.5 * a.size || gap > TITLE_GAP * a.size
+                    || Math.abs(b.bounds.x() - a.bounds.x()) > 0.5 * a.size && Math.abs(b.bounds.cx() - a.bounds.cx()) > 0.5 * a.size) break;
+            word |= hasAlphaWord(b.text());
+            up = b;
+        }
+        return word && i + n <= blocks.size() ? n : 1;
+    }
+    private static final double TITLE_GAP = 1.2;       // × the title's size: the most white between two of its lines
+
     /** The blocks set as the cells of a table no rule draws: short, beside others as short on their line, and over, or under, a row of the same. A heading in
      *  a column has running text beside it or under it. */
     private static java.util.Set<Block> cells(List<Block> blocks) {
@@ -367,15 +480,16 @@ public final class StructureBuilder {
      *  shares. Recurrence guards the profile against a one-off emphasis; here the page shows the label's place:
      *  a centred byline, a bold phrase inside a paragraph or a caption over a picture is none. */
     static boolean isLoneLabel(Block b, Block next, FontProfile fp, OCDDocument doc) {
-        if (next == null || next.page != b.page || isRunning(b) || b.lines.size() != 1 || !hasAlphaWord(b.text())) return false;
+        if (next == null || next.page != b.page || isRunning(b) || b.lines.size() > DISPLAY_MAX_LINES || b.text().length() > HEADING_MAX_CHARS || !hasAlphaWord(b.text())) return false;
         FontProfile.Style s = styleOf(b, doc);
-        if (!s.bold() || !fp.isElevated(s) || fp.isTitle(s)) return false;
-        for (Segmenter.Line ln : b.lines)                           // bold as a WHOLE: a bold lead-in opening a
+        if (!fp.isElevated(s) || fp.isTitle(s) || !s.bold() && s.size() < TITLE_RATIO * fp.bodySize()) return false;
+        if (b.lines.size() > 1 && !fp.isLarger(s)) return false;
+        if (s.bold()) for (Segmenter.Line ln : b.lines)             // bold as a WHOLE: a bold lead-in opening a
             for (OCDText t : ln.runs)                               // line of running text is no label of its own
                 if (!t.text().isBlank() && !FontProfile.styleOfLine(List.of(t), doc).bold()) return false;
         FontProfile.Style n = styleOf(next, doc);
         return !fp.isElevated(n) && n.size() > 0 && next.lines.size() >= 2 && next.bounds.maxY() <= b.bounds.y() + 1
-                && Math.abs(next.bounds.x() - b.bounds.x()) <= Math.max(1, b.size);
+                && (Math.abs(next.bounds.x() - b.bounds.x()) <= Math.max(1, b.size) || fp.isLarger(s) && Math.abs(next.bounds.cx() - b.bounds.cx()) <= b.size);   // at its edge, or over its middle
     }
 
     /** A block's style for the {@link FontProfile} lookup — the profile's OWN reading of a line
