@@ -1146,7 +1146,7 @@ public class PdfSweep {
             try (PDDocument src = Loader.loadPDF(p.toFile())) { count = src.getNumberOfPages(); } catch (Exception e) { continue; }
             if (count > most) continue;
             double before = sums.values().stream().mapToDouble(s -> s.seconds).sum();
-            System.setOut(new PrintStream(OutputStream.nullOutputStream()));
+            System.setOut(new PrintStream(java.io.OutputStream.nullOutputStream()));
             try { profile(p.toFile()); } catch (Exception e) { } finally { System.setOut(out); }
             if (n == 0) { sums.values().forEach(s -> { s.seconds = 0; s.looks = 0; s.inner.clear(); s.way.clear(); }); n++; continue; }      // the first loads the classes
             cost.put(id + "  " + count + " p", sums.values().stream().mapToDouble(s -> s.seconds).sum() - before);
