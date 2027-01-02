@@ -191,8 +191,8 @@ final class Liner {
                 if (splitColumns && prev != null) {
                     double em = Math.min(prev.fontSize(), t.fontSize());
                     double gap = em > 0 ? (box.of(t).minX() - box.of(prev).maxX()) / em : 0;
-                    boolean bullet = out.isEmpty() && seg.size() == 1 && gap <= BULLET_GAP      // it opens the band, words follow
-                            && (sugarcube.jexter.core.ListMarker.isAlone(prev.text()) || Lists.mute(prev)) && t.text().codePoints().anyMatch(Character::isLetter);
+                    boolean bullet = out.isEmpty() && seg.size() <= 3 && gap * em <= BULLET_GAP * t.fontSize()   // it opens the band, words follow; the bullet may be set small
+                            && (sugarcube.jexter.core.ListMarker.isAlone(String.join("", seg.stream().map(OCDText::text).toList())) || Lists.mute(prev)) && t.text().codePoints().anyMatch(Character::isLetter);
                     if (gap > COLUMN_GAP && !bullet) { out.add(lineOf(seg, box)); seg = new ArrayList<>(); }   // gutter / margin → new proto-line
                 }
                 seg.add(t);

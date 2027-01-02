@@ -216,7 +216,7 @@ public final class Segmenter {
         for (List<Line> s : segments)
             for (List<Line> piece : interlineSplit(s, bodyLeading, bodySize))
                 for (List<Line> para : indentSplit(piece))
-                    for (List<Line> end : endSplit(doc, para, bodySize)) {
+                    for (List<Line> end : endSplit(doc, para, bodySize, right)) {
                         Block b = new Block(); b.page = page; b.lines.addAll(end); finish(doc, b); out.add(b);
                     }
     }
@@ -296,11 +296,13 @@ public final class Segmenter {
      *  nor an indent says so. Two settings have it: paragraphs flush with the margin, and entries whose lines hang under their first (a
      *  bibliography), where a line back at the margin opens an entry, full as the line above may be.
      *  Titles are left alone, and what is set neither to the margin nor to one hang. */
-    static List<List<Line>> endSplit(OCDDocument doc, List<Line> lines, double bodySize) {
+    static List<List<Line>> endSplit(OCDDocument doc, List<Line> lines, double bodySize, double column) {
         int n = lines.size();
         if (n < 2 || lines.getFirst().axis != 0) return List.of(lines);
         double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE, measure = 0;
         for (Line l : lines) { margin = Math.min(margin, l.bounds.x()); measure = Math.max(measure, l.bounds.right()); }
+        // two or three lines say little of how far they might go: what is set over and under them does, unless they are set in from it, as a quotation is
+        if (n <= 3 && column - measure > 0.25 * (column - margin)) measure = column;
         if (measure - margin < NARROW * em) return List.of(lines);
         if (bodySize > 0 && em >= SIZE_JUMP * bodySize || n <= 3 && lines.stream().allMatch(Line::bold)) return List.of(lines);   // a title breaks where it reads well
         int flush = 0, hung = 0, broken = 0, contrary = 0, odd = 0;

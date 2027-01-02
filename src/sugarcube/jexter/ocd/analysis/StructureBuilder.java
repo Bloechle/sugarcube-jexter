@@ -424,7 +424,16 @@ public final class StructureBuilder {
     private static java.util.Set<Block> cells(List<Block> blocks) {
         java.util.Set<Block> in = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         Map<Integer, List<Block>> rows = new HashMap<>();                     // by page: the short blocks with another beside them
-        Map<Integer, List<Block>> all = new HashMap<>();
+        Map<Integer, List<Block>> all = new HashMap<>(), every = new HashMap<>();
+        for (Block b : blocks) if (!b.lines.isEmpty()) every.computeIfAbsent(b.page, k -> new ArrayList<>()).add(b);
+        // the label of a row: what it names stands beside it, from the same line, and under it there is nothing for as long
+        for (List<Block> page : every.values()) for (Block b : page) {
+            if (b.lines.size() > 2) continue;
+            double em = Math.max(1, b.size), under = 0;
+            for (Block o : page) if (o != b && across(b.bounds, o.bounds) && o.bounds.maxY() < b.bounds.cy()) under = Math.max(under, o.bounds.maxY());
+            if (b.bounds.y() - under < ROW_GAP * em) continue;
+            for (Block o : page) if (o != b && beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds) && o.bounds.x() > b.bounds.x() && Math.abs(o.size - b.size) <= 1) { in.add(b); break; }
+        }
         for (Block b : blocks) if (b.lines.size() <= 2 && b.lines.size() > 0) all.computeIfAbsent(b.page, k -> new ArrayList<>()).add(b);
         for (var e : all.entrySet()) for (Block b : e.getValue()) {
             long mates = e.getValue().stream().filter(o -> o != b && beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds)).count();
