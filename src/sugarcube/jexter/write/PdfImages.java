@@ -178,8 +178,12 @@ final class PdfImages {
         return new PDImageXObject(new org.apache.pdfbox.pdmodel.common.PDStream(st), null);
     }
 
-    /** A PNG's data as it lies. */
     private static PDImageXObject taken(PDDocument pdf, JxPng.Plain png) throws IOException {
+        return new PDImageXObject(new org.apache.pdfbox.pdmodel.common.PDStream(stream(pdf, png)), null);
+    }
+
+    /** A PNG's data as it lies: Flate under the PNG predictor. */
+    private static COSStream stream(PDDocument pdf, JxPng.Plain png) throws IOException {
         COSStream st = pdf.getDocument().createCOSStream();
         try (OutputStream out = st.createRawOutputStream()) { out.write(png.data()); }
         st.setItem(COSName.FILTER, COSName.FLATE_DECODE);
@@ -193,7 +197,20 @@ final class PdfImages {
             table.add(new COSString(png.palette()));
             space = table;
         }
-        return new PDImageXObject(new org.apache.pdfbox.pdmodel.common.PDStream(said(st, png.w(), png.h(), png.channels(), png.depth(), space)), null);
+        st.setItem(COSName.TYPE, COSName.XOBJECT);
+        st.setItem(COSName.SUBTYPE, COSName.IMAGE);
+        st.setInt(COSName.WIDTH, png.w());
+        st.setInt(COSName.HEIGHT, png.h());
+        st.setInt(COSName.BITS_PER_COMPONENT, png.depth());
+        st.setItem(COSName.COLORSPACE, space);
+        COSDictionary parms = new COSDictionary();
+        parms.setDirect(true);   // inline in the image, as every producer writes it — not one object each
+        parms.setInt(COSName.PREDICTOR, 15);
+        parms.setInt(COSName.COLORS, png.channels());
+        parms.setInt(COSName.BITS_PER_COMPONENT, png.depth());
+        parms.setInt(COSName.COLUMNS, png.w());
+        st.setItem(COSName.DECODE_PARMS, parms);
+        return st;
     }
 
     private static PDImageXObject lossless(PDDocument pdf, BufferedImage bi) throws IOException {
@@ -230,43 +247,8 @@ final class PdfImages {
                 }
             }
         }
-        COSStream image = stream(pdf, samples, w, h, n, gray ? COSName.DEVICEGRAY : COSName.DEVICERGB);
-        if (translucent) image.setItem(COSName.SMASK, stream(pdf, mask, w, h, 1, COSName.DEVICEGRAY));
+        COSStream image = stream(pdf, JxPng.plain(samples, w, h, n));
+        if (translucent) image.setItem(COSName.SMASK, stream(pdf, JxPng.plain(mask, w, h, 1)));
         return new PDImageXObject(new org.apache.pdfbox.pdmodel.common.PDStream(image), null);
-    }
-
-    /** One 8-bit image stream: Flate, PNG predictor 15, every row filtered with Sub (type 1). */
-    private static COSStream stream(PDDocument pdf, byte[] samples, int w, int h, int n, COSName space) throws IOException {
-        COSStream st = pdf.getDocument().createCOSStream();
-        int stride = w * n;
-        byte[] rowOut = new byte[stride + 1];
-        rowOut[0] = 1;   // Sub
-        try (OutputStream out = st.createOutputStream(COSName.FLATE_DECODE)) {
-            for (int y = 0; y < h; y++) {
-                int o = y * stride;
-                for (int i = 0; i < stride; i++)
-                    rowOut[i + 1] = (byte) (samples[o + i] - (i >= n ? samples[o + i - n] : 0));
-                out.write(rowOut);
-            }
-        }
-        return said(st, w, h, n, 8, space);
-    }
-
-    /** What the rows of a PNG in {@code st} are. */
-    private static COSStream said(COSStream st, int w, int h, int n, int depth, COSBase space) {
-        st.setItem(COSName.TYPE, COSName.XOBJECT);
-        st.setItem(COSName.SUBTYPE, COSName.IMAGE);
-        st.setInt(COSName.WIDTH, w);
-        st.setInt(COSName.HEIGHT, h);
-        st.setInt(COSName.BITS_PER_COMPONENT, depth);
-        st.setItem(COSName.COLORSPACE, space);
-        COSDictionary parms = new COSDictionary();
-        parms.setDirect(true);   // inline in the image, as every producer writes it — not one object each
-        parms.setInt(COSName.PREDICTOR, 15);
-        parms.setInt(COSName.COLORS, n);
-        parms.setInt(COSName.BITS_PER_COMPONENT, depth);
-        parms.setInt(COSName.COLUMNS, w);
-        st.setItem(COSName.DECODE_PARMS, parms);
-        return st;
     }
 }

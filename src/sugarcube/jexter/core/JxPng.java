@@ -7,7 +7,6 @@ import java.awt.image.IndexColorModel;
 import java.awt.image.MultiPixelPackedSampleModel;
 import java.awt.image.Raster;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.CRC32;
@@ -51,14 +50,9 @@ public final class JxPng {
     }
 
     /** {@code bits}: the pixels, {@code depth} bits each (1, 2, 4 or 8), a row on its own bytes; {@code colours}: what they say, ARGB. */
-    static byte[] write(byte[] bits, int w, int h, int depth, int[] colours) throws IOException {
+    static byte[] write(byte[] bits, int w, int h, int depth, int[] colours) {
         int stride = (w * depth + 7) / 8, edge = w * depth % 8, last = edge == 0 ? 0xFF : 0xFF00 >> edge & 0xFF;
-        byte[] rows = new byte[(stride + 1) * h];                                  // each row after its filter's number: 0, none
-        for (int y = 0; y < h; y++) {
-            System.arraycopy(bits, y * stride, rows, y * (stride + 1) + 1, stride);
-            rows[y * (stride + 1) + stride] &= (byte) last;                        // past the edge: nothing, the same bytes every time
-        }
-        var out = begun(w, h, depth, 3, rows.length);
+        var out = begun(w, h, depth, 3, bits.length);
         byte[] plte = new byte[colours.length * 3], trns = new byte[colours.length];
         boolean opaque = true;
         for (int i = 0; i < colours.length; i++) {
@@ -69,19 +63,32 @@ public final class JxPng {
         }
         chunk(out, "PLTE", plte, plte.length);
         if (!opaque) chunk(out, "tRNS", trns, trns.length);
-        return ended(out, rows);
+        byte[] data = deflated(h, stride, NONE, (y, row) -> {
+            System.arraycopy(bits, y * stride, row, 1, stride);
+            row[stride] &= (byte) last;                                            // past the edge: nothing, the same bytes every time
+        });
+        chunk(out, "IDAT", data, data.length);
+        chunk(out, "IEND", new byte[0], 0);
+        return out.toByteArray();
     }
 
     /** {@code samples}: eight bits each, {@code n} a pixel (1 grey, 3 red, green and blue), row after row. */
-    static byte[] samples(byte[] samples, int w, int h, int n) throws IOException {
+    static byte[] samples(byte[] samples, int w, int h, int n) {
+        var out = begun(w, h, 8, n == 1 ? 0 : 2, samples.length);
+        byte[] data = plain(samples, w, h, n).data();
+        chunk(out, "IDAT", data, data.length);
+        chunk(out, "IEND", new byte[0], 0);
+        return out.toByteArray();
+    }
+
+    /** The same, as the data alone. */
+    public static Plain plain(byte[] samples, int w, int h, int n) {
         int stride = w * n;
-        byte[] rows = new byte[(stride + 1) * h];
-        for (int y = 0, o = 0, i = 0; y < h; y++) {
-            rows[o++] = SUB;
-            for (int k = 0; k < n; k++) rows[o++] = samples[i++];
-            for (int k = n; k < stride; k++, i++) rows[o++] = (byte) (samples[i] - samples[i - n]);
-        }
-        return ended(begun(w, h, 8, n == 1 ? 0 : 2, rows.length), rows);
+        return new Plain(w, h, 8, n, null, deflated(h, stride, SUB, (y, row) -> {
+            int i = y * stride;
+            System.arraycopy(samples, i, row, 1, n);
+            for (int k = n; k < stride; k++) row[k + 1] = (byte) (samples[i + k] - samples[i + k - n]);
+        }));
     }
     private static final byte NONE = 0, SUB = 1;       // a row's filter
 
@@ -92,16 +99,23 @@ public final class JxPng {
         return out;
     }
 
-    private static byte[] ended(ByteArrayOutputStream out, byte[] rows) {
+    private interface Row { void fill(int y, byte[] row); }
+    /** {@code h} rows deflated one at a time, each after its filter's number: a picture of a hundred million pixels is not held twice. */
+    private static byte[] deflated(int h, int stride, byte filter, Row rows) {
+        var out = new ByteArrayOutputStream(1 << 14);
+        byte[] row = new byte[stride + 1], some = new byte[1 << 14];
+        row[0] = filter;
         var z = new Deflater(JxZip.LEVEL);
         try {
-            z.setInput(rows);
+            for (int y = 0; y < h; y++) {
+                rows.fill(y, row);
+                z.setInput(row);
+                for (int n; (n = z.deflate(some)) > 0; ) out.write(some, 0, n);
+            }
             z.finish();
-            byte[] data = new byte[rows.length + rows.length / 1000 + 64];
-            chunk(out, "IDAT", data, z.deflate(data));
+            while (!z.finished()) out.write(some, 0, z.deflate(some));
+            return out.toByteArray();
         } finally { z.end(); }
-        chunk(out, "IEND", new byte[0], 0);
-        return out.toByteArray();
     }
 
     /** A PNG's data as a PDF takes it.

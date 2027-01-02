@@ -20,6 +20,9 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
   page number a chapter carries at its foot, the ticks beside a drawing, the rows of a table ruled by groups, a bold that its name calls
   `Medi` or `Demi`.
 
+- **Faster, and lighter files.** A PDF is written in two thirds of the time, a container in three quarters. A picture kept without loss takes about
+  a tenth less, a grainy one half, and a PDF holds a picture of a few colours as a table of them.
+
 - **Paragraphs and headings follow the page more closely** ([analysis](doc/ANALYSIS.md#paragraphs-segmenter-and-paragrapher)). Paragraphs set
   with neither white nor indent between them are told apart, and so are the entries of a bibliography and the items of a list whose
   numbers stand in a column of their own. A heading in italic, in another face or in a colour is one; so is a paper's title under the

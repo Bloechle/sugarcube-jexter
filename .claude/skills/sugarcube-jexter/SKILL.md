@@ -246,14 +246,21 @@ LOOK at the image; `references/diagnosis.md` maps symptom → cause. Rules that 
 
 ### Performance, measured
 
-Import ~20 ms/page, ~60 % extraction and ~40 % optional analysis (turning `detectHeaders` / `graphics`
-/ `structure` off saves that share for a text-only caller); the writers are noise. Model heap ≈ 1.1 KB
-per node — at document-level concurrency the binding constraint is MEMORY: size a pool off the heap
-and the largest document, not the cores. **Profile, do not split phases**: JFR named a per-glyph
-`String.format` worth 11 % of the import; a call count is not a cost. Warm every target before timing
-(the first one absorbs class loading), report medians. **One document is single-threaded on
-purpose** (PDFBox's `PDDocument` is not thread-safe; concurrency belongs at the document level, three
-lanes by default) — revisit only for a single-document latency target.
+`--run=sweep --profile --n=500` adds up every step over the library in one warm JVM: seconds, the innermost methods, those on the way. January
+2027, 8,800 pages: reading a PDF 40 %, writing one 21 %, a container 9 %, the fixed EPUB 13 %. **Pictures and deflate are nearly all of it**; the analysis of
+the text is 4 ms a page and flat (no method over 5 %), the Markdown nothing. So:
+
+- **A picture is decoded once and deflated once.** `JxPng` writes the rows as a PDF wants them, and the PDF takes them as they lie.
+- **What costs is native and JFR's execution samples do not show it** (deflate, LCMS, JPEG): read `jdk.NativeMethodSample` too. An article seemed to take
+  2 s and took 7: a colour profile with tables converts 3 million pixels a second.
+- **Look ahead where the pictures are**: an article's are inside forms (`PictureStore.large`).
+- Deflate at 5, not 6: two thirds of the time for 3 % more bytes. At 3, half the time for 13 %.
+- Left alone, each worth under 5 % for a second way of doing things: a zip whose members are deflated side by side, a page's operators at a lighter level
+  (PDFBox has one setting for the whole JVM), a picture deflated in pieces. Not ours: LCMS, JPEG 2000, `ImageIO`'s JPEG.
+
+Model heap ≈ 1.1 KB per node — at document-level concurrency the binding constraint is MEMORY: size a pool off the heap and the largest document, not the
+cores. **Profile, do not split phases**: a call count is not a cost. Warm every target before timing (the first one absorbs class loading). **One document is
+single-threaded on purpose** (PDFBox's `PDDocument` is not thread-safe): only its pictures and an EPUB's pages are made side by side (`JxParallel`).
 
 ## 5 · Traps
 
