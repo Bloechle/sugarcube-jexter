@@ -148,10 +148,18 @@ public final class Segmenter {
                 clean.add(line(doc, cl.runs()));                  // Line.text is now built from spaced runs
             }
             List<Line> last = leaves.isEmpty() ? null : leaves.get(leaves.size() - 1);
-            if (last != null && !last.isEmpty() && !clean.isEmpty() && titleGoesOn(last.get(last.size() - 1), clean.get(0), bodySize))
+            if (last != null && !last.isEmpty() && !clean.isEmpty() && titleGoesOn(last.getLast(), clean.getFirst(), bodySize))
                 last.addAll(clean);
             else leaves.add(clean);
         }
+        for (int i = 0; i < leaves.size(); i++)                          // wherever the banner was put back: its leaves are not one after the other
+            for (int j = 0; j < leaves.size(); j++)
+                if (i != j && !leaves.get(i).isEmpty() && !leaves.get(j).isEmpty() && textGoesOn(leaves.get(i), leaves.get(j))) {
+                    leaves.get(i).addAll(leaves.get(j));
+                    leaves.set(j, new ArrayList<>());
+                    j = -1;                                              // what it now ends on may go on as well
+                }
+        leaves.removeIf(List::isEmpty);
         double bodyLeading = bodyLeading(leaves);                      // the region's settled leading
         // ④ split each leaf's lines into blocks by typography (size / weight) and leading
         List<Block> out = new ArrayList<>();
@@ -172,6 +180,19 @@ public final class Segmenter {
         double gap = a.yc - b.yc;
         return gap > 0 && gap <= DISPLAY_LEADING * hi
                 && Math.min(a.bounds.right(), b.bounds.right()) > Math.max(a.bounds.x(), b.bounds.x());
+    }
+
+    /** Whether the leaf {@code b} is the text of the leaf {@code a} going on: XY-Cut took a full line for a banner, on a page where most of what it sees is small
+     *  (a figure's labels, a table's cells), and set it apart. One size, one left edge, one measure, and between the two the very leading of either. */
+    private static boolean textGoesOn(List<Line> a, List<Line> b) {
+        Line up = a.getLast(), on = b.getFirst();
+        double em = Math.max(1, up.size), step = up.yc - on.yc;
+        if (up.axis != on.axis || Math.abs(up.size - on.size) > 0.05 * em || step <= 0) return false;
+        double left = Math.abs(up.bounds.x() - on.bounds.x());
+        double own = a.size() > 1 ? a.get(a.size() - 2).yc - up.yc : b.size() > 1 ? on.yc - b.get(1).yc : 1.25 * em;
+        if (left > INDENT_MAX * em || step > own + 0.1 * em || step > LOOSEST * em) return false;
+        double over = Math.min(up.bounds.right(), on.bounds.right()) - Math.max(up.bounds.x(), on.bounds.x());
+        return over > 0.8 * Math.min(up.bounds.width(), on.bounds.width()) && Math.max(up.bounds.width(), on.bounds.width()) >= NARROW * em;
     }
 
     /** The line's writing direction, quantised to a quarter turn — {@code -1} for an empty line. A block is
@@ -298,9 +319,11 @@ public final class Segmenter {
      *  Titles are left alone, and what is set neither to the margin nor to one hang. */
     static List<List<Line>> endSplit(OCDDocument doc, List<Line> lines, double bodySize, double column) {
         int n = lines.size();
-        if (n < 2 || lines.getFirst().axis != 0) return List.of(lines);
-        double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE, measure = 0;
-        for (Line l : lines) { margin = Math.min(margin, l.bounds.x()); measure = Math.max(measure, l.bounds.right()); }
+        if (n < 2 || lines.getFirst().axis != 0 || !paintedInTurn(lines)) return List.of(lines);
+        double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE;
+        for (Line l : lines) margin = Math.min(margin, l.bounds.x());
+        double[] rights = lines.stream().mapToDouble(l -> l.bounds.right()).sorted().toArray();
+        double measure = rights[n > 3 ? n - 2 : n - 1];                  // what two lines reach: one alone may hold a word of what stands beside
         // two or three lines say little of how far they might go: what is set over and under them does, unless they are set in from it, as a quotation is
         if (n <= 3 && column - measure > 0.25 * (column - margin)) measure = column;
         if (measure - margin < NARROW * em) return List.of(lines);
@@ -347,6 +370,15 @@ public final class Segmenter {
     private static final double NARROW = 9;
     /** × the size: the deepest hang of a bibliography's entries. */
     private static final double HANG_MAX = 6;
+
+    /** Whether the page drew these lines one after the other, as a text is written. Where it drew down one side then down the other, they are columns or cells
+     *  no white parted: cut by lines, their halves would be read across. */
+    private static boolean paintedInTurn(List<Line> lines) {
+        int turns = 0;
+        for (int i = 1; i < lines.size(); i++)
+            if (lines.get(i - 1).runs.stream().mapToDouble(OCDText::z).max().orElse(0) < lines.get(i).runs.stream().mapToDouble(OCDText::z).min().orElse(0)) turns++;
+        return 10 * turns >= 7 * (lines.size() - 1);
+    }
 
     private static boolean hyphen(Line l) {
         String s = l.text.strip();
