@@ -38,6 +38,11 @@
  *                 (two readers that disagree with each other say little: --explain tells how much they do)
  *   mixed         % of the pairs of words that follow each other in one of our paragraphs, and in neither of the two: lines of two
  *                 columns read as one, a line in the wrong place. Both empty without pdftotext, and where letters are few
+ *   split         % of the paragraphs, headings and items a tagged PDF names that we cut (on one page), its tags hidden from us
+ *   joined        % of our paragraphs that hold two of them
+ *   hmiss, hfalse % of its headings that are none of ours, and of ours that are none of its. Tags are their author's word and not always
+ *                 right: figures to compare between two engines, and to read where they are high. Empty without a good tag tree
+ *   marks         % of the bookmarks whose title stands on their page and is no heading of ours, the bookmarks hidden from us
  *   web           the container's page in a real browser against the model's render: what a viewer shows and our own reader
  *                 cannot see. Both drawn at 144 dpi and halved, so that two rasterizers' edges agree
  *   fixed         the same for the fixed-layout EPUB. Both empty without a Chromium (JEXTER_BROWSER, else Chrome or Edge where
@@ -48,6 +53,8 @@
  * --explain=<id>[,<id>] says WHERE a document of the « tune » lot fails, in facts that quote nothing: each worst page, the
  * code points lost and added with their counts, its fonts, what its stream uses, the boxes that differ and the nodes there.
  * It opens on the container: what each kind of member weighs, and what a second writing says otherwise; --container stops there.
+ * --structure tells of the paragraphs and the headings alone: each fault by its geometry. Without --explain, a run measures nothing else
+ * (minutes, filed apart) and leaves the faults of the « tune » lot in target/sweep-structure.txt.
  * --keep=<folder> keeps the browser's pages and the model's there as pictures, for who may look at the document.
  * --profile instead says where its TIME goes: each step's seconds, and the methods found at work, ours and the innermost.
  * A step over --limit seconds is stopped at its next checkpoint.
@@ -63,9 +70,15 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import sugarcube.jexter.Conversion;
 import sugarcube.jexter.core.ConvertOptions;
 import sugarcube.jexter.core.JxBuild;
+import sugarcube.jexter.ocd.analysis.Analysis;
+import sugarcube.jexter.ocd.analysis.Segmenter;
 import sugarcube.jexter.ocd.model.OCDDocument;
 import sugarcube.jexter.ocd.model.OCDIndex;
+import sugarcube.jexter.ocd.model.OCDOutline;
 import sugarcube.jexter.ocd.model.OCDParagraph;
+import sugarcube.jexter.ocd.model.OCDStructNode;
+import sugarcube.jexter.ocd.model.OCDStructNode.Type;
+import sugarcube.jexter.ocd.model.OCDText;
 import sugarcube.jexter.ocd.render.OCDRenderer;
 import sugarcube.jexter.pdfimport.PdfImporter;
 
@@ -91,8 +104,8 @@ import java.util.stream.Stream;
 public class PdfSweep {
 
     static final List<String> COLUMNS = List.of("id", "lot", "group", "status", "pages", "seconds", "lost", "added", "model", "pdf", "blind", "shared",
-            "trip", "drift", "cut", "mixed", "web", "fixed", "size", "heads", "rows", "items", "figures", "words", "error", "path");
-    static final List<String> SCORES = List.of("lost", "added", "model", "pdf", "blind", "trip", "drift", "cut", "mixed", "web", "fixed");
+            "trip", "drift", "cut", "mixed", "split", "joined", "hmiss", "hfalse", "marks", "web", "fixed", "size", "heads", "rows", "items", "figures", "words", "error", "path");
+    static final List<String> SCORES = List.of("lost", "added", "model", "pdf", "blind", "trip", "drift", "cut", "mixed", "split", "joined", "hmiss", "hfalse", "marks", "web", "fixed");
     /** How much worse than the base is worse: below, it is anti-aliasing. In points of %. */
     static final double WORSE = 0.2;
 
@@ -103,7 +116,7 @@ public class PdfSweep {
     public static void main(String[] args) throws Exception {
         System.setOut(new PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), true, StandardCharsets.UTF_8));
         for (String a : args) {
-            if (!a.matches("--(n|new|keep-in-base|explain|keep|container|profile|from|accept|fresh|base|limit|pages|most|threads|lab|worker)(=.*)?")) { System.err.println("unknown: " + a); System.exit(2); }
+            if (!a.matches("--(n|new|keep-in-base|explain|keep|container|structure|profile|from|accept|fresh|base|limit|pages|most|threads|lab|worker)(=.*)?")) { System.err.println("unknown: " + a); System.exit(2); }
             int eq = a.indexOf('=');
             ARGS.put(eq < 0 ? a.substring(2) : a.substring(2, eq), eq < 0 ? "" : a.substring(eq + 1));
         }
@@ -113,7 +126,8 @@ public class PdfSweep {
         Files.createDirectories(lab.resolve("runs"));
         String build = JxBuild.current().commit().isEmpty() ? "dev" : JxBuild.current().commit();
         boolean unsure = build.equals("dev") || build.endsWith("-dirty");
-        Path csv = lab.resolve("runs").resolve(build + ".csv");
+        String only = ARGS.containsKey("structure") ? "-structure" : "";      // a run of its own: minutes, and never the base of a whole one
+        Path csv = lab.resolve("runs").resolve(build + only + ".csv");
         if (ARGS.containsKey("explain")) {
             Map<String, String> paths = new HashMap<>();
             for (Path p : sample(library, Integer.MAX_VALUE)) paths.put(id(library, p), rel(library, p));
@@ -150,12 +164,12 @@ public class PdfSweep {
         now.keySet().retainAll(ids);
         Path mark = lab.resolve("base.txt");
         String base = arg("base", Files.exists(mark) ? Files.readString(mark).strip() : "");
-        Path before = lab.resolve("runs").resolve(base + ".csv");
+        Path before = lab.resolve("runs").resolve(base + only + ".csv");
         if (!base.isEmpty() && !Files.exists(before)) { System.err.println("no run of the base " + base); System.exit(2); }
         Report r = report(build, now, base.isEmpty() || base.equals(build) ? Map.of() : read(before), base);
         Files.writeString(lab.resolve("report.md"), r.text());
         System.out.println(r.text());
-        if (ARGS.containsKey("accept")) {
+        if (ARGS.containsKey("accept") && only.isEmpty()) {
             if (unsure) { System.err.println("only a committed build can be the base"); System.exit(2); }
             Files.writeString(mark, build);
             System.out.println("base: " + build);
@@ -208,6 +222,7 @@ public class PdfSweep {
         long t0 = System.nanoTime();
         int[] count = {0};
         try (BufferedWriter out = Files.newBufferedWriter(csv, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+             BufferedWriter faults = Files.newBufferedWriter(Files.createDirectories(Path.of("target")).resolve("sweep-structure.txt"), StandardCharsets.UTF_8);
              ExecutorService pool = Executors.newFixedThreadPool(threads)) {
             if (head) { out.write(String.join(",", COLUMNS)); out.newLine(); }
             List<Future<?>> all = new ArrayList<>();
@@ -227,7 +242,9 @@ public class PdfSweep {
                         String id = id(root, p);
                         v.putAll(Map.of("id", id, "lot", lot(id), "group", group(root, p), "path", rel(root, p)));
                         v.putIfAbsent("seconds", String.format(Locale.ROOT, "%.1f", (System.nanoTime() - at) / 1e9));
+                        String told = v.remove("told");
                         synchronized (count) {
+                            if (told != null && lot(id).equals("tune")) for (String l : told.split("\u001e")) { faults.write(id + " " + l); faults.newLine(); }
                             StringJoiner line = new StringJoiner(",");
                             for (String c : COLUMNS) line.add(quote(v.getOrDefault(c, "")));
                             out.write(line.toString()); out.newLine(); out.flush();
@@ -251,7 +268,7 @@ public class PdfSweep {
 
         Child() throws IOException {
             List<String> c = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx2g", "-Djava.awt.headless=true",
-                    "-cp", System.getProperty("java.class.path"), SOURCE, "--worker",
+                    "-cp", System.getProperty("java.class.path"), SOURCE, ARGS.containsKey("structure") ? "--structure" : "--fresh", "--worker",
                     "--pages=" + number("pages", 3), "--most=" + number("most", 150), "--limit=" + number("limit", 120)));
             process = new ProcessBuilder(c).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             to = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
@@ -305,6 +322,15 @@ public class PdfSweep {
             int n = src.getNumberOfPages();
             v.put("pages", String.valueOf(n));
             if (n > number("most", 150)) { v.put("status", "skipped"); return v; }
+            if (ARGS.containsKey("structure")) {
+                step = "structure";
+                var told = new java.io.ByteArrayOutputStream();
+                structure(pdf, v, new PrintStream(told, true, StandardCharsets.UTF_8));
+                if (told.size() > 0) v.put("told", told.toString(StandardCharsets.UTF_8).strip().replaceAll("\\R", "\u001e"));
+                v.put("status", "ok");
+                v.put("seconds", String.format(Locale.ROOT, "%.1f", (System.nanoTime() - start) / 1e9));
+                return v;
+            }
             step = "import";
             t0 = System.nanoTime();
             OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions());
@@ -330,6 +356,8 @@ public class PdfSweep {
             try { letters(new OnPage(true).getText(src), new OnPage(false).getText(src), mine.toString(), v); } catch (OutOfMemoryError e) { v.put("error", "reference text: OutOfMemoryError"); }
             step = "segments";
             try { segments(pdf, src, doc, v, null); } catch (Exception | OutOfMemoryError e) { v.merge("error", "segments: " + e.getClass().getSimpleName(), (x, y) -> x + "; " + y); }
+            step = "structure";
+            try { structure(pdf, v, null); } catch (Exception | OutOfMemoryError e) { v.merge("error", "structure: " + e.getClass().getSimpleName(), (x, y) -> x + "; " + y); }
             step = "pixels";
             try { pixels(pdf, src, doc, written, v); } catch (OutOfMemoryError e) { v.merge("error", "pixels: OutOfMemoryError", (x, y) -> x + "; " + y); }   // four renderers side by side: not the engine's
             step = "browser";
@@ -620,9 +648,180 @@ public class PdfSweep {
     }
     /** What a page's paragraphs say, the fragments of one (§B3, data-flow) together. */
     static List<String> paragraphs(OCDDocument doc, int page) {
+        return flows(doc, page).stream().map(f -> f.size() == 1 ? OCDIndex.text(f.getFirst()) : Segmenter.fromParagraphs(doc, f, page).text()).toList();
+    }
+    static List<List<OCDParagraph>> flows(OCDDocument doc, int page) {
         Map<Integer, List<OCDParagraph>> all = new LinkedHashMap<>();
         doc.page(page).nodes().filter(OCDParagraph.class::isInstance).map(OCDParagraph.class::cast).forEach(p -> all.computeIfAbsent(p.isFragment() ? p.flow() : -1 - all.size(), k -> new ArrayList<>()).add(p));
-        return all.values().stream().map(f -> f.size() == 1 ? OCDIndex.text(f.getFirst()) : sugarcube.jexter.ocd.analysis.Segmenter.fromParagraphs(doc, f, page).text()).toList();
+        return List.copyOf(all.values());
+    }
+
+    // ── paragraphs and headings against what the document says of them itself: its tags, its bookmarks ──
+
+    /** An element of the tag tree that holds words. Compared by identity: one an element. */
+    static final class Tag {
+        final Type type;
+        final boolean aside;                                                   // in a table, a figure, a formula or a table of contents
+        Tag(Type type, boolean aside) { this.type = type; this.aside = aside; }
+    }
+    static final Set<Type> ASIDE = EnumSet.of(Type.TABLE, Type.FIGURE, Type.FORMULA, Type.TOC), TEXT = EnumSet.of(Type.PARAGRAPH, Type.HEADING, Type.CAPTION, Type.NOTE);
+
+    static void tags(OCDStructNode n, Tag in, boolean aside, Map<String, Tag> of) {
+        aside |= ASIDE.contains(n.type());
+        Tag here = in != null && n.isInline() ? in : new Tag(n.type(), aside);
+        for (var r : n.refs()) of.put(r.page() + "/" + r.nodeId(), here);
+        // an item and its one paragraph are one block: the marker stands in the item, its words in the paragraph
+        boolean item = n.type() == Type.ITEM && n.children().stream().filter(c -> !c.isInline() && c.type() != Type.LIST).count() <= 1;
+        for (var c : n.children()) {
+            if (item && c.type() == Type.PARAGRAPH) {
+                for (var r : c.refs()) of.put(r.page() + "/" + r.nodeId(), here);
+                for (var d : c.children()) tags(d, here, aside, of);
+            } else tags(c, TEXT.contains(n.type()) || item || n.isInline() ? here : null, aside, of);
+        }
+    }
+    static void headingRuns(OCDStructNode n, Set<String> in) {
+        if (n.type() == Type.HEADING) for (var r : n.refs()) in.add(r.page() + "/" + r.nodeId());
+        for (var c : n.children()) headingRuns(c, in);
+    }
+    static void titles(List<OCDOutline> l, List<OCDOutline> all) { for (var o : l) { all.add(o); titles(o.children(), all); } }
+    static String bare(String s) { return Normalizer.normalize(s, Normalizer.Form.NFKC).replaceAll("[^\\p{L}\\p{N}]+", "").toLowerCase(Locale.ROOT); }
+
+    /** One of our paragraphs on a page, its fragments together, and its runs that hold ink. */
+    record Ours(int page, Segmenter.Block block, List<OCDText> runs) { String key(OCDText t) { return page + "/" + t.id(); } }
+
+    /** The pages read with the tags and the bookmarks hidden, then judged by them. With {@code said}, each fault as its geometry. */
+    static void structure(File pdf, Map<String, String> v, PrintStream said) throws Exception {
+        OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions().set(ConvertOptions.STRUCTURE, false).set(ConvertOptions.GRAPHICS, false));
+        List<OCDOutline> marks = new ArrayList<>();
+        titles(doc.outline(), marks);
+        var tree = doc.structureById("pdf");
+        if (tree == null && marks.isEmpty()) return;
+        Map<String, Tag> of = new HashMap<>();
+        if (tree != null) tags(tree.root(), null, false, of);
+        doc.outline().clear();
+        doc.structures().clear();
+        Analysis.run(doc, new ConvertOptions());
+        Set<String> heads = new HashSet<>();
+        if (doc.structureById("heuristic") != null) headingRuns(doc.structureById("heuristic").root(), heads);
+        List<Ours> ours = new ArrayList<>();
+        for (int i = 0; i < doc.pageCount(); i++)
+            for (var f : flows(doc, i)) {
+                var b = Segmenter.fromParagraphs(doc, f, i);
+                var runs = b.lines.stream().flatMap(l -> l.runs.stream()).filter(t -> t.strippedLength() > 0).toList();
+                if (!runs.isEmpty()) ours.add(new Ours(i, b, runs));
+            }
+        if (!of.isEmpty()) tagged(doc, ours, of, heads, v, said);
+        if (!marks.isEmpty()) marked(ours, marks, heads, v, said);
+    }
+
+    static void tagged(OCDDocument doc, List<Ours> ours, Map<String, Tag> of, Set<String> heads, Map<String, String> v, PrintStream said) {
+        record Element(Tag tag, List<Ours> in, long[] ink) {}                   // its letters, and those in a heading of ours
+        Map<String, Element> elements = new LinkedHashMap<>();                  // by page: a page's break is the press's
+        int held = 0, joined = 0, mine = 0, wrong = 0;
+        for (Ours o : ours) {
+            Map<Tag, Long> in = new LinkedHashMap<>();
+            long head = 0, all = 0;
+            for (OCDText t : o.runs()) {
+                Tag g = of.get(o.key(t));
+                if (g == null) continue;
+                boolean h = heads.contains(o.key(t));
+                in.merge(g, (long) t.count(), Long::sum);
+                all += t.count();
+                if (h) head += t.count();
+                if (g.aside) continue;
+                Element e = elements.computeIfAbsent(o.page() + "/" + System.identityHashCode(g), k -> new Element(g, new ArrayList<>(), new long[2]));
+                e.ink()[0] += t.count();
+                if (h) e.ink()[1] += t.count();
+                if (!e.in().contains(o)) e.in().add(o);
+            }
+            if (in.isEmpty()) continue;
+            if (2 * head > all) {
+                mine++;
+                Tag most = in.entrySet().stream().max(Map.Entry.comparingByValue()).get().getKey();
+                if (most.type != Type.HEADING) { wrong++; if (said != null) said.println("hfalse p" + (o.page() + 1) + " " + most.type + (most.aside ? " aside" : "") + ": " + style(doc, o.block())); }
+            }
+            in.keySet().removeIf(g -> g.aside);
+            if (in.isEmpty()) continue;
+            held++;
+            if (in.size() > 1) { joined++; if (said != null) seamsIn(o, of, said); }
+        }
+        int cut = 0, want = 0, missed = 0;
+        for (Element e : elements.values()) {
+            List<Ours> in = e.in();
+            if (in.size() > 1) {
+                cut++;
+                if (said != null) for (int i = 1; i < in.size(); i++) said.println("split p" + (in.get(i).page() + 1) + " " + e.tag().type + ": " + seam(in.get(i - 1).block().lines, in.get(i).block().lines));
+            }
+            if (e.tag().type != Type.HEADING) continue;
+            want++;
+            if (2 * e.ink()[1] <= e.ink()[0]) { missed++; if (said != null) said.println("hmiss p" + (in.getFirst().page() + 1) + ": " + style(doc, in.getFirst().block())); }
+        }
+        if (said != null) said.println("tags: " + elements.size() + " elements, " + cut + " cut; ours " + held + ", " + joined + " joined; headings tagged " + want + ", " + missed + " missed; ours " + mine + ", " + wrong + " false");
+        if (elements.size() < 20) return;
+        v.put("split", percent(100.0 * cut / elements.size()));
+        v.put("joined", percent(100.0 * joined / held));
+        if (want < 3) return;                                                  // tags that name no heading say nothing of ours
+        v.put("hmiss", percent(100.0 * missed / want));
+        if (mine > 0) v.put("hfalse", percent(100.0 * wrong / mine));
+    }
+
+    static void marked(List<Ours> ours, List<OCDOutline> marks, Set<String> heads, Map<String, String> v, PrintStream said) {
+        Map<Integer, StringBuilder> pages = new HashMap<>(), titles = new HashMap<>();
+        for (Ours o : ours) {
+            String s = bare(o.block().text()) + "|";
+            pages.computeIfAbsent(o.page(), k -> new StringBuilder("|")).append(s);
+            if (o.runs().stream().filter(t -> heads.contains(o.key(t))).count() * 2 > o.runs().size()) titles.computeIfAbsent(o.page(), k -> new StringBuilder("|")).append(s);
+        }
+        int there = 0, none = 0, alone = 0;
+        for (var m : marks) {
+            String s = bare(m.title());
+            if (s.length() < 4 || !s.matches(".*\\p{L}{2,}.*")) continue;
+            String page = pages.getOrDefault(m.pageIndex(), new StringBuilder()).toString(), title = titles.getOrDefault(m.pageIndex(), new StringBuilder()).toString();
+            if (!page.replace("|", "").contains(s)) continue;
+            there++;
+            if (title.replace("|", "").contains(s)) continue;
+            none++;
+            if (page.contains("|" + s + "|")) alone++;
+        }
+        if (said != null) said.println("bookmarks: " + there + " on their page, " + none + " no heading of ours, " + alone + " of these a paragraph of their own");
+        if (there >= 5) v.put("marks", percent(100.0 * none / there));
+    }
+
+    /** How a paragraph is set, without a word of it. */
+    static String style(OCDDocument doc, Segmenter.Block b) {
+        return String.format(Locale.ROOT, "%d lines, %d letters, size %.1f, body %.1f, bold %.2f, at %.0f, %s", b.lines.size(), letters(b.text()), b.size, body(doc), b.boldFrac, b.bounds.x(), b.text().equals(b.text().toUpperCase(Locale.ROOT)) ? "capitals" : kind(b.text()));
+    }
+    static double body(OCDDocument doc) {
+        Map<Double, Long> m = new HashMap<>();
+        for (int i = 0; i < doc.pageCount(); i++) doc.page(i).texts().forEach(t -> m.merge(Math.round(2 * t.fontSize()) / 2.0, (long) t.count(), Long::sum));
+        return m.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(0.0);
+    }
+    static String kind(String s) { int c = s.isBlank() ? ' ' : s.strip().codePointAt(0); return Character.isUpperCase(c) ? "A" : Character.isLowerCase(c) ? "a" : Character.isDigit(c) ? "1" : "sign"; }
+
+    /** From the last of some lines to the first of others: sizes, weights, the step between, each side's own, the indents, and how far the line above
+     *  stops short. All in the size of the line above. */
+    static String seam(List<Segmenter.Line> a, List<Segmenter.Line> b) {
+        var up = a.getLast(); var on = b.getFirst();
+        double em = Math.max(1, up.size), left = Double.MAX_VALUE, right = 0;
+        for (var l : a) { left = Math.min(left, l.bounds.x()); right = Math.max(right, l.bounds.right()); }
+        for (var l : b) { left = Math.min(left, l.bounds.x()); right = Math.max(right, l.bounds.right()); }
+        return String.format(Locale.ROOT, "%d+%d lines, size %.1f>%.1f, bold %.2f>%.2f, step %.2f, own %.2f>%.2f, indent %.1f>%.1f, short %.1f of %.0f, first %s%s%s", a.size(), b.size(), up.size, on.size, up.boldFrac, on.boldFrac,
+                (up.yc - on.yc) / em, leading(a) / em, leading(b) / em, (up.bounds.x() - left) / em, (on.bounds.x() - left) / em, (right - up.bounds.right()) / em, (right - left) / em, kind(on.text), on.enumLead ? " set off" : "", on.raisedLead ? " raised" : "");
+    }
+    static double leading(List<Segmenter.Line> l) { return l.size() < 2 ? 0 : (l.getFirst().yc - l.getLast().yc) / (l.size() - 1); }
+
+    /** Where a paragraph of ours passes from one element to another. */
+    static void seamsIn(Ours o, Map<String, Tag> of, PrintStream said) {
+        var l = o.block().lines;
+        Tag was = null;
+        int line = -1;
+        for (int i = 0; i < l.size(); i++) for (OCDText t : l.get(i).runs) {
+            Tag g = of.get(o.key(t));
+            if (g == null || t.strippedLength() == 0) continue;
+            if (was != null && g != was) said.println("joined p" + (o.page() + 1) + " " + was.type + ">" + g.type + ": " + (i == line ? "on one line" : seam(l.subList(0, i), l.subList(i, l.size()))));
+            was = g;
+            line = i;
+        }
     }
 
     static String count(String s, String regex) { return String.valueOf(java.util.regex.Pattern.compile(regex).matcher(s).results().count()); }
@@ -825,9 +1024,13 @@ public class PdfSweep {
             System.out.printf("%d pages, %d KB, PDF %.1f, producer « %s », tagged %b%n", src.getNumberOfPages(), pdf.length() / 1024, src.getVersion(), info.getProducer(), src.getDocumentCatalog().getStructureTreeRoot() != null);
             OCDDocument doc = PdfImporter.convert(pdf, new ConvertOptions());
             headings(new String(Conversion.convert(doc, "md", Map.<String, String>of()).bytes(), StandardCharsets.UTF_8));
-            container(doc, pdf);
+            if (!ARGS.containsKey("structure")) container(doc, pdf);
             if (ARGS.containsKey("container")) try (Child child = new Child()) { System.out.println("as a child measures it: " + child.ask(pdf.toString(), 400).replaceAll("\tpath=[^\t]*", "").replace('\t', ' ')); }   // its heap is the sweep's
             if (ARGS.containsKey("container")) return;
+            Map<String, String> told = new TreeMap<>();
+            structure(pdf, told, System.out);
+            System.out.println("structure: " + told);
+            if (ARGS.containsKey("structure")) return;
             List<PageScore> text = new ArrayList<>(), ink = new ArrayList<>();
             Map<Integer, Integer> lost = new HashMap<>(), added = new HashMap<>();
             PDFTextStripper st = new OnPage(true), whole = new OnPage(false);
@@ -1144,7 +1347,7 @@ public class PdfSweep {
             Map<String, Long> status = new TreeMap<>();
             rows.forEach(r -> status.merge(r.get("status"), 1L, Long::sum));
             b.append("\n## ").append(lot.equals("tune") ? "Tune" : "Held out (totals only)").append(": ").append(rows.size()).append(" documents, ").append(status).append("\n");
-            for (String k : List.of("seconds", "lost", "added", "model", "pdf", "blind", "shared", "trip", "drift", "cut", "mixed", "web", "fixed", "size")) {
+            for (String k : List.of("seconds", "lost", "added", "model", "pdf", "blind", "shared", "trip", "drift", "cut", "mixed", "split", "joined", "hmiss", "hfalse", "marks", "web", "fixed", "size")) {
                 double[] s = rows.stream().filter(r -> "ok".equals(r.get("status"))).mapToDouble(r -> score(r, k)).filter(d -> !Double.isNaN(d)).sorted().toArray();
                 if (s.length > 0) b.append(String.format(Locale.ROOT, "%-8s mean %.2f  median %.2f  p90 %.2f  max %.2f  (%d)%n", k, Arrays.stream(s).average().orElse(0), s[s.length / 2], s[(int) (s.length * 0.9)], s[s.length - 1], s.length));
             }
@@ -1179,7 +1382,7 @@ public class PdfSweep {
             rows.stream().filter(r -> r.getOrDefault("error", "").startsWith("drift")).forEach(r -> drifts.computeIfAbsent(r.get("error"), k -> new ArrayList<>()).add(r.get("id")));
             list(b, "Written again otherwise, by member", drifts.entrySet().stream().sorted((x, y) -> y.getValue().size() - x.getValue().size()).map(e -> e.getValue().size() + " x " + e.getKey() + "  " + e.getValue().stream().limit(5).toList()).toList());
             list(b, "Highest trip", rows.stream().filter(r -> score(r, "trip") > 0.05).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "trip"))).limit(8).map(r -> r.get("id") + "  " + r.get("trip") + " %  " + r.get("pages") + " p").toList());
-            for (String k : List.of("lost", "added", "model", "pdf", "blind", "shared", "cut", "mixed", "web", "fixed"))
+            for (String k : List.of("lost", "added", "model", "pdf", "blind", "shared", "cut", "mixed", "split", "joined", "hmiss", "hfalse", "marks", "web", "fixed"))
                 list(b, "Highest " + k, rows.stream().filter(r -> score(r, k) > 1 && !(List.of("model", "pdf").contains(k) && score(r, "blind") <= 1)).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, k))).limit(8).map(r -> r.get("id") + "  " + r.get(k) + " %  " + r.get("pages") + " p").toList());
             list(b, "Heaviest container", rows.stream().filter(r -> score(r, "size") > 300).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "size"))).limit(8).map(r -> r.get("id") + "  " + r.get("size") + " %  " + r.get("pages") + " p").toList());
             list(b, "Slowest", rows.stream().filter(r -> score(r, "seconds") > 60).sorted(Comparator.comparingDouble((Map<String, String> r) -> -score(r, "seconds"))).limit(8).map(r -> r.get("id") + "  " + r.get("seconds") + " s  " + r.get("pages") + " p").toList());
