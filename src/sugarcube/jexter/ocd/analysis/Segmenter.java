@@ -187,13 +187,16 @@ public final class Segmenter {
     private static boolean textGoesOn(List<Line> a, List<Line> b) {
         Line up = a.getLast(), on = b.getFirst();
         double em = Math.max(1, up.size), step = up.yc - on.yc;
-        if (up.axis != on.axis || Math.abs(up.size - on.size) > 0.05 * em || step <= 0) return false;
+        if (up.axis != on.axis || Math.abs(up.size - on.size) > 0.05 * em || step <= 0 || step > SET_CLOSE * em || Lists.marked(on)) return false;
         double left = Math.abs(up.bounds.x() - on.bounds.x());
         double own = a.size() > 1 ? a.get(a.size() - 2).yc - up.yc : b.size() > 1 ? on.yc - b.get(1).yc : 1.25 * em;
-        if (left > INDENT_MAX * em || step > own + 0.1 * em || step > LOOSEST * em) return false;
+        if (left > INDENT_MAX * em || step > own + 0.1 * em) return false;
         double over = Math.min(up.bounds.right(), on.bounds.right()) - Math.max(up.bounds.x(), on.bounds.x());
         return over > 0.8 * Math.min(up.bounds.width(), on.bounds.width()) && Math.max(up.bounds.width(), on.bounds.width()) >= NARROW * em;
     }
+
+    /** × the size: looser, lines of one look are as well a list's. */
+    private static final double SET_CLOSE = 1.6;
 
     /** The line's writing direction, quantised to a quarter turn — {@code -1} for an empty line. A block is
      *  a paragraph and a paragraph runs along ONE baseline: a rotated caption sharing a column's leaf must
@@ -344,6 +347,11 @@ public final class Segmenter {
             hung++;
             if (ended[i]) broken++;
         }
+        for (int i = 2; i < n; i++)                                      // three lines and more, each a little further than the one above: the text goes round a picture
+            if (ended[i - 1] && round(lines.get(i - 2), lines.get(i - 1), margin, measure, em) && round(lines.get(i - 1), lines.get(i), margin, measure, em)) {
+                ended[i - 1] = false;
+                ended[i] = false;
+            }
         int ends = 0;
         for (boolean e : ended) if (e) ends++;
         if (n >= VERSE && hung + odd > 0 && 3 * ends > 2 * (n - 1)) return List.of(lines);   // set line by line, at several edges: an index, a verse, whose lines the writers keep
@@ -377,6 +385,11 @@ public final class Segmenter {
         for (int i = 1; i < lines.size(); i++)
             if (lines.get(i - 1).runs.stream().mapToDouble(OCDText::z).max().orElse(0) < lines.get(i).runs.stream().mapToDouble(OCDText::z).min().orElse(0)) turns++;
         return 10 * turns >= 7 * (lines.size() - 1);
+    }
+
+    private static boolean round(Line a, Line b, double margin, double measure, double em) {
+        double step = Math.abs(a.bounds.right() - b.bounds.right());
+        return step > 0.1 * em && step < 3.5 * em && Math.min(a.bounds.right(), b.bounds.right()) - margin > 0.5 * (measure - margin);
     }
 
     /** Whether a line has a hole in it, past its marker: it holds a word of what stands beside the text, and says nothing of the text's measure. */
