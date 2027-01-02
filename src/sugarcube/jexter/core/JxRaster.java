@@ -52,7 +52,7 @@ public final class JxRaster {
         int[] wh = dims(data);
         if (wh == null) return null;
         check(wh[0], wh[1], what);
-        BufferedImage bits = BitPng.read(data);
+        BufferedImage bits = JxPng.read(data);
         return bits != null ? bits : ImageIO.read(new ByteArrayInputStream(data));
     }
 
@@ -60,18 +60,44 @@ public final class JxRaster {
      * The one PNG encoding of a raster the engine stores: one byte a pixel and a colour table when it holds 256
      * colours or fewer, else as it is. A PDF's indexed image (a photograph reduced to 256 colours, a logo) decoded
      * to 24-bit and written back took two to three times its source's bytes — 2.1 MB for a 1.3 MB picture. The
-     * pixels are the same, exactly; a raster already paletted, 1-bit or grey is written as it is.
+     * pixels are the same, exactly; a raster already paletted, 1-bit or grey is written as it is. By {@link JxPng} but for alpha and sixteen bits.
      */
     public static byte[] png(BufferedImage img) throws IOException {
         BufferedImage out = img.getColorModel() instanceof IndexColorModel || img.getColorModel().getPixelSize() <= 8
                 ? img : paletted(img);
         if (out != null && out.getColorModel() instanceof IndexColorModel cm && cm.getPixelSize() == 1) {
-            byte[] bits = BitPng.bits(out);
-            if (bits != null) return BitPng.write(bits, out.getWidth(), out.getHeight(), 1, new int[] { cm.getRGB(0), cm.getMapSize() > 1 ? cm.getRGB(1) : 0xFF000000 });
+            byte[] bits = JxPng.bits(out);
+            if (bits != null) return JxPng.write(bits, out.getWidth(), out.getHeight(), 1, new int[] { cm.getRGB(0), cm.getMapSize() > 1 ? cm.getRGB(1) : 0xFF000000 });
         }
+        byte[] plain = plain(out == null ? img : out);
+        if (plain != null) return plain;
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         if (!ImageIO.write(out == null ? img : out, "png", b)) throw new IOException("no PNG writer for this raster");
         return b.toByteArray();
+    }
+
+    /** {@code img} by {@link JxPng}: a byte a pixel in a table of opaque colours, or opaque samples of eight bits; else null. */
+    private static byte[] plain(BufferedImage img) throws IOException {
+        int w = img.getWidth(), h = img.getHeight(), n = img.getRaster().getNumBands();
+        var cm = img.getColorModel();
+        if (cm.hasAlpha() || img.getRaster().getTransferType() != java.awt.image.DataBuffer.TYPE_BYTE && img.getType() != BufferedImage.TYPE_INT_RGB) return null;
+        for (int bits : cm.getComponentSize()) if (bits != 8) return null;
+        if (cm instanceof IndexColorModel ? cm.getPixelSize() != 8 || n != 1 : n != 1 && n != 3) return null;
+        byte[] samples = new byte[w * h * n];
+        if (img.getType() == BufferedImage.TYPE_INT_RGB) {
+            int[] row = new int[w];
+            for (int y = 0, i = 0; y < h; y++) {
+                img.getRaster().getDataElements(0, y, w, 1, row);
+                for (int p : row) { samples[i++] = (byte) (p >> 16); samples[i++] = (byte) (p >> 8); samples[i++] = (byte) p; }
+            }
+        } else {
+            byte[] row = new byte[w * n];
+            for (int y = 0; y < h; y++) System.arraycopy((byte[]) img.getRaster().getDataElements(0, y, w, 1, row), 0, samples, y * w * n, w * n);
+        }
+        if (!(cm instanceof IndexColorModel table)) return JxPng.samples(samples, w, h, n);
+        int[] colours = new int[table.getMapSize()];
+        table.getRGBs(colours);
+        return JxPng.write(samples, w, h, 8, colours);
     }
 
     /** An opaque {@code img} as a JPEG that keeps every pixel's colour (4:4:4) at a quality no eye parts from the original:
@@ -107,10 +133,10 @@ public final class JxRaster {
     // ── one bit a pixel ──
 
     /** The rows of a one-bit raster, eight pixels a byte; null when it is no such raster. Not to be written to. */
-    public static byte[] bits(BufferedImage img) { return BitPng.bits(img); }
+    public static byte[] bits(BufferedImage img) { return JxPng.bits(img); }
 
     /** The one-bit picture over {@code bits} (rows on whole bytes), its values 0 and 1 seen as two ARGB colours. */
-    public static BufferedImage ofBits(byte[] bits, int w, int h, int zero, int one) { return BitPng.image(bits, w, h, new int[] { zero, one }); }
+    public static BufferedImage ofBits(byte[] bits, int w, int h, int zero, int one) { return JxPng.image(bits, w, h, new int[] { zero, one }); }
 
     private static final int TONES = 4;
     private static final java.lang.invoke.VarHandle LONG = java.lang.invoke.MethodHandles.byteArrayViewVarHandle(long[].class, java.nio.ByteOrder.BIG_ENDIAN);
@@ -151,7 +177,7 @@ public final class JxRaster {
                 out[y * line + (x >> 2)] |= (byte) ((ones[x] * (TONES - 1) + all / 2) / all << 6 - (x & 3) * 2);
             }
         }
-        return BitPng.write(out, w, h, 2, colours);
+        return JxPng.write(out, w, h, 2, colours);
     }
 
     // ── a picture and its mask ──
@@ -203,7 +229,7 @@ public final class JxRaster {
         int[] row = new int[w];
         boolean grey = mask.getRaster().getNumBands() == 1 && !(mask.getColorModel() instanceof IndexColorModel);
         int bits = mask.getColorModel().getComponentSize(0), top = (1 << bits) - 1;
-        byte[] packed = BitPng.bits(mask);
+        byte[] packed = JxPng.bits(mask);
         if (packed != null) {
             byte[] of = new byte[2];                                               // what each of its two values says
             for (int v = 0; v < 2; v++) of[v] = grey ? (byte) -v : level(mask.getColorModel().getRGB(v));

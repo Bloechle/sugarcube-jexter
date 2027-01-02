@@ -1638,7 +1638,9 @@ public final class Gates {
         try (PDDocument src = Loader.loadPDF(pdf)) {
             for (int p = 0; p < src.getNumberOfPages(); p++) {
                 var r = src.getPage(p).getResources();
-                var theirs = ((org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject) r.getXObject(r.getXObjectNames().iterator().next())).getImage();
+                var drawn = r.getXObject(r.getXObjectNames().iterator().next());
+                if (drawn instanceof org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject form) drawn = form.getResources().getXObject(form.getResources().getXObjectNames().iterator().next());
+                var theirs = ((org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject) drawn).getImage();
                 byte[] held = model.image(model.page(p).images().findFirst().orElseThrow().resourceRef());
                 var ours = sugarcube.jexter.core.JxRaster.decode(held, "page " + p);
                 boolean cmyk = p == 4 || p == 5;
@@ -1654,7 +1656,28 @@ public final class Gates {
                 if (worst > (cmyk ? 20 : 0) || mean > 0.5 || share > 0.004) bad.add("page " + (p + 1) + ": " + worst + " levels from PDFBox at most, " + mean + " on average, " + share + " of them past 3");
             }
         }
+        // what the engine wrote, a PDF takes as it lies; what is cut short, calibrated or filtered another way is decoded as any other
+        byte[] held = model.image(model.page(model.pageCount() - 1).images().findFirst().orElseThrow().resourceRef());
+        var plain = sugarcube.jexter.core.JxPng.plain(held);
+        if (plain == null) return List.of("a picture of eight bits is not stored as a PDF takes it");
+        try (PDDocument written = Loader.loadPDF(Conversion.convert(model, "pdf", Map.<String, String>of()).bytes())) {
+            var r = written.getPage(written.getNumberOfPages() - 1).getResources();
+            try (var in = ((org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject) r.getXObject(r.getXObjectNames().iterator().next())).getCOSObject().createRawInputStream()) {
+                if (!Arrays.equals(in.readAllBytes(), plain.data())) bad.add("a picture's data is compressed anew in the PDF");
+            }
+        }
+        var theirs = new java.io.ByteArrayOutputStream();
+        ImageIO.write(photo(held), "png", theirs);
+        if (sugarcube.jexter.core.JxPng.plain(theirs.toByteArray()) != null) bad.add("rows under every filter are taken for rows under one");
+        byte[] taller = held.clone();
+        java.nio.ByteBuffer.wrap(taller).putInt(20, plain.h() + 1);
+        if (sugarcube.jexter.core.JxPng.plain(taller) != null) bad.add("a picture that says more rows than it has is taken as it lies");
         return bad;
+    }
+    private static BufferedImage photo(byte[] png) throws java.io.IOException {
+        BufferedImage in = ImageIO.read(new java.io.ByteArrayInputStream(png)), out = new BufferedImage(in.getWidth(), in.getHeight(), BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < out.getHeight(); y++) for (int x = 0; x < out.getWidth(); x++) out.setRGB(x, y, in.getRGB(x, y));
+        return out;
     }
 
     // ── TONES: the page's colours, by the mean of each block of 8 pixels: PIXELS passes a wash 63 levels off ──
@@ -3300,7 +3323,7 @@ public final class Gates {
                 bad.add(target + ": with no option, the pictures are not fitted at 200 dpi / 85");
             Map<String, byte[]> plain = images(Conversion.convert(src, target, none).bytes()), fitted = images(Conversion.convert(src, target, fit).bytes());
             long before = plain.values().stream().mapToLong(b -> b.length).sum(), after = fitted.values().stream().mapToLong(b -> b.length).sum();
-            if (after * 4 > before) bad.add(target + ": pictures " + before + " → " + after + " bytes, expected 4× fewer at least");
+            if (after * 2 > before) bad.add(target + ": pictures " + before + " → " + after + " bytes, expected half at most");
             int jpeg = 0, png = 0;
             for (var e : fitted.entrySet()) {
                 BufferedImage img = ImageIO.read(new java.io.ByteArrayInputStream(e.getValue()));

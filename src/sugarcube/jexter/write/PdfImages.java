@@ -1,9 +1,14 @@
 package sugarcube.jexter.write;
 
+import sugarcube.jexter.core.JxPng;
 import sugarcube.jexter.core.JxRaster;
+import org.apache.pdfbox.cos.COSArray;
+import org.apache.pdfbox.cos.COSBase;
 import org.apache.pdfbox.cos.COSDictionary;
+import org.apache.pdfbox.cos.COSInteger;
 import org.apache.pdfbox.cos.COSName;
 import org.apache.pdfbox.cos.COSStream;
+import org.apache.pdfbox.cos.COSString;
 import org.apache.pdfbox.filter.FilterFactory;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
@@ -31,6 +36,9 @@ import java.io.OutputStream;
  * the one every decoder gets right; it costs a little compression on photographs and nothing on the flat
  * areas where the stripes showed.
  *
+ * <p>A PNG the engine wrote is of that shape already ({@link JxPng}): its data is taken as it lies, without being decoded. One of a few colours goes so
+ * too, as {@code /Indexed}, a byte a pixel where RGB takes three.
+ *
  * <p>A black-and-white image (a 1-bit PNG: every bilevel scan, every TIFF G4 page re-encoded at import)
  * is written 1-bit DeviceGray, as a fax ({@code CCITTFaxDecode}, G4) or in Flate, whichever is smaller — no row
  * filter at all to get wrong.
@@ -52,6 +60,8 @@ final class PdfImages {
         int[] wh = JxRaster.dims(bytes);                     // every codec below decodes: the header first
         if (wh != null) JxRaster.check(wh[0], wh[1], "image " + name);
         if (isPng(bytes)) {
+            JxPng.Plain plain = JxPng.plain(bytes);
+            if (plain != null && plain.depth() > 1) return new Placed(taken(pdf, plain), 0);
             BufferedImage bi = JxRaster.decode(bytes, "image " + name);
             if (bi != null && bilevel(bi)) return new Placed(bilevelImage(pdf, bi), 0);
             if (bi != null && ink(bi) != 0) return new Placed(stencil(pdf, bi), ink(bi));
@@ -63,6 +73,10 @@ final class PdfImages {
     /** A photograph's mask as the {@code /SMask} its image names: DeviceGray, 1 or 8 bits, whatever the picture that holds
      *  it; null when no reader knows its bytes. */
     static PDImageXObject mask(PDDocument pdf, byte[] bytes, String name) throws IOException {
+        int[] wh = JxRaster.dims(bytes);
+        if (wh != null) JxRaster.check(wh[0], wh[1], "mask " + name);
+        JxPng.Plain plain = JxPng.plain(bytes);
+        if (plain != null && plain.palette() == null && plain.channels() == 1) return taken(pdf, plain);
         BufferedImage bi = JxRaster.decode(bytes, "mask " + name);
         if (bi == null) return null;
         bi = JxRaster.mask(JxRaster.levels(bi), bi.getWidth(), bi.getHeight());
@@ -164,6 +178,24 @@ final class PdfImages {
         return new PDImageXObject(new org.apache.pdfbox.pdmodel.common.PDStream(st), null);
     }
 
+    /** A PNG's data as it lies. */
+    private static PDImageXObject taken(PDDocument pdf, JxPng.Plain png) throws IOException {
+        COSStream st = pdf.getDocument().createCOSStream();
+        try (OutputStream out = st.createRawOutputStream()) { out.write(png.data()); }
+        st.setItem(COSName.FILTER, COSName.FLATE_DECODE);
+        COSBase space = png.channels() == 3 ? COSName.DEVICERGB : COSName.DEVICEGRAY;
+        if (png.palette() != null) {
+            COSArray table = new COSArray();
+            table.setDirect(true);
+            table.add(COSName.INDEXED);
+            table.add(COSName.DEVICERGB);
+            table.add(COSInteger.get(png.palette().length / 3 - 1));
+            table.add(new COSString(png.palette()));
+            space = table;
+        }
+        return new PDImageXObject(new org.apache.pdfbox.pdmodel.common.PDStream(said(st, png.w(), png.h(), png.channels(), png.depth(), space)), null);
+    }
+
     private static PDImageXObject lossless(PDDocument pdf, BufferedImage bi) throws IOException {
         int w = bi.getWidth(), h = bi.getHeight();
         ColorModel cm = bi.getColorModel();
@@ -206,12 +238,6 @@ final class PdfImages {
     /** One 8-bit image stream: Flate, PNG predictor 15, every row filtered with Sub (type 1). */
     private static COSStream stream(PDDocument pdf, byte[] samples, int w, int h, int n, COSName space) throws IOException {
         COSStream st = pdf.getDocument().createCOSStream();
-        st.setItem(COSName.TYPE, COSName.XOBJECT);
-        st.setItem(COSName.SUBTYPE, COSName.IMAGE);
-        st.setInt(COSName.WIDTH, w);
-        st.setInt(COSName.HEIGHT, h);
-        st.setInt(COSName.BITS_PER_COMPONENT, 8);
-        st.setItem(COSName.COLORSPACE, space);
         int stride = w * n;
         byte[] rowOut = new byte[stride + 1];
         rowOut[0] = 1;   // Sub
@@ -223,11 +249,22 @@ final class PdfImages {
                 out.write(rowOut);
             }
         }
+        return said(st, w, h, n, 8, space);
+    }
+
+    /** What the rows of a PNG in {@code st} are. */
+    private static COSStream said(COSStream st, int w, int h, int n, int depth, COSBase space) {
+        st.setItem(COSName.TYPE, COSName.XOBJECT);
+        st.setItem(COSName.SUBTYPE, COSName.IMAGE);
+        st.setInt(COSName.WIDTH, w);
+        st.setInt(COSName.HEIGHT, h);
+        st.setInt(COSName.BITS_PER_COMPONENT, depth);
+        st.setItem(COSName.COLORSPACE, space);
         COSDictionary parms = new COSDictionary();
         parms.setDirect(true);   // inline in the image, as every producer writes it — not one object each
         parms.setInt(COSName.PREDICTOR, 15);
         parms.setInt(COSName.COLORS, n);
-        parms.setInt(COSName.BITS_PER_COMPONENT, 8);
+        parms.setInt(COSName.BITS_PER_COMPONENT, depth);
         parms.setInt(COSName.COLUMNS, w);
         st.setItem(COSName.DECODE_PARMS, parms);
         return st;

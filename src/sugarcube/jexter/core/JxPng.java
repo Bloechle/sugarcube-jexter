@@ -16,14 +16,17 @@ import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 /**
- * A PNG of a few colours, written by whole rows, and a one-bit one read so. A scan is thousands of them, and ImageIO moves a packed raster one bit
- * at a time through its sample model: a book of 3,100 stencils spent over a minute there. Only the plain shape is taken
- * — grey or two colours, not interlaced, no row filter, what {@link #write} makes — and {@link #read} answers null to
- * any other, which ImageIO then reads.
+ * The PNGs the engine writes, by whole rows and one shape a kind, so that a PDF takes their data as it lies ({@link #plain}): PDF's Flate with a PNG predictor
+ * IS a PNG's data. Decoding them to compress them anew was half of the time a PDF took to write.
+ * <ul><li>a few colours ({@link #write}): a table of them, no row filter;
+ *     <li>grey or colour, eight bits ({@link #samples}): the filter Sub on every row, the one filter every PDF reader gets right ({@code PdfImages}).</ul>
+ * ImageIO tries every filter on every row, in twice the time and for a larger file. And it moves a packed raster one bit at a time through its sample model: a
+ * scan is thousands of them, and a book of 3,100 stencils spent over a minute there. {@link #read} takes the one-bit shape alone and answers null to any
+ * other, which ImageIO then reads.
  */
-final class BitPng {
+public final class JxPng {
 
-    private BitPng() {}
+    private JxPng() {}
 
     private static final byte[] SIGNATURE = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
 
@@ -55,9 +58,7 @@ final class BitPng {
             System.arraycopy(bits, y * stride, rows, y * (stride + 1) + 1, stride);
             rows[y * (stride + 1) + stride] &= (byte) last;                        // past the edge: nothing, the same bytes every time
         }
-        var out = new ByteArrayOutputStream(rows.length / 8 + 256);
-        out.write(SIGNATURE);
-        chunk(out, "IHDR", ByteBuffer.allocate(13).putInt(w).putInt(h).put(new byte[] { (byte) depth, 3, 0, 0, 0 }).array(), 13);
+        var out = begun(w, h, depth, 3, rows.length);
         byte[] plte = new byte[colours.length * 3], trns = new byte[colours.length];
         boolean opaque = true;
         for (int i = 0; i < colours.length; i++) {
@@ -68,7 +69,31 @@ final class BitPng {
         }
         chunk(out, "PLTE", plte, plte.length);
         if (!opaque) chunk(out, "tRNS", trns, trns.length);
-        var z = new Deflater();
+        return ended(out, rows);
+    }
+
+    /** {@code samples}: eight bits each, {@code n} a pixel (1 grey, 3 red, green and blue), row after row. */
+    static byte[] samples(byte[] samples, int w, int h, int n) throws IOException {
+        int stride = w * n;
+        byte[] rows = new byte[(stride + 1) * h];
+        for (int y = 0, o = 0, i = 0; y < h; y++) {
+            rows[o++] = SUB;
+            for (int k = 0; k < n; k++) rows[o++] = samples[i++];
+            for (int k = n; k < stride; k++, i++) rows[o++] = (byte) (samples[i] - samples[i - n]);
+        }
+        return ended(begun(w, h, 8, n == 1 ? 0 : 2, rows.length), rows);
+    }
+    private static final byte NONE = 0, SUB = 1;       // a row's filter
+
+    private static ByteArrayOutputStream begun(int w, int h, int depth, int type, int size) {
+        var out = new ByteArrayOutputStream(size / 8 + 256);
+        out.writeBytes(SIGNATURE);
+        chunk(out, "IHDR", ByteBuffer.allocate(13).putInt(w).putInt(h).put(new byte[] { (byte) depth, (byte) type, 0, 0, 0 }).array(), 13);
+        return out;
+    }
+
+    private static byte[] ended(ByteArrayOutputStream out, byte[] rows) {
+        var z = new Deflater(JxZip.LEVEL);
         try {
             z.setInput(rows);
             z.finish();
@@ -77,6 +102,48 @@ final class BitPng {
         } finally { z.end(); }
         chunk(out, "IEND", new byte[0], 0);
         return out.toByteArray();
+    }
+
+    /** A PNG's data as a PDF takes it.
+     *  @param depth    bits a sample
+     *  @param channels samples a pixel: 3 for red, green and blue, 1 for a grey or a place in {@code palette}
+     *  @param palette  red, green and blue of each colour, or null
+     *  @param data     its rows after their filters, deflated */
+    public record Plain(int w, int h, int depth, int channels, byte[] palette, byte[] data) {}
+
+    /** {@code png} as {@link Plain}, or null when it is of another shape: with alpha, interlaced, in several pieces, its colours calibrated, or a row under
+     *  another filter than this class writes. The rows are inflated to know it, and to know that they are all there. Its size has passed {@link JxRaster#check}. */
+    public static Plain plain(byte[] png) {
+        if (png.length < 57 || !java.util.Arrays.equals(png, 0, 8, SIGNATURE, 0, 8)) return null;
+        var in = ByteBuffer.wrap(png);
+        int w = in.getInt(16), h = in.getInt(20), depth = png[24], type = png[25], channels = type == 2 ? 3 : 1;
+        if (w <= 0 || h <= 0 || png[28] != 0 || !(type == 3 && depth >= 1 && depth <= 8 || (type == 0 || type == 2) && depth == 8)) return null;
+        byte[] palette = null, data = null;
+        for (int at = 33; at + 12 <= png.length; ) {
+            int length = in.getInt(at), from = at + 8;
+            if (length < 0 || length > png.length - at - 12) return null;
+            switch (new String(png, at + 4, 4, StandardCharsets.US_ASCII)) {
+                case "PLTE" -> palette = java.util.Arrays.copyOfRange(png, from, from + length);
+                case "IDAT" -> { if (data != null) return null; data = java.util.Arrays.copyOfRange(png, from, from + length); }
+                case "IEND" -> { }
+                default -> { return null; }
+            }
+            at = from + length + 4;
+        }
+        if (data == null || (type == 3) != (palette != null) || palette != null && (palette.length == 0 || palette.length % 3 != 0 || palette.length > 768)) return null;
+        byte[] row = new byte[(int) (((long) w * channels * depth + 7) / 8) + 1];
+        var z = new Inflater();
+        try {
+            z.setInput(data);
+            for (int y = 0; y < h; y++) {
+                for (int got = 0, n; got < row.length; got += n) if ((n = z.inflate(row, got, row.length - got)) <= 0) return null;
+                if (row[0] != (type == 3 ? NONE : SUB)) return null;
+            }
+            if (!z.finished() && (z.inflate(row) > 0 || !z.finished())) return null;
+        } catch (DataFormatException broken) {
+            return null;
+        } finally { z.end(); }
+        return new Plain(w, h, depth, channels, palette, data);
     }
 
     private static void chunk(ByteArrayOutputStream out, String type, byte[] data, int length) {

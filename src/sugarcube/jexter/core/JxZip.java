@@ -21,7 +21,10 @@ public final class JxZip implements Closeable {
 
     private final ZipOutputStream zip;
 
-    public JxZip(OutputStream out) { this.zip = new ZipOutputStream(out); zip.setLevel(6); }
+    /** How hard to deflate, here and in {@link JxPng}: a step under the usual 6 takes two thirds of its time, for 3 % more bytes. */
+    static final int LEVEL = 5;
+
+    public JxZip(OutputStream out) { this.zip = new ZipOutputStream(out); zip.setLevel(LEVEL); }
     public JxZip(File file) throws IOException { this(new BufferedOutputStream(new FileOutputStream(file))); }
 
     /** Must be the first entry. STORED, uncompressed. */

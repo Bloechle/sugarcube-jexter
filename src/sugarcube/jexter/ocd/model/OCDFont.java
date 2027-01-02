@@ -47,11 +47,11 @@ public final class OCDFont {
     public String  id()              { return id; }
     public OCDFont id(String v)      { this.id = v; return this; }
     public String  name()            { return name; }
-    public OCDFont name(String n)    { this.name = n; return this; }
+    public OCDFont name(String n)    { this.name = n; bold = null; return this; }
     public String  family()          { return family; }
-    public OCDFont family(String f)  { this.family = f; return this; }
+    public OCDFont family(String f)  { this.family = f; bold = null; return this; }
     public String  weight()          { return weight; }
-    public OCDFont weight(String w)  { this.weight = w; return this; }
+    public OCDFont weight(String w)  { this.weight = w; bold = null; return this; }
     public String  style()           { return style; }
     public OCDFont style(String s)   { this.style = s; return this; }
     public boolean embedded()        { return embedded; }
@@ -166,6 +166,11 @@ public final class OCDFont {
 
     // ── style helpers ───────────────────────────────────────────────────────────
     public boolean isBold() {
+        if (bold == null) bold = saysBold();
+        return bold;
+    }
+    private Boolean bold;                 // null = not read from the names yet: the analysis asks at every run
+    private boolean saysBold() {
         return "bold".equalsIgnoreCase(weight)
                 || (name != null && name.toLowerCase(Locale.ROOT).contains("bold"))
                 || texBold(family) || texBold(name) || name != null && NAMED_BOLD.matcher(name).find();

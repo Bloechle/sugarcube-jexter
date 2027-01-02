@@ -1502,7 +1502,7 @@ final class Fixtures {
     }
 
     /** Pictures large enough to be decoded ahead of their page, one a page, all of a size: a scan of one bit a pixel, the same
-     *  its values inverted, one in two colours of its own, one whose data stops half way, a CMYK photograph, the same inverted. */
+     *  its values inverted, one in two colours of its own, one whose data stops half way, a CMYK photograph, the same inverted, one whose page calibrates its colours, one inside a form. */
     private static void large(Doc d) throws IOException {
         int w = 1213, h = 900, stride = (w + 7) / 8;
         byte[] bits = new byte[stride * h], ink = new byte[w * h * 4];
@@ -1536,6 +1536,15 @@ final class Fixtures {
             var spaces = new org.apache.pdfbox.cos.COSDictionary();
             spaces.setItem(COSName.DEFAULT_RGB, cal.getCOSObject());
             page.getResources().getCOSObject().setItem(COSName.COLORSPACE, spaces);
+        }
+        try (var cs = d.page(A4)) {
+            PDFormXObject form = new PDFormXObject(d.pdf);
+            form.setBBox(A4);
+            form.setResources(new PDResources());
+            try (var in = new org.apache.pdfbox.pdmodel.PDAppearanceContentStream(new org.apache.pdfbox.pdmodel.interactive.annotation.PDAppearanceStream(form.getCOSObject()))) {
+                in.drawImage(LosslessFactory.createFromImage(d.pdf, photo(w, h, 6)), 20 * MM, H - 170 * MM, 170 * MM, 126 * MM);
+            }
+            cs.drawForm(form);
         }
     }
 
@@ -1662,9 +1671,9 @@ final class Fixtures {
         BufferedImage logo = new BufferedImage(120, 60, BufferedImage.TYPE_INT_RGB), stripes = new BufferedImage(120, 60, BufferedImage.TYPE_INT_RGB),
                       reduced = new BufferedImage(600, 400, BufferedImage.TYPE_INT_RGB);
         int[] four = { 0x1F4E79, 0xF2C14E, 0xE5E5E5, 0xC0392B };
-        java.util.Random rnd = new java.util.Random(11);
+        java.util.Random rnd = new java.util.Random(11), grain = new java.util.Random(5);      // a photograph: a smooth one is smaller as it is
         for (int y = 0; y < 60; y++)
-            for (int x = 0; x < 120; x++) { logo.setRGB(x, y, (x * 2) << 16 | (y * 4) << 8 | 160); stripes.setRGB(x, y, four[(x / 30 + y / 30) % 4]); }
+            for (int x = 0; x < 120; x++) { logo.setRGB(x, y, (x * 2 + grain.nextInt(12)) << 16 | (y * 4 + grain.nextInt(12)) << 8 | 160 + grain.nextInt(12)); stripes.setRGB(x, y, four[(x / 30 + y / 30) % 4]); }
         for (int y = 0; y < 400; y++)
             for (int x = 0; x < 600; x++) {
                 int k = Math.min(199, Math.max(0, (x + y) * 200 / 1000 + rnd.nextInt(21) - 10));   // 200 levels, grained

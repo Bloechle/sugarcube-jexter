@@ -13,6 +13,7 @@ import org.apache.pdfbox.pdmodel.graphics.color.PDColorSpace;
 import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceGray;
 import org.apache.pdfbox.pdmodel.graphics.color.PDDeviceRGB;
 import org.apache.pdfbox.pdmodel.graphics.color.PDICCBased;
+import org.apache.pdfbox.pdmodel.graphics.form.PDFormXObject;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImage;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import sugarcube.jexter.core.JxLog;
@@ -80,6 +81,8 @@ final class PictureStore implements AutoCloseable {
     private static final int LARGE = 500_000;
     /** A page naming more pictures than this may be sharing the whole book's list: nothing says it draws them. */
     private static final int LISTED = 8;
+    /** How deep in its forms a page's pictures are looked for. */
+    private static final int NESTED = 2;
 
     private final Map<COSStream, Future<Made>> begunAhead = new HashMap<>();
     private final Map<COSBase, COSBase> shared = new IdentityHashMap<>();          // the copies of what many pictures name: a profile, JBIG2's symbols
@@ -101,17 +104,24 @@ final class PictureStore implements AutoCloseable {
             } catch (IOException | RuntimeException left) { /* its page will say what is wrong with it */ }
     }
 
+    /** The large pictures {@code r} names, and those of the forms it names: an article's figure is a form, its photographs inside. */
     private List<PDImageXObject> large(PDResources r) {
         List<PDImageXObject> out = new ArrayList<>();
-        if (r == null) return out;
-        int n = 0;
+        large(r, 0, out);
+        return out;
+    }
+    private void large(PDResources r, int deep, List<PDImageXObject> out) {
+        if (r == null) return;
+        int pictures = 0, forms = 0;
+        for (COSName name : r.getXObjectNames()) if (r.isImageXObject(name)) pictures++; else forms++;
         for (COSName name : r.getXObjectNames()) try {
-            if (!r.isImageXObject(name)) continue;
-            if (++n > LISTED) return List.of();
-            if (r.getXObject(name) instanceof PDImageXObject xo && !xo.isStencil() && (long) xo.getWidth() * xo.getHeight() >= LARGE
+            if (!r.isImageXObject(name)) {
+                if (deep < NESTED && forms <= LISTED && r.getXObject(name) instanceof PDFormXObject form) large(form.getResources(), deep + 1, out);
+                continue;
+            }
+            if (r.getXObject(name) instanceof PDImageXObject xo && pictures <= LISTED && out.stream().noneMatch(o -> o.getCOSObject() == xo.getCOSObject()) && !xo.isStencil() && (long) xo.getWidth() * xo.getHeight() >= LARGE
                     && !begunAhead.containsKey(xo.getCOSObject()) && !stored.containsKey(new Key(xo.getCOSObject(), 0, false)) && !travels(xo)) out.add(xo);
         } catch (IOException | RuntimeException left) { /* idem */ }
-        return out;
     }
 
     private static final Set<COSName> LEFT = Set.of(COSName.METADATA, COSName.OC, COSName.PARENT, COSName.getPDFName("PieceInfo"), COSName.getPDFName("Alternates"),

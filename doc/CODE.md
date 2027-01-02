@@ -39,7 +39,7 @@ the container know nothing of it.
 
 - `JxTransform`, `JxRect`, `JxPath`, `JxStroke`, `JxColor`: geometry and paint. A matrix has one order, PDF's.
 - `ConvertOptions`: every option, once. The command line, HTTP and the applications all read this list.
-- `JxRaster`: a picture is measured before it is decoded. `BitPng`: pictures of one bit a pixel.
+- `JxRaster`: a picture is measured before it is decoded. `JxPng`: the PNGs we write, in the shape a PDF takes as it is.
 - `JxProgress`: progress, and `checkpoint()`, where an interrupted conversion stops.
 - `JxParallel`: pieces of work side by side, sharing one allowance of pixels.
 - `JxBuild`: which build this is. `Args`: how every command line is read.
