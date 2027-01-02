@@ -48,10 +48,13 @@ The procedure is in SKILL.md, § 4. This is what eight loops (December 2026 and 
 | tagged headings missed, median: tune lot, held-out lot | 20 %, 10 % | 4.3 %, 0 % |
 | bookmarks that are no heading of ours, median of the tune lot | 14.3 % | 3.4 % |
 | documents whose paragraphs and headings got better, or worse, of 1005 | | 175, 38 |
+| words and their order, 1000 documents never seen: better, or worse | | 39, 5 |
 
 ## Left
 
 - Headings in bold in the cells of a layout table, over their own text: read as headings, which is what they look like, but the figure `hfalse` counts them.
+- Two leaflets of a wave of 1000 read some lines in another order than before (`mixed` 0 → 3 %, 3 → 8 %): a marker put back before its text, or a line `XYCut` set apart put back in its
+  paragraph. Not explained.
 - Two lines alone, narrower than their column, are cut: nothing says whether they are one paragraph or two.
 
 - A face with false widths (one for all its letters, each then set back): its words run together, in PDFBox and poppler too. Tried: the line's usual seam as
