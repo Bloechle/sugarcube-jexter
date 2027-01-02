@@ -59,7 +59,8 @@
  * (minutes, filed apart) and leaves samples of the « tune » lot's faults in target/sweep-structure-<kind>.txt.
  * --keep=<folder> keeps the browser's pages and the model's there as pictures, for who may look at the document.
  * --profile instead says where its TIME goes: each step's seconds, and the methods found at work, ours and the innermost.
- * A step over --limit seconds is stopped at its next checkpoint.
+ * A step over --limit seconds is stopped at its next checkpoint. Without --explain it takes --n documents of the « tune » lot one after the other in
+ * one warm JVM, and adds them up: where an hour of conversions goes, and the documents that take most of it.
  *
  * --accept makes this run the base of the next ones. Exit 3: a document got worse than the base, in either lot. Time is
  * told and never judged: documents are read side by side.
@@ -152,6 +153,7 @@ public class PdfSweep {
             return;
         }
         int n = number("n", 300), wave = number("new", 0);
+        if (ARGS.containsKey("profile")) { profiles(library, sample(library, n)); System.exit(0); }
         List<Path> sample = sample(library, wave > 0 ? n * (wave + 1) : more.isEmpty() ? n : Integer.MAX_VALUE);
         if (wave > 0) sample = sample.subList(Math.min(n * wave, sample.size()), sample.size());
         else if (sample.size() > n) { List<Path> rest = sample.subList(n, sample.size()); sample = new ArrayList<>(sample.subList(0, n)); for (Path p : rest) if (more.contains(id(library, p))) sample.add(p); }
@@ -1128,6 +1130,43 @@ public class PdfSweep {
         }
     }
 
+    /** What a step took over many documents: its seconds, and how often each method was found at work, innermost, or anywhere on the way. */
+    static final class Sum { double seconds; int looks; final Map<String, Integer> inner = new HashMap<>(), way = new HashMap<>(); }
+    static Map<String, Sum> sums;
+    static void profiles(Path root, List<Path> docs) throws Exception {
+        java.util.logging.LogManager.getLogManager().reset();
+        PrintStream out = System.out;
+        sums = new LinkedHashMap<>();
+        Map<String, Double> cost = new HashMap<>();
+        int pages = 0, n = 0, most = number("most", 150);
+        for (Path p : docs) {
+            String id = id(root, p);
+            if (lot(id).equals("held")) continue;
+            int count;
+            try (PDDocument src = Loader.loadPDF(p.toFile())) { count = src.getNumberOfPages(); } catch (Exception e) { continue; }
+            if (count > most) continue;
+            double before = sums.values().stream().mapToDouble(s -> s.seconds).sum();
+            System.setOut(new PrintStream(OutputStream.nullOutputStream()));
+            try { profile(p.toFile()); } catch (Exception e) { } finally { System.setOut(out); }
+            if (n == 0) { sums.values().forEach(s -> { s.seconds = 0; s.looks = 0; s.inner.clear(); s.way.clear(); }); n++; continue; }      // the first loads the classes
+            cost.put(id + "  " + count + " p", sums.values().stream().mapToDouble(s -> s.seconds).sum() - before);
+            pages += count;
+            if (++n % 25 == 0) out.println("  " + n);
+        }
+        double all = sums.values().stream().mapToDouble(s -> s.seconds).sum();
+        out.printf("%d documents, %d pages, %.0f s%n", n - 1, pages, all);
+        for (var e : sums.entrySet()) {
+            Sum s = e.getValue();
+            out.printf("%n%-10s %6.0f s  %4.1f %%  %5.1f ms a page%n", e.getKey(), s.seconds, 100 * s.seconds / all, 1000 * s.seconds / Math.max(1, pages));
+            out.println("  innermost   " + share(s.inner, s.looks, 14) + "\n  on the way  " + share(s.way, s.looks, 45));
+        }
+        out.println("\nmost of the time");
+        cost.entrySet().stream().sorted((p, q) -> Double.compare(q.getValue(), p.getValue())).limit(15).forEach(e -> out.printf("  %s  %.1f s%n", e.getKey(), e.getValue()));
+    }
+    static String share(Map<String, Integer> m, int all, int most) {
+        return String.join(", ", m.entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(most).map(e -> e.getKey() + " " + Math.round(1000.0 * e.getValue() / Math.max(1, all)) / 10.0).toList());
+    }
+
     interface Step { Object run() throws Exception; }
     /** The time of each step the sweep takes, and who was at work: the stacks of this thread and of its pieces' (JxParallel), looked at every 10 ms. */
     static void profile(File pdf) throws Exception {
@@ -1182,6 +1221,12 @@ public class PdfSweep {
                     StackTraceElement[] f = t.getValue();
                     if (f.length == 0 || f[0].getMethodName().equals("park")) continue;          // it waits for another's work
                     inner.merge(name(f[0]), 1, Integer::sum);
+                    if (sums != null) {
+                        Sum sum = sums.computeIfAbsent(name, k -> new Sum());
+                        sum.looks++;
+                        sum.inner.merge(name(f[0]), 1, Integer::sum);
+                        Arrays.stream(f).filter(e -> !e.getClassName().startsWith("PdfSweep") && !e.getClassName().startsWith("java.lang.Thread")).map(PdfSweep::name).distinct().forEach(e -> sum.way.merge(e, 1, Integer::sum));
+                    }
                     way.merge(String.join(" < ", Arrays.stream(f).filter(e -> e.getClassName().startsWith("sugarcube.")).limit(5).map(PdfSweep::name).toList()), 1, Integer::sum);
                     Arrays.stream(f).filter(e -> e.getClassName().startsWith("sugarcube.") || e.getClassName().startsWith("jj2000.")).findFirst().ifPresent(e -> ours.merge(name(e), 1, Integer::sum));
                 }
@@ -1196,6 +1241,7 @@ public class PdfSweep {
         over[0] = true;
         Thread.interrupted();
         try { look.join(); } catch (InterruptedException ignored) {}
+        if (sums != null) sums.computeIfAbsent(name, k -> new Sum()).seconds += seconds;
         System.out.printf("%-10s %6.1f s%s%n", name, seconds, failed);
         if (seconds > 1) System.out.println("    ours   " + most(ours) + "\n    inner  " + most(inner));
         if (seconds > 30) way.entrySet().stream().sorted((p, q) -> q.getValue() - p.getValue()).limit(4).forEach(e -> System.out.println("    way    " + e.getValue() + " x " + e.getKey()));
