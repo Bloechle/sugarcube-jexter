@@ -1158,7 +1158,7 @@ public class PdfSweep {
         for (var e : sums.entrySet()) {
             Sum s = e.getValue();
             out.printf("%n%-10s %6.0f s  %4.1f %%  %5.1f ms a page%n", e.getKey(), s.seconds, 100 * s.seconds / all, 1000 * s.seconds / Math.max(1, pages));
-            out.println("  innermost   " + share(s.inner, s.looks, 14) + "\n  on the way  " + share(s.way, s.looks, 45));
+            out.println("  innermost   " + share(s.inner, s.looks, 14) + "\n  on the way  " + share(s.way, s.looks, 40));
         }
         out.println("\nmost of the time");
         cost.entrySet().stream().sorted((p, q) -> Double.compare(q.getValue(), p.getValue())).limit(15).forEach(e -> out.printf("  %s  %.1f s%n", e.getKey(), e.getValue()));
@@ -1225,7 +1225,7 @@ public class PdfSweep {
                         Sum sum = sums.computeIfAbsent(name, k -> new Sum());
                         sum.looks++;
                         sum.inner.merge(name(f[0]), 1, Integer::sum);
-                        Arrays.stream(f).filter(e -> !e.getClassName().startsWith("PdfSweep") && !e.getClassName().startsWith("java.lang.Thread")).map(PdfSweep::name).distinct().forEach(e -> sum.way.merge(e, 1, Integer::sum));
+                        Arrays.stream(f).filter(e -> e.getClassName().matches("(sugarcube|jj2000|org\\.apache|javax\\.imageio|java\\.util\\.zip|java\\.awt|java\\.util\\.regex)\\..*") && !e.getClassName().contains("$$")).map(PdfSweep::name).distinct().forEach(e -> sum.way.merge(e, 1, Integer::sum));
                     }
                     way.merge(String.join(" < ", Arrays.stream(f).filter(e -> e.getClassName().startsWith("sugarcube.")).limit(5).map(PdfSweep::name).toList()), 1, Integer::sum);
                     Arrays.stream(f).filter(e -> e.getClassName().startsWith("sugarcube.") || e.getClassName().startsWith("jj2000.")).findFirst().ifPresent(e -> ours.merge(name(e), 1, Integer::sum));
