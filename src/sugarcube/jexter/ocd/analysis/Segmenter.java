@@ -325,9 +325,13 @@ public final class Segmenter {
         if (n < 2 || lines.getFirst().axis != 0 || !paintedInTurn(lines)) return List.of(lines);
         double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE;
         for (Line l : lines) margin = Math.min(margin, l.bounds.x());
-        double measure = lines.stream().filter(l -> !holed(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);
+        if (lines.stream().allMatch(l -> fixedPitch(doc, l))) return List.of(lines);      // code: its lines are its own
+        double measure = lines.stream().filter(l -> !holed(l) && !oneWord(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);    // a long address runs past it
+        if (measure == 0) measure = lines.stream().filter(l -> !holed(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);
         // two or three lines say little of how far they might go: what is set over and under them does, unless they are set in from it, as a quotation is
-        if (n <= 3 && column - measure > 0.25 * (column - margin)) measure = column;
+        // and unless the first two of three wrapped alike: they have a measure of their own
+        boolean own = n == 3 && measure - lines.get(0).bounds.right() <= firstWord(doc, lines.get(1)) + ROOM * em && measure - lines.get(1).bounds.right() <= firstWord(doc, lines.get(2)) + ROOM * em;
+        if (n <= 3 && !own && column - measure > 0.25 * (column - margin)) measure = column;
         if (measure - margin < NARROW * em) return List.of(lines);
         if (bodySize > 0 && em >= SIZE_JUMP * bodySize || n <= 3 && lines.stream().allMatch(Line::bold)) return List.of(lines);   // a title breaks where it reads well
         int flush = 0, hung = 0, broken = 0, contrary = 0, odd = 0;
@@ -357,7 +361,7 @@ public final class Segmenter {
         if (n >= VERSE && hung + odd > 0 && 3 * ends > 2 * (n - 1)) return List.of(lines);   // set line by line, at several edges: an index, a verse, whose lines the writers keep
         if (ODD * odd > n) return List.of(lines);                       // set some other way: centred, a verse, a form
         boolean hangs = flush > 1 && hung > 0 && 4 * broken <= hung && 5 * contrary <= flush;   // what hangs goes on from a full line, what is flush never does
-        if (hung > 0 && !hangs) return List.of(lines);
+        if (hung > 0 && (!hangs || centred(lines, em))) return List.of(lines);
         List<List<Line>> out = new ArrayList<>();
         List<Line> cur = new ArrayList<>();
         for (int i = 0; i < n; i++) {
@@ -385,6 +389,20 @@ public final class Segmenter {
         for (int i = 1; i < lines.size(); i++)
             if (lines.get(i - 1).runs.stream().mapToDouble(OCDText::z).max().orElse(0) < lines.get(i).runs.stream().mapToDouble(OCDText::z).min().orElse(0)) turns++;
         return 10 * turns >= 7 * (lines.size() - 1);
+    }
+
+    private static boolean centred(List<Line> lines, double em) {
+        double c = lines.getFirst().bounds.cx();
+        return lines.stream().allMatch(l -> Math.abs(l.bounds.cx() - c) <= EDGE * em);
+    }
+
+    private static boolean oneWord(Line l) { return l.text.strip().chars().noneMatch(Character::isWhitespace) && !wide(l); }
+
+    /** Whether a line holds the full-width letters of the East: every face is of one pitch there, and no space parts the words of most. */
+    private static boolean wide(Line l) { return l.text.chars().anyMatch(c -> c >= 0x1100 && !Character.isSurrogate((char) c) && Character.isLetter(c) && c < 0xFB00); }
+
+    private static boolean fixedPitch(OCDDocument doc, Line l) {
+        return !l.runs.isEmpty() && !wide(l) && l.runs.stream().allMatch(t -> { OCDFont f = doc.findFont(t.fontId()); return f != null && f.isMono(); });
     }
 
     private static boolean round(Line a, Line b, double margin, double measure, double em) {

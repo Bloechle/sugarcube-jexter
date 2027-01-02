@@ -84,8 +84,8 @@ public final class StructureBuilder {
             if (isFurniture(b)) continue;                          // running heads and folios are no part of the text
             Block next = i + 1 < blocks.size() ? blocks.get(i + 1) : null;
             boolean label = role == null && !(stacked.contains(b) || cells.contains(b)) || role == null && fp.isLarger(styleOf(b, doc));
-            if (label && isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
-            else if (label && isLoneLabel(b, next, fp, doc)) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            if (label && isHeading(b, fp, doc) && !(b.lines.size() > HEADING_MAX_LINES && (loose(b) || quoted(blocks, i, fp, doc)))) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            else if (label && isLoneLabel(b, next, fp, doc) && (styleOf(b, doc).bold() || !follows(blocks, i, fp, doc))) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else if (role == null && opening.contains(b)) { addHeading(b.page, b.page == blocks.getFirst().page ? 1 : OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else if (label && apart.contains(b)) { addHeading(b.page, OCDStructNode.headingLevel(fp.under(b.size) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else                  paragraphs.add(container, b);
@@ -368,11 +368,21 @@ public final class StructureBuilder {
             if (under < -0.5 * em || under > 2 * em || Math.abs(next.bounds.x() - b.bounds.x()) > 2 * em) continue;
             boolean top = prev == null || prev.page != b.page || prev.bounds.y() < b.bounds.maxY();                   // it opens a page or a column
             if (!top && prev.bounds.y() - b.bounds.maxY() < under + 0.2 * em) continue;
+            if (!top && prev.bounds.y() - b.bounds.maxY() < 2 * em && fp.isElevated(styleOf(prev, doc)) || pictured(doc, b)) continue;   // a byline, a caption
             stand.merge(d, 1, Integer::sum);
         }
         for (var e : stand.entrySet()) if (e.getValue() >= STACK && 3 * e.getValue() >= worn.get(e.getKey())) in.addAll(labels.get(e.getKey()));
         return in;
     }
+
+    /** Whether a picture or a drawing ends right over {@code b}. */
+    private static boolean pictured(OCDDocument doc, Block b) {
+        double em = Math.max(1, b.size);
+        return doc.page(b.page).nodes().anyMatch(n -> !(n instanceof OCDText) && !(n instanceof OCDParagraph) && n.bounds() != null && n.bounds().height() >= DRAWN && across(n.bounds(), b.bounds)
+                && n.bounds().y() - b.bounds.maxY() < 2 * em && n.bounds().y() - b.bounds.maxY() > -0.5 * em);
+    }
+
+    private static final double DRAWN = 24;            // points: less is a rule, the ground of a line
 
     /** What is set as a title on the document's first page of text, in a size used nowhere else: a paper's own title, under the larger name of its journal. */
     private static java.util.Set<Block> opening(List<Block> blocks, java.util.Set<Block> cells, FontProfile fp, OCDDocument doc) {
@@ -380,8 +390,9 @@ public final class StructureBuilder {
         int page = blocks.getFirst().page;
         double largest = 0;
         for (Block b : blocks) if (b.page == page && !isTurned(b, doc)) largest = Math.max(largest, b.size);
-        for (Block b : blocks) {
-            if (b.page != page || b.size < TITLE_RATIO * fp.bodySize() || b.size < 0.6 * largest || b.lines.size() > DISPLAY_MAX_LINES || cells.contains(b) || isRunning(b) || isTurned(b, doc)) continue;
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            if (b.page != page || quoted(blocks, i, fp, doc) || b.size < TITLE_RATIO * fp.bodySize() || b.size < 0.6 * largest || b.lines.size() > DISPLAY_MAX_LINES || cells.contains(b) || isRunning(b) || isTurned(b, doc)) continue;
             String s = b.text();
             if (s.length() <= HEADING_MAX_CHARS && s.codePoints().filter(Character::isLetter).count() >= 15 && s.strip().split("\\s+").length >= 3) in.add(b);
         }
@@ -389,12 +400,35 @@ public final class StructureBuilder {
         Map<Integer, Double> top = new HashMap<>();
         for (Block b : blocks) if (!isRunning(b) && !isTurned(b, doc) && hasAlphaWord(b.text())) top.merge(b.page, b.size, Math::max);
         java.util.Set<Block> display = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        for (Block b : blocks) if (b.page != page && b.size >= DISPLAY_RATIO * fp.bodySize() && b.size >= top.getOrDefault(b.page, 0.0) - 0.5 && b.lines.size() <= DISPLAY_MAX_LINES && b.text().length() <= HEADING_MAX_CHARS
+        for (int i = 0; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            if (b.page != page && !quoted(blocks, i, fp, doc) && b.size >= DISPLAY_RATIO * fp.bodySize() && b.size >= top.getOrDefault(b.page, 0.0) - 0.5 && b.lines.size() <= DISPLAY_MAX_LINES && b.text().length() <= HEADING_MAX_CHARS
                 && hasAlphaWord(b.text()) && !cells.contains(b) && !isRunning(b) && !isTurned(b, doc)) display.add(b);
+        }
         double most = in.stream().mapToDouble(b -> b.size).max().orElse(0);
         in.removeIf(b -> b.size < 0.85 * most);                          // its authors, its date
         in.addAll(display);
         return in;
+    }
+    /** Lines set too far apart to be one title: the points of a slide. */
+    private static boolean loose(Block b) { return b.lines.getFirst().yc - b.lines.getLast().yc > LOOSE * b.size * (b.lines.size() - 1); }
+    private static final double LOOSE = 1.6;           // × the title's size: the leading of three lines and more
+
+    /** What is set larger in the middle of a text, over two lines and more, with its paragraphs over and under it: a sentence of it drawn out, no title. */
+    private static boolean quoted(List<Block> blocks, int i, FontProfile fp, OCDDocument doc) {
+        if (i == 0 || i + 1 >= blocks.size()) return false;
+        Block b = blocks.get(i), up = blocks.get(i - 1), on = blocks.get(i + 1);
+        return b.lines.size() > 1 && !b.bold() && up.page == b.page && on.page == b.page && up.lines.size() > 1 && on.lines.size() > 1
+                && !fp.isElevated(styleOf(up, doc)) && !fp.isElevated(styleOf(on, doc)) && up.bounds.y() >= b.bounds.maxY() - 1 && across(up.bounds, b.bounds);
+    }
+
+    /** Whether block {@code i} is set right under a larger one, as what it says next: the summary under an article's title; or is {@link #quoted}. */
+    private static boolean follows(List<Block> blocks, int i, FontProfile fp, OCDDocument doc) {
+        if (quoted(blocks, i, fp, doc)) return true;
+        if (i == 0) return false;
+        Block b = blocks.get(i), up = blocks.get(i - 1);
+        double gap = up.bounds.y() - b.bounds.maxY();
+        return up.page == b.page && up.size >= 1.2 * b.size && gap > -b.size && gap < 1.5 * up.size && across(up.bounds, b.bounds);
     }
     private static final double TITLE_RATIO = 1.25, DISPLAY_RATIO = 1.5;    // × the text's size
 
@@ -404,37 +438,68 @@ public final class StructureBuilder {
         Block a = blocks.get(i);
         if (a.size < DISPLAY_RATIO * fp.bodySize() || isRunning(a) || isTurned(a, doc) || a.lines.size() > HEADING_MAX_LINES || a.text().isBlank()) return 1;
         FontProfile.Style s = styleOf(a, doc);
+        for (int k = i - 1; k >= 0 && blocks.get(k).page == a.page; k--) if (blocks.get(k).size > 1.1 * a.size && hasAlphaWord(blocks.get(k).text())) return 1;   // under a title: a slide's points, a list
+        double most = (i == 0 ? TITLE_GAP : LINE_GAP) * a.size;
         int n = 1, letters = a.text().length();
         boolean word = hasAlphaWord(a.text());
         for (Block up = a; i + n < blocks.size(); n++) {
             Block b = blocks.get(i + n);
             letters += b.text().length();
             double gap = up.bounds.y() - b.bounds.maxY();
-            if (b.page != a.page || sugarcube.jexter.core.ListMarker.lead(b.text()) != null || letters > HEADING_MAX_CHARS || b.lines.size() > HEADING_MAX_LINES || !styleOf(b, doc).equals(s) || gap < -0.5 * a.size || gap > TITLE_GAP * a.size
+            if (b.page != a.page || sugarcube.jexter.core.ListMarker.lead(b.text()) != null || letters > HEADING_MAX_CHARS || b.lines.size() > HEADING_MAX_LINES || !styleOf(b, doc).equals(s) || gap < -0.5 * a.size || gap > most
                     || Math.abs(b.bounds.x() - a.bounds.x()) > 0.5 * a.size && Math.abs(b.bounds.cx() - a.bounds.cx()) > 0.5 * a.size) break;
             word |= hasAlphaWord(b.text());
             up = b;
         }
         return word && i + n <= blocks.size() ? n : 1;
     }
-    private static final double TITLE_GAP = 1.2;       // × the title's size: the most white between two of its lines
+    private static final double TITLE_GAP = 1.2, LINE_GAP = 0.6;       // × the title's size: the most white between two of its lines, where it opens the document and elsewhere
 
     /** The blocks set as the cells of a table no rule draws: short, beside others as short on their line, and over, or under, a row of the same. A heading in
      *  a column has running text beside it or under it. */
     private static java.util.Set<Block> cells(List<Block> blocks) {
         java.util.Set<Block> in = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        Map<Integer, List<Block>> rows = new HashMap<>();                     // by page: the short blocks with another beside them
-        Map<Integer, List<Block>> all = new HashMap<>();
-        for (Block b : blocks) if (b.lines.size() <= 2 && b.lines.size() > 0) all.computeIfAbsent(b.page, k -> new ArrayList<>()).add(b);
-        for (var e : all.entrySet()) for (Block b : e.getValue()) {
-            long mates = e.getValue().stream().filter(o -> o != b && beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds)).count();
-            if (mates > 0) rows.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(b);
-            if (mates > 1) in.add(b);                                            // three short ones on a line are a row by themselves
+        Map<Integer, List<Block>> pages = new HashMap<>();
+        for (Block b : blocks) if (!b.lines.isEmpty()) pages.computeIfAbsent(b.page, k -> new ArrayList<>()).add(b);
+        for (List<Block> page : pages.values()) {
+            page.sort(java.util.Comparator.comparingDouble((Block b) -> b.bounds.maxY()).reversed());        // from the top down: what is near is near in the list
+            List<Block> shorts = page.stream().filter(b -> b.lines.size() <= 2).toList(), rows = new ArrayList<>();
+            double tall = shorts.stream().mapToDouble(b -> b.bounds.height()).max().orElse(0);
+            for (int i = 0; i < shorts.size(); i++) {
+                Block b = shorts.get(i);
+                JxRect line = b.lines.getFirst().bounds;
+                int mates = 0;
+                for (int k = i - 1; k >= 0 && mates < 2 && shorts.get(k).bounds.maxY() - b.bounds.maxY() <= tall; k--) if (beside(line, shorts.get(k).lines.getFirst().bounds)) mates++;
+                for (int k = i + 1; k < shorts.size() && mates < 2 && shorts.get(k).bounds.maxY() >= b.bounds.y(); k++) if (beside(line, shorts.get(k).lines.getFirst().bounds)) mates++;
+                if (mates == 0 || labels(page, b)) continue;
+                rows.add(b);
+                if (mates > 1) in.add(b);                                        // three short ones on a line are a row by themselves
+            }
+            for (int i = 0; i < rows.size(); i++) {
+                Block b = rows.get(i);
+                double reach = ROW_GAP * Math.max(1, b.size);
+                boolean row = in.contains(b);
+                for (int k = i - 1; k >= 0 && !row && rows.get(k).bounds.maxY() - b.bounds.maxY() <= tall + reach; k--) row = under(rows.get(k), b, reach);
+                for (int k = i + 1; k < rows.size() && !row && b.bounds.y() - rows.get(k).bounds.maxY() <= reach; k++) row = under(b, rows.get(k), reach);
+                if (row) in.add(b);
+            }
         }
-        for (List<Block> page : rows.values()) for (Block b : page) for (Block o : page)
-            if (o != b && !beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds) && across(b.bounds, o.bounds)
-                    && Math.max(b.bounds.y(), o.bounds.y()) - Math.min(b.bounds.maxY(), o.bounds.maxY()) < ROW_GAP * Math.max(1, b.size)) { in.add(b); break; }
         return in;
+    }
+    private static boolean under(Block up, Block on, double reach) {
+        return !beside(up.lines.getFirst().bounds, on.lines.getFirst().bounds) && across(up.bounds, on.bounds)
+                && Math.max(up.bounds.y(), on.bounds.y()) - Math.min(up.bounds.maxY(), on.bounds.maxY()) < reach;
+    }
+    /** Whether {@code b}, in bold, stands over a text of two lines and more that is not, at its left edge: it heads it, whatever stands beside. */
+    private static boolean labels(List<Block> page, Block b) {
+        if (!b.bold()) return false;
+        int lo = 0, hi = page.size();
+        while (lo < hi) { int mid = (lo + hi) >>> 1; if (page.get(mid).bounds.maxY() > b.bounds.y() + 1) lo = mid + 1; else hi = mid; }
+        for (int k = lo; k < page.size() && b.bounds.y() - page.get(k).bounds.maxY() <= Math.max(1, b.size); k++) {
+            Block o = page.get(k);
+            if (o.lines.size() > 1 && !o.bold() && Math.abs(o.bounds.x() - b.bounds.x()) <= 1) return true;
+        }
+        return false;
     }
     private static final double ROW_GAP = 1.5;         // × the text's size: the white between two rows of a table
     private static boolean beside(JxRect a, JxRect b) {

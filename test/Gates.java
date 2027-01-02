@@ -2119,6 +2119,15 @@ public final class Gates {
                 if (java.util.regex.Pattern.compile("(?m)^#+ .*" + w).matcher(md).find()) bad.add("a heading that heads nothing: " + w);
             if (!java.util.regex.Pattern.compile("(?m)^The books agree .* from the sea\\.$").matcher(md).find()) bad.add("a bold line within a sentence cuts it");
         }
+        if (name.startsWith("doc_set_apart")) {
+            String md = new String(to(src, "md"), StandardCharsets.UTF_8).replace("\\", "").replace("**", "");
+            for (String h : List.of("Delivery", "Returns", "Payment", "Storage", "Repairs", "Visits", "The lamp goes out", "No boat on Sunday", "The year in the harbour"))
+                if (!java.util.regex.Pattern.compile("(?m)^#+ " + h + "$").matcher(md).find()) bad.add("no heading: " + h);
+            for (String p : List.of("By Anna Adams", "He never told us"))
+                if (java.util.regex.Pattern.compile("(?m)^#+ .*" + p).matcher(md).find()) bad.add("a heading that heads nothing: " + p);
+            if (java.util.regex.Pattern.compile("(?m)^#+ .*Nine boats").matcher(md).find()) bad.add("a slide's points read as one title");
+            if (!java.util.regex.Pattern.compile("(?m)^The book of the keeper, .*can be read at .*the keeper is given\\.$").matcher(md.replaceAll("[<>]", "")).find()) bad.add("an address longer than the measure cuts its paragraph");
+        }
         if (name.startsWith("doc_captions")) {
             var figs = java.util.regex.Pattern.compile("(?s)<figure[^>]*>(.*?)</figure>").matcher(book);
             List<String> caps = new ArrayList<>();

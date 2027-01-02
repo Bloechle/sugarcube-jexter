@@ -115,6 +115,7 @@ final class Fixtures {
         FEATURES.put("doc_run_in", (Whole) Fixtures::runIn);
         FEATURES.put("doc_paragraph_ends", (Whole) Fixtures::paragraphEnds);
         FEATURES.put("doc_bold_no_heading", (Whole) Fixtures::boldNoHeading);
+        FEATURES.put("doc_set_apart", (Whole) Fixtures::setApart);
         FEATURES.put("doc_secret", (Whole) Fixtures::secret);
         FEATURES.put("doc_covered", (Whole) Fixtures::covered);
         FEATURES.put("doc_traits", (Whole) Fixtures::traits);
@@ -691,6 +692,51 @@ final class Fixtures {
             justified(cs, b, 11, x, y, "the lamp was lit before noon and was not put out until the noon of the day that came", 440); y -= 13.5f;
             justified(cs, f, 11, x, y, "after it, whatever the oil had cost that winter and whoever was there to see the light of it from", 440); y -= 13.5f;
             text(cs, f, 11, x, y, "the sea.");
+        }
+    }
+
+    /**
+     * What a rule for titles takes too far. Page 1: bold labels side by side, each over its own text, are headings; an address longer than the measure does not cut
+     * its paragraph. Page 2: three articles, their authors in italic under the titles: no headings. Page 3: a sentence of the text drawn out large, over three
+     * lines. Page 4: a slide, whose three points are no title over several lines.
+     */
+    private static void setApart(Doc d) throws IOException {
+        PDFont f = new PDType1Font(Standard14Fonts.FontName.TIMES_ROMAN), b = new PDType1Font(Standard14Fonts.FontName.TIMES_BOLD), it = new PDType1Font(Standard14Fonts.FontName.TIMES_ITALIC);
+        String[] prose = { "The keeper kept the lamp for forty years and wrote down the name of every boat that passed", "the jetty, whatever the weather was, in a book that nobody else was allowed to open until", "the day he left." };
+        float x = 60, y = H - 30 * MM;
+        try (var cs = d.page(A4)) {
+            for (String[] row : new String[][] { { "Delivery", "Returns" }, { "Payment", "Storage" }, { "Repairs", "Visits" } }) {
+                for (int c = 0; c < 2; c++) {
+                    text(cs, b, 11, x + c * 250, y, row[c]);
+                    text(cs, f, 11, x + c * 250, y - 13, "We do this on the first day of a month, or");
+                    text(cs, f, 11, x + c * 250, y - 26, "on the next one when it is a holiday.");
+                }
+                y -= 50;
+            }
+            y -= 30;
+            for (String l : new String[] { "The book of the keeper, with the tables of its tides, can be read", "at", "https://www.example.org/harbour/keepers/books/the-first-one-of-1931.html", "and may be copied by whoever wishes to, as long as the name of", "the keeper is given." }) { text(cs, f, 11, x, y, l); y -= 13.5f; }
+        }
+        try (var cs = d.page(A4)) {
+            y = H - 30 * MM;
+            for (String[] a : new String[][] { { "The lamp goes out", "By Anna Adams" }, { "A wall for the bay", "By Mark Brown" }, { "No boat on Sunday", "By Rose Clark" } }) {
+                text(cs, b, 16, x, y, a[0]); y -= 24;
+                text(cs, it, 11, x, y, a[1]); y -= 17;
+                for (String l : prose) { text(cs, f, 11, x, y, l); y -= 13.5f; }
+                y -= 24;
+            }
+        }
+        try (var cs = d.page(A4)) {
+            y = H - 30 * MM;
+            for (String l : new String[] { "Of the last winter the book says little. The boats stayed in the bay for nine weeks, and the", "lamp was lit for no one, yet each evening has its line, with the hour and the wind and the", "height of the sea." }) { text(cs, f, 11, x, y, l); y -= 13.5f; }
+            y -= 20;
+            for (String l : new String[] { "He never told us what the book", "was for, and when we asked him", "he lit the lamp." }) { text(cs, it, 17, x + 40, y, l); y -= 21; }
+            y -= 12;
+            for (String l : new String[] { "The book was found in the tin where he kept his tea, with a dry flower at the last page and", "the key of the lamp room, which opens nothing now that the door is gone and that the tower", "has no stair." }) { text(cs, f, 11, x, y, l); y -= 13.5f; }
+        }
+        try (var cs = d.page(A4)) {
+            y = H - 30 * MM;
+            text(cs, b, 32, x, y, "The year in the harbour"); y -= 60;
+            for (String l : new String[] { "Nine boats more than last year", "Two new lamps on the jetty", "The wall is slower than planned" }) { text(cs, f, 22, x, y, l); y -= 40; }
         }
     }
 

@@ -223,7 +223,7 @@ next one, and half more, ended its paragraph. What it is measured against, and w
 - **Entries that hang** (a bibliography, a glossary) are cut at each line that comes back to the margin, full or not, when what hangs
   always follows a full line.
 - **A text that goes round a picture** is not cut: its lines end a little further each time. Nor is a line that ends on a hyphen, a
-  title, a verse or an index, whose lines stand at several edges.
+  title, a verse, an index or a centred text, whose lines stand at several edges, nor code. A single word longer than the measure (an address) is not it.
 - **A bold line within a sentence** opens no block: the line before it is full, so is its own, and the leading is the text's. A heading has
   room somewhere.
 - Most lines drawn in turn, one over the other and back, are two things side by side: they are left to the column cut.
@@ -264,9 +264,11 @@ lines (four when it is larger than the text) and 160 characters at most. Recurri
   all that do, stand as one: a line or two, more white above than under, the text right below at the same left edge.
 - **The title of a paper** is often smaller than the journal's name. On the first page a block a quarter larger than the text, of three
   words and more, is a heading; further on, so is a page's largest text when it is half as large again.
-- **A title over several lines** set as blocks of their own is one heading, unless a line opens on a marker.
+- **A title over several lines** set as blocks of their own is one heading, unless a line opens on a marker or a larger title stands above: those are
+  a slide's points.
+- **A sentence drawn out large** between two paragraphs, the summary under a title, a byline and a caption in italic head nothing.
 - **Labels side by side, names one under the other**: three short blocks on a line, or three in a row in one style with nothing between
-  them, head nothing, unless they are larger than the text.
+  them, head nothing, unless they are larger than the text. A bold label over its own text of two lines is one, whatever stands beside it.
 - **A style that also sets running text is no heading**, however large. Two paragraphs of four lines are enough to rule
   it out.
 
