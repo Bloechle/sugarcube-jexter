@@ -213,11 +213,12 @@ public final class Spacer {
     /** A short word set wide (« D E L W E »): letters alone, each as far from the next as the others are, and nearer than words are. Too few seams for
      *  {@link #gate} to see it: the style made a word of each letter. */
     private static final double APART = 0.8;      // × the font space width: letters a whole space apart are words of one letter (« A B C D »)
+    private static final double SAME  = 0.1;      // × the same: letters set wide are all as far apart, but for the rounding
     private static boolean spelled(double[] ratio) {
-        if (ratio.length < 3 || ratio.length >= MIN_SEAMS) return false;
+        if (ratio.length < 2 || ratio.length >= MIN_SEAMS) return false;
         double[] s = ratio.clone();
         java.util.Arrays.sort(s);
-        return s[0] > SPACE_FRACTION && s[s.length - 1] < APART && s[s.length - 1] - s[0] < 0.1;
+        return s[0] > SPACE_FRACTION && s[s.length - 1] < APART && s[s.length - 1] - s[0] < (s.length == 2 ? SAME / 5 : SAME);
     }
 
     /** The seam gate for one line, as a ratio of the face's space width. A line with enough seams is gated at
@@ -252,10 +253,18 @@ public final class Spacer {
         for (int i = 0; i + 1 < s.length; i++) {
             double lo = median(s, 0, i + 1), next = s[i + 1];
             if (next >= SEPARATION * Math.max(lo, TIGHT) && next - s[i] >= s[i] - lo
-                    && median(s, i + 1, s.length) > floor && (styled || s.length - i - 1 >= 2 || next >= SEPARATION * MIN_GAP))
+                    && !tracked(s, i + 1) && median(s, i + 1, s.length) > floor && (styled || s.length - i - 1 >= 2 || next >= SEPARATION * MIN_GAP))
                 return Math.max((s[i] + next) / 2, floor);
         }
         return Double.POSITIVE_INFINITY;
+    }
+
+    /** Whether the seams from {@code from} on are still letters: a few pairs drawn together (« AV ») stand under them, and more than half of the line is set at
+     *  one distance, nearer than words are. Without this, one such pair in a line set wide made a word of each letter. */
+    private static boolean tracked(double[] sorted, int from) {
+        int to = from;
+        while (to < sorted.length && sorted[to] - sorted[from] < SAME) to++;
+        return 3 * from < sorted.length && 2 * (to - from) > sorted.length && sorted[to - 1] < APART;
     }
 
     private static double median(double[] sorted, int from, int to) {

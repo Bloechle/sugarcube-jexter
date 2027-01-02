@@ -345,10 +345,14 @@ final class Fixtures {
         return line;
     }
 
-    /** A short word set wide: too few letters for a line's own valley, and each was a word. */
+    /** A short word set wide: too few letters for a line's own valley, and each was a word. And a line set wide where one pair is drawn together (« AV »): that
+     *  pair alone passed for the line's letters, and the others for words. */
     private static void setWide(Doc d, PDPageContentStream cs) throws IOException {
         WORDS.put("text_set_wide", List.of(tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 20, 20 * MM, H - 50 * MM, "SPORT", null, 3.5f, 100),
-                tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12, 20 * MM, H - 70 * MM, "A B C D", new int[]{ 278, 278, 278 }, -0.05f, 100)));     // four words, all the same
+                tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12, 20 * MM, H - 70 * MM, "A B C D", new int[]{ 278, 278, 278 }, -0.05f, 100),     // four words, all the same
+                tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD), 20, 20 * MM, H - 90 * MM, "ALL", null, 3.5f, 100),
+                "THE LAMP AND THE NAVY BOATS"));
+        tj(cs, new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12, 20 * MM, H - 110 * MM, "THE LAMP AND THE NA VY BOATS", new int[]{ 350, 350, 350, 350, -110, 350 }, 0.96f, 100);
     }
 
     /** A font for scripts Liberation lacks: one box glyph per character, compiled by the engine. */
