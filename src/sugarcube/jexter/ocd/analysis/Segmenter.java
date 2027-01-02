@@ -322,8 +322,7 @@ public final class Segmenter {
         if (n < 2 || lines.getFirst().axis != 0 || !paintedInTurn(lines)) return List.of(lines);
         double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE;
         for (Line l : lines) margin = Math.min(margin, l.bounds.x());
-        double[] rights = lines.stream().mapToDouble(l -> l.bounds.right()).sorted().toArray();
-        double measure = rights[n > 3 ? n - 2 : n - 1];                  // what two lines reach: one alone may hold a word of what stands beside
+        double measure = lines.stream().filter(l -> !holed(l)).mapToDouble(l -> l.bounds.right()).max().orElse(0);
         // two or three lines say little of how far they might go: what is set over and under them does, unless they are set in from it, as a quotation is
         if (n <= 3 && column - measure > 0.25 * (column - margin)) measure = column;
         if (measure - margin < NARROW * em) return List.of(lines);
@@ -379,6 +378,16 @@ public final class Segmenter {
             if (lines.get(i - 1).runs.stream().mapToDouble(OCDText::z).max().orElse(0) < lines.get(i).runs.stream().mapToDouble(OCDText::z).min().orElse(0)) turns++;
         return 10 * turns >= 7 * (lines.size() - 1);
     }
+
+    /** Whether a line has a hole in it, past its marker: it holds a word of what stands beside the text, and says nothing of the text's measure. */
+    private static boolean holed(Line l) {
+        for (int i = 1; i < l.runs.size(); i++) {
+            double gap = l.runs.get(i).bounds().x() - l.runs.get(i - 1).bounds().right();
+            if (gap > HOLE * l.size && l.runs.get(i).bounds().x() - l.bounds.x() > INDENT_MAX * l.size) return true;
+        }
+        return false;
+    }
+    private static final double HOLE = 1.5;
 
     private static boolean hyphen(Line l) {
         String s = l.text.strip();
