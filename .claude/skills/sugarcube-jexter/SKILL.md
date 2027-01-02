@@ -175,6 +175,8 @@ writer) already shows the defect, the writer is innocent.
 2. Take the « tune » lot's largest family that is OURS: « Failures », « blind », « lost ». Never look for a document of
    the held-out lot. « shared » is a defect PDFBox has too: poppler and MuPDF decide who is right.
    `--run=sweep --explain=<id>` says where it fails without a word of the document: read it before any theory.
+   For paragraphs and headings, `--structure` (with `--n`, or `--explain`) measures them alone, in minutes, against a PDF's own tags and bookmarks,
+   hidden from the engine: `split`, `joined`, `hmiss`, `hfalse`, `marks`. Read them together: a rule that lowers one usually raises another.
 3. The cause in the source, then a fixture in `test/Fixtures.java` that shows the trait: red without the fix, green
    with it. A document of the library is never copied, quoted or named, here or in a commit.
 4. `--run=test`, then the sweep again against the base, on the machine that holds the library, from a pushed branch: a fix

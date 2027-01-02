@@ -1,6 +1,6 @@
 # What the loops over real documents taught
 
-The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, public and local libraries, up to 1000 documents each) fixed, taught and left. Documents are never named.
+The procedure is in SKILL.md, § 4. This is what eight loops (December 2026 and January 2027, public and local libraries, up to 1000 documents each) fixed, taught and left. Documents are never named.
 
 ## Lessons
 
@@ -25,6 +25,11 @@ The procedure is in SKILL.md, § 4. This is what seven loops (December 2026, pub
 - **A size is explained by its members** before any code: `--container --explain=<id>`.
 - **State everything a parallel piece may open.** Figures that declared two million pixels and opened thirty exhausted the memory of the document after them.
 - **A rasterizer rounds a clip and a picture differently.** Removing a clip that lies on its picture's edge paints one row of pixels more.
+
+- **A tagged PDF is a judge that costs nothing**, if the engine cannot see the tags. It is no infallible one: some tag every line as a heading, others none. Compare two engines with it, over hundreds of
+  documents, and look at the medians: a few absurd tag trees own the mean.
+- **Split and joined pull against each other.** A rule that cuts is judged by both, document by document, or it only moves the fault.
+- **Write the fixture of what must NOT happen too.** The page of bold that heads nothing found a defect that a thousand documents had not shown.
 
 ## What they changed, by effect
 

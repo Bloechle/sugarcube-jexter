@@ -172,6 +172,8 @@ loose one (1.2) sit further apart than a letter gap and a space.
   pair of letters between the two is not a space (« Symb ol »).
 - A line with no valley gets no space rather than a guess. A line with too few seams uses the default, but for letters alone, all
   as far from one another and nearer than words are: a short word set wide (« S P O R T »).
+- On a line set wide, a pair or two drawn together (« AV ») stand under the other letters and look like the tight cluster. When more
+  than half of the seams stand at one distance, nearer than words are, they are the letters.
 - Beside a Chinese or Japanese character no gap is a space. A Hebrew or Arabic line is left as its producer ordered it.
 - Each line ends on a space, unless it ends on a hyphen. The hyphen stays painted and is resolved when the text is
   read out: it is kept when the document writes the compound whole elsewhere (`allers-retours`), dropped when it writes
@@ -214,6 +216,20 @@ four ems in from a margin that most lines keep, after a line that ends short, or
 lines, drop caps and hanging indents are recognised and left alone. The measure must be fifteen ems wide at least, so an
 index is not read as prose.
 
+Many texts have neither white nor indent: the only sign is **a line ended on purpose**. A line that had room for the first word of the
+next one, and half more, ended its paragraph. What it is measured against, and what it is not asked of:
+
+- The measure is the one the block's lines reach, or the column's for three lines and fewer. A line with a hole in it says nothing of the measure.
+- **Entries that hang** (a bibliography, a glossary) are cut at each line that comes back to the margin, full or not, when what hangs
+  always follows a full line.
+- **A text that goes round a picture** is not cut: its lines end a little further each time. Nor is a line that ends on a hyphen, a
+  title, a verse or an index, whose lines stand at several edges.
+- **A bold line within a sentence** opens no block: the line before it is full, so is its own, and the leading is the text's. A heading has
+  room somewhere.
+- Most lines drawn in turn, one over the other and back, are two things side by side: they are left to the column cut.
+
+A full line that `XYCut` took for a banner is put back in its paragraph: one size, one left edge, the same leading, no marker.
+
 When in doubt the pass cuts too much rather than too little. Every line ends on a word boundary, so the text stays
 right across the cut. `Paragrapher` wraps each block in an `OCDParagraph` and marks its line ends.
 
@@ -237,13 +253,20 @@ line), its ink, its pages and its occurrences. The style with the most ink is th
 > or three times.
 
 Recurrence is what keeps a decoration or a label in a figure from becoming a heading. The block must also be short: two
-lines and 160 characters at most. Recurring styles are ranked by size. Four refinements:
+lines (four when it is larger than the text) and 160 characters at most. Recurring styles are ranked by size. Four refinements:
 
 - **The title** is the largest style above everything else. It stands alone at level 1 and the chapters start at level 2.
 - **A magazine sets each title in its own size**, so none recurs. Styles that are each the largest text of their pages,
   and that cover three pages together, form the first level.
-- **A lone label** is a heading: one bold line, set once, with body text starting right below at the same left edge. This is
+- **A lone label** is a heading: bold, set once, four lines at most, centred or flush over the body text that starts right below. This is
   a paper's « Abstract ».
+- **Another dress at the text's own size** (italic, another face, a colour) makes a heading when at least three blocks that wear it, and a third of
+  all that do, stand as one: a line or two, more white above than under, the text right below at the same left edge.
+- **The title of a paper** is often smaller than the journal's name. On the first page a block a quarter larger than the text, of three
+  words and more, is a heading; further on, so is a page's largest text when it is half as large again.
+- **A title over several lines** set as blocks of their own is one heading, unless a line opens on a marker.
+- **Labels side by side, names one under the other**: three short blocks on a line, or three in a row in one style with nothing between
+  them, head nothing, unless they are larger than the text.
 - **A style that also sets running text is no heading**, however large. Two paragraphs of four lines are enough to rule
   it out.
 

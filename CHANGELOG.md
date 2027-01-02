@@ -20,6 +20,11 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
   page number a chapter carries at its foot, the ticks beside a drawing, the rows of a table ruled by groups, a bold that its name calls
   `Medi` or `Demi`.
 
+- **Paragraphs and headings follow the page more closely** ([analysis](doc/ANALYSIS.md#paragraphs-segmenter-and-paragrapher)). Paragraphs set
+  with neither white nor indent between them are told apart, and so are the entries of a bibliography and the items of a list whose
+  numbers stand in a column of their own. A heading in italic, in another face or in a colour is one; so is a paper's title under the
+  journal's name; a title over several lines is one heading. Labels in a row, lists of names and a bold line within a sentence are none.
+
 - **A converted PDF says who made the document.** The program it was made with (`Creator`) and its creation date are the source's.
   jexter is the `Producer`, at the date of the modification. Every PDF carries an XMP packet with the same metadata, whose history
   names the program that produced the source.
@@ -31,6 +36,7 @@ OCD-EPUB format has [its own version](doc/FORMAT.md#versions).
 
 ### Fixed
 
+- **Words set wide are words**: a line with one pair of letters drawn together read « T H E  L A M P », as did a word of three letters.
 - **A page of the container looks the same in any browser**: a layer switched off is not displayed, and a picture of a few large pixels
   keeps them square, in the EPUB and the SVG too. One whose source asks for a smooth enlargement is smooth everywhere.
 - **Content that vanished**: after a clip with no path (`W n` alone), which every engine ignores, the words and pictures that followed were lost.
