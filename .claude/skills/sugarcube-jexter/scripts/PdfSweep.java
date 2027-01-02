@@ -40,8 +40,10 @@
  *                 columns read as one, a line in the wrong place. Both empty without pdftotext, and where letters are few
  *   split         % of the paragraphs, headings and items a tagged PDF names that we cut (on one page), its tags hidden from us
  *   joined        % of them that we run into the one before
- *   hmiss, hfalse % of its headings that are none of ours, and of ours that are none of its. Tags are their author's word and not always
- *                 right: figures to compare between two engines, and to read where they are high. Empty without a good tag tree
+ *   hmiss         % of its headings that are none of ours. Tags are their author's word and not always right: a figure to compare between two
+ *                 engines, and to read where it is high. Empty without a good tag tree, or when it names none
+ *   hfalse        % of our headings that stand in one of its tables, figures or contents. Not of those it calls paragraphs: most of them
+ *                 are headings nobody tagged
  *   marks         % of the bookmarks whose title stands on their page and is no heading of ours, the bookmarks hidden from us
  *   web           the container's page in a real browser against the model's render: what a viewer shows and our own reader
  *                 cannot see. Both drawn at 144 dpi and halved, so that two rasterizers' edges agree
@@ -757,7 +759,7 @@ public class PdfSweep {
             if (2 * head > all) {
                 mine++;
                 Tag most = in.entrySet().stream().max(Map.Entry.comparingByValue()).get().getKey();
-                if (most.type != Type.HEADING) { wrong++; if (said != null) said.println("hfalse p" + (o.page() + 1) + " " + most.type + (most.aside ? " aside" : "") + ": " + style(doc, o.block())); }
+                if (most.aside) { wrong++; if (said != null) said.println("hfalse p" + (o.page() + 1) + " " + most.type + " aside: " + style(doc, o.block())); }
             }
             in.keySet().removeIf(g -> g.aside);
             if (in.isEmpty()) continue;
@@ -779,9 +781,8 @@ public class PdfSweep {
         if (elements.size() < 20) return;
         v.put("split", percent(100.0 * cut / elements.size()));
         v.put("joined", percent(100.0 * joined / elements.size()));
-        if (want < 3) return;                                                  // tags that name no heading say nothing of ours
-        v.put("hmiss", percent(100.0 * missed / want));
         if (mine > 0) v.put("hfalse", percent(100.0 * wrong / mine));
+        if (want >= 3) v.put("hmiss", percent(100.0 * missed / want));         // tags that name no heading say nothing of ours
     }
 
     static void marked(OCDDocument doc, List<Ours> ours, List<OCDOutline> marks, Set<String> heads, Map<String, String> v, PrintStream said) {
@@ -1078,7 +1079,11 @@ public class PdfSweep {
             if (ARGS.containsKey("container")) try (Child child = new Child()) { System.out.println("as a child measures it: " + child.ask(pdf.toString(), 400).replaceAll("\tpath=[^\t]*", "").replace('\t', ' ')); }   // its heap is the sweep's
             if (ARGS.containsKey("container")) return;
             Map<String, String> told = new TreeMap<>();
-            structure(pdf, told, System.out);
+            var all = new java.io.ByteArrayOutputStream();
+            structure(pdf, told, new PrintStream(all, true, StandardCharsets.UTF_8));
+            Map<String, List<String>> kinds = new TreeMap<>();
+            for (String l : all.toString(StandardCharsets.UTF_8).split("\\R")) kinds.computeIfAbsent(l.split("[ :]")[0], k -> new ArrayList<>()).add(l);
+            for (List<String> l : kinds.values()) for (int i = 0; i < 14; i++) if (i < l.size()) System.out.println(l.get(i * Math.max(1, l.size() / 14)));   // spread through the document
             System.out.println("structure: " + told);
             if (ARGS.containsKey("structure")) return;
             List<PageScore> text = new ArrayList<>(), ink = new ArrayList<>();

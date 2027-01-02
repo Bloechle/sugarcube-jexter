@@ -426,8 +426,11 @@ public final class StructureBuilder {
         Map<Integer, List<Block>> rows = new HashMap<>();                     // by page: the short blocks with another beside them
         Map<Integer, List<Block>> all = new HashMap<>();
         for (Block b : blocks) if (b.lines.size() <= 2 && b.lines.size() > 0) all.computeIfAbsent(b.page, k -> new ArrayList<>()).add(b);
-        for (var e : all.entrySet()) for (Block b : e.getValue()) for (Block o : e.getValue())
-            if (o != b && beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds)) { rows.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(b); break; }
+        for (var e : all.entrySet()) for (Block b : e.getValue()) {
+            long mates = e.getValue().stream().filter(o -> o != b && beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds)).count();
+            if (mates > 0) rows.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(b);
+            if (mates > 1) in.add(b);                                            // three short ones on a line are a row by themselves
+        }
         for (List<Block> page : rows.values()) for (Block b : page) for (Block o : page)
             if (o != b && !beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds) && across(b.bounds, o.bounds)
                     && Math.max(b.bounds.y(), o.bounds.y()) - Math.min(b.bounds.maxY(), o.bounds.maxY()) < ROW_GAP * Math.max(1, b.size)) { in.add(b); break; }
