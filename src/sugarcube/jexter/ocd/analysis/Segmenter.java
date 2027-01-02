@@ -195,6 +195,7 @@ public final class Segmenter {
         List<List<Line>> segments = new ArrayList<>();
         List<Line> seg = null; Line prev = null;
         double itemX = Double.NaN;                                   // where the last list item of the leaf started
+        double right = leaf.stream().mapToDouble(l -> l.bounds.right()).max().orElse(0);
         for (int i = 0; i < leaf.size(); i++) {
             Line ln = leaf.get(i);
             boolean item = Lists.opens(ln, prev, itemX) || Lists.siblings(leaf, i);
@@ -203,7 +204,7 @@ public final class Segmenter {
             boolean hard = seg == null
                     || axis(ln) != axis(prev)                        // a different baseline direction is a different block
                     || (lo > 0 && hi / lo >= SIZE_JUMP)               // size change (heading/body boundary)
-                    || prev.bold() != ln.bold() && !runsOn(prev, ln)   // weight change (bold heading ↔ body), not within a sentence
+                    || prev.bold() != ln.bold() && !runsOn(prev, ln) && !wraps(doc, prev, ln, right, bodyLeading)   // weight change (bold heading ↔ body), not within a sentence
                     || ln.enumLead                                   // ① short lead + gap ≫ the line's median space (a., Art. 5)
                     || ln.raisedLead                                 // ② superscript lead number (¹²³), NOT centred inline code
                     || item;                                         // ③ a list item opens (Lists: a marker, set off or indented)
@@ -215,7 +216,7 @@ public final class Segmenter {
         for (List<Line> s : segments)
             for (List<Line> piece : interlineSplit(s, bodyLeading, bodySize))
                 for (List<Line> para : indentSplit(piece))
-                    for (List<Line> end : endSplit(doc, para)) {
+                    for (List<Line> end : endSplit(doc, para, bodySize)) {
                         Block b = new Block(); b.page = page; b.lines.addAll(end); finish(doc, b); out.add(b);
                     }
     }
@@ -294,30 +295,35 @@ public final class Segmenter {
      *  no longer fits, whatever its language, so a line with room to spare is a paragraph's last, and the next one opens another, though neither the leading
      *  nor an indent says so. Two settings have it: paragraphs flush with the margin, and entries whose lines hang under their first (a
      *  bibliography), where a line back at the margin opens an entry, full as the line above may be.
-     *  Only running text is cut, as in {@link #indentSplit}: a measure of fifteen ems, no centred line, no line beside a taller one. */
-    static List<List<Line>> endSplit(OCDDocument doc, List<Line> lines) {
+     *  Titles are left alone, and what is set neither to the margin nor to one hang. */
+    static List<List<Line>> endSplit(OCDDocument doc, List<Line> lines, double bodySize) {
         int n = lines.size();
         if (n < 2 || lines.getFirst().axis != 0) return List.of(lines);
         double em = Math.max(1, JxNum.median(lines.stream().mapToDouble(l -> l.size).toArray())), margin = Double.MAX_VALUE, measure = 0;
         for (Line l : lines) { margin = Math.min(margin, l.bounds.x()); measure = Math.max(measure, l.bounds.right()); }
-        if (measure - margin < TEXT * em) return List.of(lines);
-        int flush = 0, hung = 0, broken = 0, contrary = 0;
+        if (measure - margin < NARROW * em) return List.of(lines);
+        if (bodySize > 0 && em >= SIZE_JUMP * bodySize || n <= 3 && lines.stream().allMatch(Line::bold)) return List.of(lines);   // a title breaks where it reads well
+        int flush = 0, hung = 0, broken = 0, contrary = 0, odd = 0;
         double hang = Double.NaN;
         boolean[] ended = new boolean[n];                                // the line above this one was ended
         for (int i = 0; i < n; i++) {
             Line l = lines.get(i);
             double in = l.bounds.x() - margin;
-            if (i > 0) ended[i] = measure - lines.get(i - 1).bounds.right() > firstWord(doc, l) + ROOM * em;
+            if (i > 0) ended[i] = !hyphen(lines.get(i - 1)) && measure - lines.get(i - 1).bounds.right() > firstWord(doc, l) + ROOM * em;
             if (in <= EDGE * em) {
                 flush++;
                 if (i > 0 && !ended[i] && lines.get(i - 1).bounds.x() - margin <= EDGE * em) contrary++;   // one under the other, and the text goes on
                 continue;
             }
             if (Double.isNaN(hang)) hang = in;
-            if (in < INDENT_MIN * em || in > HANG_MAX * em || Math.abs(in - hang) > EDGE * em) return List.of(lines);   // set some other way: centred, a verse, a form
+            if (in < INDENT_MIN * em || in > HANG_MAX * em || Math.abs(in - hang) > EDGE * em) { odd++; continue; }
             hung++;
             if (ended[i]) broken++;
         }
+        int ends = 0;
+        for (boolean e : ended) if (e) ends++;
+        if (n >= VERSE && 3 * ends > 2 * (n - 1)) return List.of(lines);   // set line by line: an index, a verse, an address, whose lines the writers keep
+        if (ODD * odd > n) return List.of(lines);                       // set some other way: centred, a verse, a form
         boolean hangs = flush > 1 && hung > 0 && 4 * broken <= hung && 5 * contrary <= flush;   // what hangs goes on from a full line, what is flush never does
         if (hung > 0 && !hangs) return List.of(lines);
         List<List<Line>> out = new ArrayList<>();
@@ -331,8 +337,19 @@ public final class Segmenter {
         out.add(cur);
         return out;
     }
+    /** So many lines, most of them ended, are no paragraphs of one line each. */
+    private static final int VERSE = 5;
+    /** One line in so many may stand elsewhere: a quotation, an item of an inner list. */
+    private static final int ODD = 6;
+    /** × the size: the narrowest column whose lines are judged by the room left on them, which the next word itself measures. */
+    private static final double NARROW = 9;
     /** × the size: the deepest hang of a bibliography's entries. */
     private static final double HANG_MAX = 6;
+
+    private static boolean hyphen(Line l) {
+        String s = l.text.strip();
+        return !s.isEmpty() && "-\u00AD\u2010".indexOf(s.charAt(s.length() - 1)) >= 0;
+    }
 
     /** How far the first word of a line goes, with the space it would ask on the line above. */
     private static double firstWord(OCDDocument doc, Line l) {
@@ -477,6 +494,13 @@ public final class Segmenter {
     private static boolean runsOn(Line a, Line b) {
         if (a.bounds.right() < b.bounds.x() + FAR * b.bounds.width()) return false;
         return a.boldEnd == b.boldStart && (a.bold() || !b.boldStart && !b.boldEnd);
+    }
+
+    /** {@code b} goes on with the sentence of {@code a}: the same weight on both sides of the break, {@code a} full ({@link #firstWord} had no room on it), and
+     *  no more white between them than the text's own. A phrase in bold that fills a line in the middle of a paragraph, where a heading has room above. */
+    private static boolean wraps(OCDDocument doc, Line a, Line b, double right, double leading) {
+        return a.boldEnd == b.boldStart && right - a.bounds.right() <= firstWord(doc, b) + 0.5 * a.size && leading > 0 && a.yc - b.yc <= 1.1 * leading
+                && right - a.bounds.x() >= TEXT * a.size;
     }
 
     /** Two geometric lead signals for {@link #splitLeaf}, read off the frozen line's glyphs:

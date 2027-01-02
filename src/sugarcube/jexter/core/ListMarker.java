@@ -36,6 +36,14 @@ public final class ListMarker {
     /** {@code true} when {@code s}, stripped, is one bullet glyph and nothing else: a list's bullet set apart. */
     public static boolean isBulletAlone(String s) { return s != null && isBullet(s.strip()); }
 
+    /** {@code true} when {@code s}, stripped, is a marker and nothing else: a bullet, or an enumerator with its closing sign. A bare number is none: it may
+     *  be a line's, or a cell. */
+    public static boolean isAlone(String s) {
+        if (s == null) return false;
+        String t = s.strip();
+        return isBullet(t) || ENUMERATOR.matcher(t).matches() && !t.chars().allMatch(Character::isDigit);
+    }
+
     private static boolean isBullet(String token) {
         if (token.codePointCount(0, token.length()) != 1) return false;
         int c = token.codePointAt(0);

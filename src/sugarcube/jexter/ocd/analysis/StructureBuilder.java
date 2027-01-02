@@ -40,6 +40,7 @@ public final class StructureBuilder {
     private StructureBuilder() {}
 
     private static final int    HEADING_MAX_LINES = 2;      // a heading is a short label, never a flowing paragraph
+    private static final int    DISPLAY_MAX_LINES = 4;      // set larger than the text, in a narrow column, it breaks more often
     private static final int    HEADING_MAX_CHARS = 160;    // brevity cap for the size/weight signals
     private static final double SUPER_RATIO       = 0.8;    // a pure-digit run <= this x the line size is a footnote-ref superscript
 
@@ -58,6 +59,8 @@ public final class StructureBuilder {
         OCDStructNode root = new OCDStructNode(OCDStructNode.Type.DOCUMENT);
         Deque<OCDStructNode> headings = new ArrayDeque<>();
         Paragraphs paragraphs = new Paragraphs(blocks);
+        java.util.Set<Block> cells = cells(blocks);
+        java.util.Set<Block> stacked = stacked(blocks, fp, doc);
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
             OCDStructNode container = headings.isEmpty() ? root : headings.peek();
@@ -70,8 +73,9 @@ public final class StructureBuilder {
             }
             if (isFurniture(b)) continue;                          // running heads and folios are no part of the text
             Block next = i + 1 < blocks.size() ? blocks.get(i + 1) : null;
-            if (role == null && isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
-            else if (role == null && isLoneLabel(b, next, fp, doc)) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            boolean label = role == null && !stacked.contains(b) && !(cells.contains(b) && !fp.isLarger(styleOf(b, doc)));
+            if (label && isHeading(b, fp, doc)) { addHeading(b.page, level(b, fp, doc), headingIds(b), headings, root); paragraphs.interrupt(b); }
+            else if (label && isLoneLabel(b, next, fp, doc)) { addHeading(b.page, OCDStructNode.headingLevel(fp.rank(styleOf(b, doc)) + under(fp)), headingIds(b), headings, root); paragraphs.interrupt(b); }
             else                  paragraphs.add(container, b);
         }
         doc.structures().removeIf(st -> "heuristic".equals(st.id()));     // idempotent re-run / generate-outline
@@ -302,15 +306,52 @@ public final class StructureBuilder {
     private static final double INDENT       = 0.5;    // × the text size: a first line further in is an indented new paragraph
     private static final double SIZE_TOL     = 0.5;    // points: two blocks this close in size are set in one text size
 
+    /** The blocks set as the cells of a table no rule draws: short, beside others as short on their line, and over, or under, a row of the same. A heading in
+     *  a column has running text beside it or under it. */
+    private static java.util.Set<Block> cells(List<Block> blocks) {
+        java.util.Set<Block> in = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        Map<Integer, List<Block>> rows = new HashMap<>();                     // by page: the short blocks with another beside them
+        Map<Integer, List<Block>> all = new HashMap<>();
+        for (Block b : blocks) if (b.lines.size() <= 2 && b.lines.size() > 0) all.computeIfAbsent(b.page, k -> new ArrayList<>()).add(b);
+        for (var e : all.entrySet()) for (Block b : e.getValue()) for (Block o : e.getValue())
+            if (o != b && beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds)) { rows.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(b); break; }
+        for (List<Block> page : rows.values()) for (Block b : page) for (Block o : page)
+            if (o != b && !beside(b.lines.getFirst().bounds, o.lines.getFirst().bounds) && across(b.bounds, o.bounds)
+                    && Math.max(b.bounds.y(), o.bounds.y()) - Math.min(b.bounds.maxY(), o.bounds.maxY()) < ROW_GAP * Math.max(1, b.size)) { in.add(b); break; }
+        return in;
+    }
+    private static final double ROW_GAP = 1.5;         // × the text's size: the white between two rows of a table
+    private static boolean beside(JxRect a, JxRect b) {
+        return Math.min(a.maxY(), b.maxY()) - Math.max(a.y(), b.y()) > 0.5 * Math.min(a.height(), b.height()) && (a.right() <= b.x() || b.right() <= a.x());
+    }
+    private static boolean across(JxRect a, JxRect b) { return Math.min(a.right(), b.right()) > Math.max(a.x(), b.x()); }
+
+    /** The blocks of a stack: three or more in a row in one style, at one edge, with no text between them. A heading has something under it; these are a list,
+     *  an agenda, the lines of a form. */
+    private static java.util.Set<Block> stacked(List<Block> blocks, FontProfile fp, OCDDocument doc) {
+        java.util.Set<Block> in = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (int i = 0, j; i < blocks.size(); i = j) {
+            Block a = blocks.get(i);
+            FontProfile.Style s = styleOf(a, doc);
+            for (j = i + 1; j < blocks.size(); j++) {
+                Block b = blocks.get(j);
+                if (b.page != a.page || !styleOf(b, doc).equals(s) || Math.abs(b.bounds.x() - a.bounds.x()) > Math.max(1, a.size)) break;
+            }
+            if (j - i >= STACK && fp.isElevated(s)) in.addAll(blocks.subList(i, j));
+        }
+        return in;
+    }
+    private static final int STACK = 3;
+
     /** A block is a heading when it is not running furniture / pure numbering and its document-wide
      *  typographic style ({@link FontProfile}) ranks as a recurring title. Always a short label. */
     static boolean isHeading(Block b, FontProfile fp, OCDDocument doc) {
         if (isRunning(b)) return false;                            // running head/foot (Furniture authority)
         if (isTurned(b, doc)) return false;                        // a stamp along the margin of an upright page (arXiv's)
         if (!hasAlphaWord(b.text())) return false;                 // a heading needs a real word — rejects "832.20", "1 / 60"
-        if (b.lines.size() > HEADING_MAX_LINES) return false;      // a heading is a short label, never a flowing paragraph
-        if (b.text().length() > HEADING_MAX_CHARS) return false;
         FontProfile.Style s = styleOf(b, doc);                     // document-wide recurrence decides — no local size ratio
+        if (b.lines.size() > (fp.isLarger(s) ? DISPLAY_MAX_LINES : HEADING_MAX_LINES)) return false;      // a heading is a short label, never a flowing paragraph
+        if (b.text().length() > HEADING_MAX_CHARS) return false;
         return fp.isTitle(s) || fp.headingLevel(s) > 0;
     }
 

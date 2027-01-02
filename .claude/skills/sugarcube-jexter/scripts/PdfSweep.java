@@ -725,11 +725,11 @@ public class PdfSweep {
         for (int i = 0; i < doc.pageCount(); i++)
             for (var f : flows(doc, i)) {
                 var b = Segmenter.fromParagraphs(doc, f, i);
-                var runs = b.lines.stream().flatMap(l -> l.runs.stream()).filter(t -> t.strippedLength() > 0).toList();
+                var runs = b.lines.stream().flatMap(l -> l.runs.stream()).filter(t -> t.strippedLength() > 0 && t.fontSize() > 2).toList();   // smaller: for a screen reader, hidden beside what is shown
                 if (!runs.isEmpty()) ours.add(new Ours(i, b, runs, Objects.requireNonNullElse(leaves.get(i + "/" + runs.getFirst().id()), b)));
             }
         if (!of.isEmpty()) tagged(doc, ours, of, heads, v, said);
-        if (!marks.isEmpty()) marked(ours, marks, heads, v, said);
+        if (!marks.isEmpty()) marked(doc, ours, marks, heads, v, said);
     }
 
     static void tagged(OCDDocument doc, List<Ours> ours, Map<String, Tag> of, Set<String> heads, Map<String, String> v, PrintStream said) {
@@ -783,7 +783,7 @@ public class PdfSweep {
         if (mine > 0) v.put("hfalse", percent(100.0 * wrong / mine));
     }
 
-    static void marked(List<Ours> ours, List<OCDOutline> marks, Set<String> heads, Map<String, String> v, PrintStream said) {
+    static void marked(OCDDocument doc, List<Ours> ours, List<OCDOutline> marks, Set<String> heads, Map<String, String> v, PrintStream said) {
         Map<Integer, StringBuilder> pages = new HashMap<>(), titles = new HashMap<>();
         for (Ours o : ours) {
             String s = bare(o.block().text()) + "|";
@@ -799,7 +799,10 @@ public class PdfSweep {
             there++;
             if (title.replace("|", "").contains(s)) continue;
             none++;
-            if (page.contains("|" + s + "|")) alone++;
+            if (page.contains("|" + s + "|")) {
+                alone++;
+                if (said != null) ours.stream().filter(o -> o.page() == m.pageIndex() && bare(o.block().text()).equals(s)).findFirst().ifPresent(o -> said.println("mark p" + (o.page() + 1) + ": " + style(doc, o.block())));
+            } else if (said != null) said.println("mark p" + (m.pageIndex() + 1) + ": within a paragraph, or over several");
         }
         if (said != null) said.println("bookmarks: " + there + " on their page, " + none + " no heading of ours, " + alone + " of these a paragraph of their own");
         if (there >= 5) v.put("marks", percent(100.0 * none / there));
